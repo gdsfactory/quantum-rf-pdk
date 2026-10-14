@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # /// script
-# requires-python = ">=3.12,<3.15"
+# requires-python = ">=3.12,<3.16"
 # dependencies = ["jsonschema==4.26.0"]
 # ///
 """Enrich an existing Zenodo GitHub release without changing its files or DOI."""

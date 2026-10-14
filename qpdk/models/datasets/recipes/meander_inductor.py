@@ -1,5 +1,5 @@
 # /// script
-# requires-python = ">=3.12,<3.15"
+# requires-python = ">=3.12,<3.16"
 # dependencies = [
 #   "qpdk[models] @ git+https://github.com/gdsfactory/quantum-rf-pdk.git@c00764bc18cbcb0e58ccb5c7dfb880d550455d35",
 #   "typer>=0.24,<1",

@@ -9,7 +9,7 @@
 
 # %% [raw] tags=["remove-cell"]
 # /// script
-# requires-python = ">=3.12,<3.15"
+# requires-python = ">=3.12,<3.16"
 # dependencies = [
 #   "qpdk[models,ray] @ git+https://github.com/gdsfactory/quantum-rf-pdk.git",
 # ]
