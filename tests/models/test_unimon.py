@@ -10,7 +10,6 @@ from hypothesis import given, settings
 from numpy.testing import assert_allclose
 
 import qpdk
-import qpdk.models.unimon as unimon_module
 from qpdk.models.constants import Φ_0, h
 from qpdk.models.unimon import (
     el_to_arm_inductance,
@@ -243,6 +242,7 @@ class TestUnimonCoupledSAX(OnePortModelTestSuite):
 def test_internal_node_has_zero_injected_current(
     junction_inductance: float, coupling_capacitance: float
 ) -> None:
+    """Test that the open junction node matches the analytic admittance."""
     f = jnp.linspace(1.4e9, 11.9e9, 211)
     omega = 2 * jnp.pi * f
     arm_reflection = straight_shorted(f=f, length=3000)["o1", "o1"]
@@ -263,11 +263,15 @@ def test_internal_node_has_zero_injected_current(
 def test_closed_unimon_with_lossless_arms_conserves_power(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    def lossless_arm(f: jax.Array, length: float, **_settings: str) -> dict:
+    """Test that lossless arms give a unit reflection magnitude."""
+
+    def lossless_arm(
+        f: jax.Array, length: float, **_settings: str
+    ) -> dict[tuple[str, str], jax.Array]:
         reflection = -jnp.exp(-4j * jnp.pi * f * length * 1e-6 / 1.2e8)
         return {("o1", "o1"): reflection}
 
-    monkeypatch.setattr(unimon_module, "straight_shorted", lossless_arm)
+    monkeypatch.setattr("qpdk.models.unimon.straight_shorted", lossless_arm)
     model = jax.jit(lambda f: unimon_coupled(f=f))
     response = model(jnp.linspace(1e9, 12e9, 2001))["coupling_o3", "coupling_o3"]
     assert_allclose(jnp.abs(response), 1.0, atol=1e-11)
