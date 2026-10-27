@@ -6,8 +6,6 @@ from pathlib import Path
 
 import pytest
 
-pytestmark = pytest.mark.palace
-
 CHECK = runpy.run_path(
     str(Path(__file__).resolve().parents[2] / "qpdk/models/datasets/recipes/_palace.py")
 )["solver_diagnostics"]
@@ -50,6 +48,7 @@ def test_worst_terminal_and_estimator_solve_is_separate() -> None:
 def test_metrics_do_not_require_optional_gsim_api(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Test that the log parser does not import gsim's results module."""
     monkeypatch.setitem(sys.modules, "gsim.palace.results", None)
     assert CHECK(terminal(1), terminals=1, tolerance=1e-9)["solver_iterations"] == 25
 
