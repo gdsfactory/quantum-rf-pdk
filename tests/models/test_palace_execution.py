@@ -1,4 +1,4 @@
-"""The exact Palace binary runs with retained output, including failures."""
+"""Palace launches keep the selected runtime and retain solver output on failure."""
 
 import importlib
 import os
@@ -6,13 +6,14 @@ import subprocess
 import sys
 from pathlib import Path
 from types import ModuleType
+from typing import Any
 from unittest.mock import Mock
 
 import pytest
 
 
 @pytest.fixture
-def helper(monkeypatch: pytest.MonkeyPatch):
+def helper(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
     scripts = Path(__file__).resolve().parents[2] / "qpdk/models/datasets/recipes"
     monkeypatch.syspath_prepend(str(scripts))
     return importlib.import_module("_palace")
@@ -21,6 +22,7 @@ def helper(monkeypatch: pytest.MonkeyPatch):
 @pytest.mark.skip_windows
 @pytest.mark.parametrize("status", [0, 2])
 def test_direct_launch_retains_output(helper, tmp_path: Path, status: int) -> None:
+    """Test that a Palace wrapper receives the MPI flags and keeps its output."""
     run = tmp_path / "case with spaces"
     run.mkdir()
     executable = tmp_path / "palace wrapper"
@@ -51,9 +53,10 @@ def test_direct_launch_retains_output(helper, tmp_path: Path, status: int) -> No
 def test_container_uses_selected_mpi_binary(
     helper, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Test that the container runs the selected MPI binary with one thread."""
     monkeypatch.setenv("PALACE_EXECUTABLE", "/unselected/palace")
 
-    def launch(command, **kwargs):
+    def launch(command: list[str], **kwargs: Any) -> None:
         assert command[:2] == ["apptainer", "exec"]
         assert command[command.index("--env") + 1] == "OMP_NUM_THREADS=1"
         assert command[-2:] == ["palace-x86_64.bin", "config.json"]
@@ -88,6 +91,7 @@ def test_native_launch_uses_mpi_without_wrapper_flags(
     processes: int,
     bundled_mpi: bool,
 ) -> None:
+    """Test that a native Palace binary launches through mpirun with one thread."""
     executable = tmp_path / name
     executable.write_bytes(header)
     mpi = tmp_path / ("mpirun.exe" if sys.platform == "win32" else "mpirun")
@@ -97,14 +101,12 @@ def test_native_launch_uses_mpi_without_wrapper_flags(
     monkeypatch.setenv("OMP_NUM_THREADS", "19")
     monkeypatch.setenv("PALACE_EXECUTABLE", "/unselected/palace")
 
-    def launch(command, **kwargs):
-        assert command == [
-            str(mpi) if bundled_mpi else "mpirun",
-            "-np",
-            str(processes),
-            str(executable),
-            "config.json",
-        ]
+    def launch(command: list[str], **kwargs: Any) -> None:
+        if bundled_mpi:
+            assert Path(command[0]).samefile(mpi)
+        else:
+            assert command[0] == "mpirun"
+        assert command[1:] == ["-np", str(processes), str(executable), "config.json"]
         assert kwargs["env"]["OMP_NUM_THREADS"] == "1"
         assert kwargs["env"]["PALACE_EXECUTABLE"] == "/unselected/palace"
         assert kwargs["cwd"] == tmp_path
@@ -122,10 +124,11 @@ def test_native_launch_uses_mpi_without_wrapper_flags(
 def test_native_launch_failure_retains_output(
     helper, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Test that a failed native launch keeps its solver log."""
     executable = tmp_path / "palace"
     executable.write_bytes(b"\x7fELF")
 
-    def launch(command, **kwargs):
+    def launch(command: list[str], **kwargs: Any) -> None:
         kwargs["stdout"].write("native failure diagnostic\n")
         raise subprocess.CalledProcessError(2, command)
 
@@ -152,6 +155,7 @@ def test_discovery_binds_only_matching_libraries(
     matched: bool,
     prior_libraries: str | None,
 ) -> None:
+    """Test that cached runtime libraries are used only with their own binary."""
     prefix = tmp_path / "cached runtime"
     libraries = prefix / "lib"
     libraries.mkdir(parents=True)
@@ -183,7 +187,7 @@ def test_discovery_binds_only_matching_libraries(
         assert "palace_library_dir" not in execution
     assert "palace_library_dir" not in provenance
 
-    def launch(command, **kwargs):
+    def launch(command: list[str], **kwargs: Any) -> None:
         environment = kwargs["env"]
         if matched:
             expected = str(libraries)
@@ -195,7 +199,8 @@ def test_discovery_binds_only_matching_libraries(
             assert environment.get("LD_LIBRARY_PATH") == prior_libraries
             assert environment["PATH"] == "/user/bin"
         if native:
-            assert command == [str(mpi), "-np", "5", str(executable), "config.json"]
+            assert Path(command[0]).samefile(mpi)
+            assert command[1:] == ["-np", "5", str(executable), "config.json"]
             assert environment["OMP_NUM_THREADS"] == "1"
         else:
             assert command == [
@@ -215,6 +220,7 @@ def test_discovery_binds_only_matching_libraries(
 def test_explicit_runtime_does_not_resolve_cached_libraries(
     helper, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, container: bool
 ) -> None:
+    """Test that an explicit runtime skips the cached SDK resolvers."""
     selected = tmp_path / "explicit-runtime"
     selected.write_bytes(b"\x7fELF")
     sdk = ModuleType("gsim.palace.runtime")
@@ -233,7 +239,7 @@ def test_explicit_runtime_does_not_resolve_cached_libraries(
     resolve_binary.assert_not_called()
     resolve_libraries.assert_not_called()
 
-    def launch(command, **kwargs):
+    def launch(command: list[str], **kwargs: Any) -> None:
         if container:
             assert kwargs["env"] is None
             assert command[:3] == ["apptainer", "exec", "--cleanenv"]

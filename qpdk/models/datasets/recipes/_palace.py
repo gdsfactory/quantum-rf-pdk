@@ -213,7 +213,7 @@ def extract(
 
 
 def _run_palace(execution: dict, run: Path, processes: int) -> None:
-    """Keep the selected binary, MPI ranks and failed solver output explicit."""
+    """Run Palace with the selected runtime and keep the solver log on failure."""
     environment = None
     if execution["use_apptainer"]:
         command = [
