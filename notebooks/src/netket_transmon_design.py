@@ -414,7 +414,9 @@ E_{{0, \text{{variational}}}} = {e_gs_variational:.6f}\,\text{{GHz}} \\
 vs_transmon = nk.vqs.FullSumState(hi, VariationalTransmon(n_max=n_states - 1), seed=0)
 vmc_driver = nk.driver.VMC(H_transmon, optax.adam(0.01), variational_state=vs_transmon)
 vmc_log = nk.logging.RuntimeLog()
-vmc_driver.run(n_iter=200, out=vmc_log, show_progress=False)
+# netket 3.23 types ``out`` as an iterable of loggers, though it still accepts
+# a bare logger at runtime.
+vmc_driver.run(n_iter=200, out=(vmc_log,), show_progress=False)
 e_gs_netket = float(vs_transmon.expect(H_transmon).mean.real)
 
 fig, ax = plt.subplots(figsize=(8, 4))
@@ -1326,7 +1328,7 @@ def run_array_vmc(
         diag_shift=1e-2,
     )
     log = nk.logging.RuntimeLog()
-    driver.run(n_iter, out=log, show_progress=False)
+    driver.run(n_iter, out=(log,), show_progress=False)
     return vstate, log
 
 
