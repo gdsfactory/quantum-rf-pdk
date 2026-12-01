@@ -205,7 +205,7 @@ repos:
       - id: sphinx-lint
         priority: 10
   - repo: https://github.com/typstyle-rs/pre-commit-typstyle
-    rev: v0.15.2
+    rev: v0.15.3
     hooks:
       - id: typstyle
         priority: 20
