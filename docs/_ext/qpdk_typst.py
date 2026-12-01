@@ -528,25 +528,6 @@ def _typst_depart_passthrough(self, _node):
     self.in_paragraph, self.paragraph_has_content = self._qpdk_paragraph_state.pop()
 
 
-def _typst_visit_doctest_block(self, node):
-    """Render a docutils ``doctest_block`` as a Typst code block.
-
-    ``>>>`` examples in docstrings parse into ``doctest_block``, which
-    typsphinx does not handle; without this the interpreter prompts would be
-    dropped from the PDF with only a warning.
-
-    Raises:
-        nodes.SkipNode: Always, the block is emitted here in full.
-    """
-    _typst_add_block_separator(self)
-    self.add_text(
-        f'raw("{_typst_string(node.astext())}", lang: "pycon", block: true)\n'
-    )
-    if self.in_list_item:
-        self.list_item_needs_separator = True
-    raise nodes.SkipNode
-
-
 def _typst_visit_mermaid(self, node):
     """Draw a sphinxcontrib-mermaid diagram with the merman Typst package.
 
@@ -605,8 +586,8 @@ def setup(app: Sphinx) -> None:
     app.connect("doctree-resolved", _typst_lift_block_images)
 
     # NOTE: everything below reaches into typsphinx internals (the translator's
-    # visitor methods, `_inline_concat_context`, `in_paragraph`), which is why
-    # `pyproject.toml` pins `typsphinx<0.10`.  Re-check these when unpinning.
+    # visitor methods, `_inline_concat_context`, `in_paragraph`).  These are
+    # private APIs, so re-check them when bumping typsphinx.
     #
     # Typst handlers for nodes typsphinx does not know about.  Without them
     # the nodes are dropped with a warning -- and, for PassthroughTextElement,
@@ -620,7 +601,6 @@ def setup(app: Sphinx) -> None:
     # so a `visit_<classname>` attribute on the class is picked up as-is.
     for node_class, visit, depart in (
         (PassthroughTextElement, _typst_visit_passthrough, _typst_depart_passthrough),
-        (nodes.doctest_block, _typst_visit_doctest_block, None),
         (nodes.meta, _typst_visit_meta, None),
         (mermaid, _typst_visit_mermaid, None),
     ):

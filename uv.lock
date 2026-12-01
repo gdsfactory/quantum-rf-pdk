@@ -5845,7 +5845,7 @@ docs = [
     { name = "sphinxcontrib-svgbob" },
     { name = "sympy" },
     { name = "tqdm" },
-    { name = "typsphinx", specifier = ">=0.9.2,<0.10" },
+    { name = "typsphinx", specifier = ">=0.9.2,<0.11" },
 ]
 docs-models = [
     { name = "circulax", specifier = ">=0.2.7" },
@@ -7575,7 +7575,7 @@ wheels = [
 
 [[package]]
 name = "typsphinx"
-version = "0.9.2"
+version = "0.10.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "docutils" },
@@ -7583,9 +7583,9 @@ dependencies = [
     { name = "sphinx", version = "9.2.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.13'" },
     { name = "typst" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/cc/e6/6718468fc3957c7c121b347bc49fe4ea3b5713d8c84189ef5710fed87ca3/typsphinx-0.9.2.tar.gz", hash = "sha256:b044e52dab4e9e8b81b36188dfe94940164f9dfd8064de2f0ad1208e1feb78e3", size = 851339, upload-time = "2026-08-30T15:30:20.137Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/24/f7/bcda665de973680a1e018ab1ec7165dcb382d85ce311382514e51733170a/typsphinx-0.10.0.tar.gz", hash = "sha256:4185356eee7c172dbb89fac241f698a73afc4a9a763fff9fe49ed1dc80129711", size = 1070147, upload-time = "2026-11-03T14:55:51.774Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/e2/07/cb5f5f748f4091023af8b38853c3b2bc9f68720555b4637776eea0d3afe0/typsphinx-0.9.2-py3-none-any.whl", hash = "sha256:05c6f9dddc385e4cd4ee835cd8b14925bd88a9be79b887cfb2ef5a468f9d9998", size = 193706, upload-time = "2026-08-30T15:30:18.769Z" },
+    { url = "https://files.pythonhosted.org/packages/81/fe/8b2159203918b56f574a0cb0326ecc8ad01ed4082b240382d41f40f02548/typsphinx-0.10.0-py3-none-any.whl", hash = "sha256:faa2be62078fd384e48f102848c11f063f336deab1715d11a497fe1202f6c152", size = 200188, upload-time = "2026-11-03T14:55:50.032Z" },
 ]
 
 [[package]]
