@@ -12,7 +12,7 @@ repos:
       - id: validate-cff
         priority: 10
   - repo: https://github.com/doplaydo/pdk-ci-workflow-public
-    rev: beed3d142da6b51042b0933f401febf9ebb9c582
+    rev: 983a319ace4f3d0e693ae5a6c6a60863037fd9b4
     hooks:
       - id: check-required-files
         priority: 10
@@ -41,6 +41,8 @@ repos:
       - id: check-precommit-config
         priority: 10
       - id: check-version-sync
+        priority: 10
+      - id: pydocstyle
         priority: 10
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
