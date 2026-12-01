@@ -3686,7 +3686,7 @@ wheels = [
 
 [[package]]
 name = "netket"
-version = "3.21.0"
+version = "3.23.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "einops" },
@@ -3705,9 +3705,9 @@ dependencies = [
     { name = "sparse" },
     { name = "tqdm" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/3f/2f/7165ebf2a6212544b250d3ff8c1a3e4a75150fea713b2acb65bc568055ea/netket-3.21.0.tar.gz", hash = "sha256:6907e6a7b6862bfae27c3dc0b42e7f70064db46c05fa5b08832a588c73a36a72", size = 523108, upload-time = "2025-12-15T08:42:08.883Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/86/eb/e220198af46092060d0ec40a089a7d8cf209e137be3c40bc93ed4a293fc6/netket-3.23.0.tar.gz", hash = "sha256:1a94b3dad9c80c7e8a6f6cfd9bd5c37bba3a2bd44b2a1cd3073c35cea3188dba", size = 630226, upload-time = "2026-10-19T16:32:21.668Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/86/a7/d7d1dd28d6bdc85b8cdb501017d48752ba3972ba49e5f549cab86a8564af/netket-3.21.0-py3-none-any.whl", hash = "sha256:140a352fa92804ffb7ea86a97b24482441725a2271176fe90593eea79970792c", size = 833463, upload-time = "2025-12-15T08:42:06.852Z" },
+    { url = "https://files.pythonhosted.org/packages/e9/66/88a5077599645466aabbe8a8cd46436bd76ade65d760b3329f5d98878b59/netket-3.23.0-py3-none-any.whl", hash = "sha256:760d2a02daa4e00cd27d4afa25ac3c8d83ba66f00c3d535c1a0fe6269408097a", size = 989529, upload-time = "2026-10-19T16:32:19.32Z" },
 ]
 
 [[package]]
