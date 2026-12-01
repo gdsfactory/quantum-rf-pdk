@@ -29,6 +29,8 @@ jobs:
             with:
               prune-cache: true
           - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
+            with:
+              just-version: "1.59.0"
           - uses: julia-actions/setup-julia@4c0cb0fce8556fdb04a90347310e5db8b1f98fb9 # v2.7.0
             with:
               version: "min"
@@ -109,6 +111,8 @@ jobs:
               prune-cache: true
               python-version: ${{ matrix.python-version }}
           - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
+            with:
+              just-version: "1.59.0"
           - name: Install gmsh's native libraries
             if: matrix.os == 'ubuntu-latest'
             run: sudo apt-get update && sudo apt-get install --yes libglu1-mesa
@@ -228,6 +232,8 @@ jobs:
               # The gdsfactoryplus wheels are cp312-only.
               python-version: "3.12"
           - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
+            with:
+              just-version: "1.59.0"
       - name: Test GDSFactory+
         run: just test-gfp
   test-gdsfactoryplus-result:
