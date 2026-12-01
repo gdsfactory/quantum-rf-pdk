@@ -151,7 +151,7 @@ repos:
         files: ^qpdk/layers\.yaml$
         priority: 10
   - repo: https://github.com/astral-sh/uv-pre-commit
-    rev: 0.12.18
+    rev: 0.13.9
     hooks:
       - id: uv-lock
         priority: 10
