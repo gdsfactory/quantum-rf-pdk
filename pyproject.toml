@@ -98,7 +98,7 @@ docs = [
   "sphinxcontrib-bibtex-urn",
   "sphinxcontrib-mermaid>=2.0.1",
   "sphinxcontrib-svgbob",
-  "typsphinx>=0.9.2,<0.10",
+  "typsphinx>=0.9.2,<0.11",
   { include-group = "docs-models" },
 ]
 docs-models = [
