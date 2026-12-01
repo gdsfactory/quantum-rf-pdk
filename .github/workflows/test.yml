@@ -9,8 +9,9 @@ on:
   merge_group:
   workflow_dispatch:
 concurrency:
+  # A superseded run still waiting for a runner holds the group, so main cancels too.
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  cancel-in-progress: true
 jobs:
   pre-commit:
     runs-on: ubuntu-latest
