@@ -29,6 +29,8 @@ jobs:
             with:
               prune-cache: true
           - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
+            with:
+              just-version: "1.59.0"
           - uses: julia-actions/setup-julia@da908477b5db94c10ffce8cfea9f2b3b9d5db687 # v3.0.3
             with:
               version: "min"
@@ -57,7 +59,7 @@ jobs:
             run: just fetch-gfp
       # lychee's pre-commit hook installs its own binary via cargo-binstall,
       # which needs the token to avoid 403 rate limiting from api.github.com.
-      - uses: j178/prek-action@4e14d07f9231acabce116ccfca13b13dd9755ece # v3.0.0
+      - uses: j178/prek-action@7b101f8338a08d2bd6fdb3625e4e7692428763a3 # v3.1.1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
   test-julia:
@@ -109,6 +111,8 @@ jobs:
               prune-cache: true
               python-version: ${{ matrix.python-version }}
           - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
+            with:
+              just-version: "1.59.0"
           - name: Install gmsh's native libraries
             if: matrix.os == 'ubuntu-latest'
             run: sudo apt-get update && sudo apt-get install --yes libglu1-mesa
@@ -127,7 +131,7 @@ jobs:
           fail_ci_if_error: false
       - name: Upload coverage data
         if: matrix.os == 'ubuntu-latest'
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-data-${{ matrix.python-version }}
           path: .coverage.*
@@ -138,7 +142,7 @@ jobs:
         run: uv run --group dev --group github genbadge coverage -i coverage.xml -o htmlcov/coverage.svg
       - name: Upload coverage report
         if: github.ref == 'refs/heads/main' && matrix.os == 'ubuntu-latest'
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-report-${{ matrix.python-version }}
           path: htmlcov
@@ -164,7 +168,7 @@ jobs:
           uv run --only-group test coverage combine
           uv run --only-group test coverage xml
       - name: Upload combined coverage report
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-xml
           path: coverage.xml
@@ -228,6 +232,8 @@ jobs:
               # The gdsfactoryplus wheels are cp312-only.
               python-version: "3.12"
           - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
+            with:
+              just-version: "1.59.0"
       - name: Test GDSFactory+
         run: just test-gfp
   test-gdsfactoryplus-result:
@@ -403,7 +409,7 @@ jobs:
           cat /tmp/matlab_bridge.log 2>/dev/null || echo "(missing)"
           echo "=== /tmp/matlab_script.log ==="
           cat /tmp/matlab_script.log 2>/dev/null || echo "(missing)"
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
           name: matlab-notebook-artifacts
@@ -498,7 +504,7 @@ jobs:
         wait: elmer-setup
       - name: Execute the Elmer notebook
         run: uv run --no-sync jupytext --execute --to ipynb --set-kernel python3 --output /tmp/qpdk-elmer-ci.ipynb notebooks/elmer_capacitance_interdigital.ipynb
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
           name: elmer-notebook-logs
@@ -537,13 +543,13 @@ jobs:
           COVERAGE_FILE: .coverage.palace
         run: just test-palace --cov --cov-report=
       - name: Upload coverage data
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-data-palace
           path: .coverage.*
           include-hidden-files: true
           if-no-files-found: error
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
           name: palace-test-logs

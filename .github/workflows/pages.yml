@@ -31,6 +31,8 @@ jobs:
           prune-cache: true
       - name: Install just
         uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
+        with:
+          just-version: "1.59.0"
       - name: Install Gmsh system libraries
         # The notebooks mesh through gsim/gmsh during the build; gmsh links
         # against GL libraries at import time.
@@ -53,14 +55,14 @@ jobs:
             ${{ runner.os }}-typst-
       - name: Build PDF documentation
         run: just docs-pdf
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pdf-docs
           path: "./docs/_build/typstpdf/qpdk.pdf"
           if-no-files-found: error
       - name: Upload generated Typst sources on failure
         if: failure()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: typst-sources
           path: |

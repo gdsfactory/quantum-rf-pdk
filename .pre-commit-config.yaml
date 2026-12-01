@@ -12,7 +12,7 @@ repos:
       - id: validate-cff
         priority: 10
   - repo: https://github.com/doplaydo/pdk-ci-workflow-public
-    rev: beed3d142da6b51042b0933f401febf9ebb9c582
+    rev: 983a319ace4f3d0e693ae5a6c6a60863037fd9b4
     hooks:
       - id: check-required-files
         priority: 10
@@ -41,6 +41,8 @@ repos:
       - id: check-precommit-config
         priority: 10
       - id: check-version-sync
+        priority: 10
+      - id: pydocstyle
         priority: 10
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
@@ -124,7 +126,7 @@ repos:
       - id: actionlint
         priority: 10
   - repo: https://github.com/woodruffw/zizmor-pre-commit
-    rev: v1.29.0
+    rev: v1.33.1
     hooks:
       - id: zizmor
         priority: 10
@@ -149,7 +151,7 @@ repos:
         files: ^qpdk/layers\.yaml$
         priority: 10
   - repo: https://github.com/astral-sh/uv-pre-commit
-    rev: 0.12.18
+    rev: 0.13.9
     hooks:
       - id: uv-lock
         priority: 10
@@ -203,7 +205,7 @@ repos:
       - id: sphinx-lint
         priority: 10
   - repo: https://github.com/typstyle-rs/pre-commit-typstyle
-    rev: v0.15.2
+    rev: v0.15.3
     hooks:
       - id: typstyle
         priority: 20
@@ -229,8 +231,8 @@ repos:
           - mdformat-tables
           - mdformat-frontmatter
           - mdformat-footnote
-  - repo: https://github.com/pre-commit/mirrors-prettier
-    rev: v3.1.0
+  - repo: https://github.com/rbubley/mirrors-prettier
+    rev: v3.1.1
     hooks:
       - id: prettier
         priority: 10
@@ -242,7 +244,7 @@ repos:
         priority: 20
         args: [--fix, --config=.github/.stylelintrc.yaml]
         additional_dependencies:
-          - stylelint@17.16.0
+          - stylelint@18.1.0
   - repo: https://github.com/simple-icons/svglint
     rev: v4.2.1
     hooks:

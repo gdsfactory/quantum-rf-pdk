@@ -3686,7 +3686,7 @@ wheels = [
 
 [[package]]
 name = "netket"
-version = "3.21.0"
+version = "3.23.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "einops" },
@@ -3705,9 +3705,9 @@ dependencies = [
     { name = "sparse" },
     { name = "tqdm" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/3f/2f/7165ebf2a6212544b250d3ff8c1a3e4a75150fea713b2acb65bc568055ea/netket-3.21.0.tar.gz", hash = "sha256:6907e6a7b6862bfae27c3dc0b42e7f70064db46c05fa5b08832a588c73a36a72", size = 523108, upload-time = "2025-12-15T08:42:08.883Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/86/eb/e220198af46092060d0ec40a089a7d8cf209e137be3c40bc93ed4a293fc6/netket-3.23.0.tar.gz", hash = "sha256:1a94b3dad9c80c7e8a6f6cfd9bd5c37bba3a2bd44b2a1cd3073c35cea3188dba", size = 630226, upload-time = "2026-10-19T16:32:21.668Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/86/a7/d7d1dd28d6bdc85b8cdb501017d48752ba3972ba49e5f549cab86a8564af/netket-3.21.0-py3-none-any.whl", hash = "sha256:140a352fa92804ffb7ea86a97b24482441725a2271176fe90593eea79970792c", size = 833463, upload-time = "2025-12-15T08:42:06.852Z" },
+    { url = "https://files.pythonhosted.org/packages/e9/66/88a5077599645466aabbe8a8cd46436bd76ade65d760b3329f5d98878b59/netket-3.23.0-py3-none-any.whl", hash = "sha256:760d2a02daa4e00cd27d4afa25ac3c8d83ba66f00c3d535c1a0fe6269408097a", size = 989529, upload-time = "2026-10-19T16:32:19.32Z" },
 ]
 
 [[package]]
@@ -4138,7 +4138,7 @@ wheels = [
 
 [[package]]
 name = "optuna"
-version = "5.0.0"
+version = "5.1.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "alembic" },
@@ -4150,9 +4150,9 @@ dependencies = [
     { name = "sqlalchemy" },
     { name = "tqdm" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/27/6d/7bd33b5ed3a83f1c1517fb20c54c7dbf59e6c76430d9b26d3205074ff6b0/optuna-5.0.0.tar.gz", hash = "sha256:358bb878b7b1e20e90dc944ac4261796dd3d5c2b7860aa960a08fc10e0b5beff", size = 508726, upload-time = "2026-09-07T05:16:21.136Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/80/f5/f1fd6532a5453131cf441837106185188184795819424dee183f1e268abc/optuna-5.1.0.tar.gz", hash = "sha256:6a4eed79680fdb4f0a70e9a9a59530ae8e9e976db1362e4660de1fdd89434e67", size = 512428, upload-time = "2026-11-16T05:08:55.679Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/90/e5/7c5e8cdda8c9f0cd8aca0a376dee9cff6b8c30692cf614960d9e80f59689/optuna-5.0.0-py3-none-any.whl", hash = "sha256:5fff892ae6baf4948c810c5b8635ec67e08efb0709b41cb73b14e30391d44720", size = 442352, upload-time = "2026-09-07T05:16:19.943Z" },
+    { url = "https://files.pythonhosted.org/packages/fb/4d/2f5ceae39b004f14d84f6f6f9dec2d17f194074c10ccc82a64bb6162a64e/optuna-5.1.0-py3-none-any.whl", hash = "sha256:aba6a73d32e4ccf58c00ea70a60bf5bcece6b34defb024474dddd0962dc070b1", size = 442816, upload-time = "2026-11-16T05:08:54.264Z" },
 ]
 
 [[package]]
@@ -5305,7 +5305,7 @@ wheels = [
 
 [[package]]
 name = "pytest"
-version = "9.1.1"
+version = "9.2.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "colorama", marker = "sys_platform == 'win32'" },
@@ -5314,9 +5314,9 @@ dependencies = [
     { name = "pluggy" },
     { name = "pygments" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/e4/47/b9efed96c114afcfa3c9d3fe98a76a1d14c74a9e266d397cf6eb64be5e01/pytest-9.1.1.tar.gz", hash = "sha256:1088fbde8f2b49d95a549a195707afa7a76a3ce9bcadc26b6d71f0ffda5fe313", size = 1636369, upload-time = "2026-06-19T10:58:32.857Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/79/42/bb4641652e58dedeac2ec51abc1f8cae4fee4ec63899a0999016229a0f2a/pytest-9.2.0.tar.gz", hash = "sha256:97c4f3b1f3c7414aa36465e09b8220f1d03627993bd51b1282e193753c80557b", size = 1797555, upload-time = "2026-10-27T21:30:20.728Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/24/25/1de2678b631f5a49215c6c96fff41ba892b0a34df68d6d80292b1b48aa7f/pytest-9.1.1-py3-none-any.whl", hash = "sha256:37a86b45efb9a47a61a36449063e8e18d0cab3161329fc099eb21783169c4f0c", size = 386536, upload-time = "2026-06-19T10:58:31.347Z" },
+    { url = "https://files.pythonhosted.org/packages/51/39/1f5d8c8877a0fa327db959c19341d4be61660de1ab6b7391f9eb805bcd67/pytest-9.2.0-py3-none-any.whl", hash = "sha256:07acdcf88ec174f907dc01af70bf52d49b014bbab03faeeade31c96b18c2e588", size = 411776, upload-time = "2026-10-27T21:30:19.131Z" },
 ]
 
 [[package]]
@@ -5845,7 +5845,7 @@ docs = [
     { name = "sphinxcontrib-svgbob" },
     { name = "sympy" },
     { name = "tqdm" },
-    { name = "typsphinx", specifier = ">=0.9.2,<0.10" },
+    { name = "typsphinx", specifier = ">=0.9.2,<0.11" },
 ]
 docs-models = [
     { name = "circulax", specifier = ">=0.2.7" },
@@ -7309,14 +7309,14 @@ wheels = [
 
 [[package]]
 name = "tqdm"
-version = "4.68.3"
+version = "4.70.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "colorama", marker = "sys_platform == 'win32'" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/87/d7/0535a28b1f5f24f6612fb3ff1e89fb1a8d160fee0f976e0aa6803862134b/tqdm-4.68.3.tar.gz", hash = "sha256:00dfa48452b6b6cfae3dd9885636c23d3422d1ec97c66d96818cbd5e0821d482", size = 170596, upload-time = "2026-06-17T07:36:52.105Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/0d/ea/b2a5bd54b28a324dae8211928b2d730b6547500342c7e6c6dea08bd0a485/tqdm-4.70.1.tar.gz", hash = "sha256:cefd0eca11b2a37a3aee776544d4f4ae913f02688135b5556b8788dfa474afc4", size = 171846, upload-time = "2026-09-11T07:25:16.601Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/d8/8e/bb97bb0c71802080bfc8952937d174e49cfc50de5c951dd47b2496f0dcdb/tqdm-4.68.3-py3-none-any.whl", hash = "sha256:39832cc2def2789a6f29df83f172db7416cea70052c0907a57801c5f2fdccb03", size = 78337, upload-time = "2026-06-17T07:36:50.132Z" },
+    { url = "https://files.pythonhosted.org/packages/a7/03/921a3d3c75785aca9ebfbfcabfbc3a1be12e2ab5265deb026d55a5a3f83e/tqdm-4.70.1-py3-none-any.whl", hash = "sha256:c293e525e6fef9c20e8728fd4612df02a0aa31bb5fe91ecd93e123b1b7bffa73", size = 80199, upload-time = "2026-09-11T07:25:14.599Z" },
 ]
 
 [[package]]
@@ -7575,7 +7575,7 @@ wheels = [
 
 [[package]]
 name = "typsphinx"
-version = "0.9.2"
+version = "0.10.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "docutils" },
@@ -7583,9 +7583,9 @@ dependencies = [
     { name = "sphinx", version = "9.2.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.13'" },
     { name = "typst" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/cc/e6/6718468fc3957c7c121b347bc49fe4ea3b5713d8c84189ef5710fed87ca3/typsphinx-0.9.2.tar.gz", hash = "sha256:b044e52dab4e9e8b81b36188dfe94940164f9dfd8064de2f0ad1208e1feb78e3", size = 851339, upload-time = "2026-08-30T15:30:20.137Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/24/f7/bcda665de973680a1e018ab1ec7165dcb382d85ce311382514e51733170a/typsphinx-0.10.0.tar.gz", hash = "sha256:4185356eee7c172dbb89fac241f698a73afc4a9a763fff9fe49ed1dc80129711", size = 1070147, upload-time = "2026-11-03T14:55:51.774Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/e2/07/cb5f5f748f4091023af8b38853c3b2bc9f68720555b4637776eea0d3afe0/typsphinx-0.9.2-py3-none-any.whl", hash = "sha256:05c6f9dddc385e4cd4ee835cd8b14925bd88a9be79b887cfb2ef5a468f9d9998", size = 193706, upload-time = "2026-08-30T15:30:18.769Z" },
+    { url = "https://files.pythonhosted.org/packages/81/fe/8b2159203918b56f574a0cb0326ecc8ad01ed4082b240382d41f40f02548/typsphinx-0.10.0-py3-none-any.whl", hash = "sha256:faa2be62078fd384e48f102848c11f063f336deab1715d11a497fe1202f6c152", size = 200188, upload-time = "2026-11-03T14:55:50.032Z" },
 ]
 
 [[package]]
