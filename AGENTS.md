@@ -98,6 +98,15 @@ would have caught it.
   permission requirements and the exact check name in the `main` ruleset. Verify that the check is emitted for
   same-repository PRs, fork PRs, and the merge queue when the workflow applies to those events.
 
+### Subagent review before a PR
+
+We strongly recommend a subagent review before opening a pull request if your AI tool supports it. Give the subagent the
+diff and explain what the change should do. Ask it to look for bugs and regressions, including cases the tests miss.
+Check its findings and fix any issues you confirm.
+
+Have the subagent read `.github/copilot-instructions.md` and follow the instructions in every
+`.github/instructions/*.instructions.md` file whose `applyTo` patterns match any changed file.
+
 ## Writing Prose
 
 Use the principles from [SciWrite](https://github.com/labarba/sciwrite) or a similar scientific writing guide when
