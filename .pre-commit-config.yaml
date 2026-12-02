@@ -285,6 +285,12 @@ repos:
       - id: lychee
         priority: 10
         args: [--config, .github/lychee.toml]
+  - repo: https://github.com/OpenVAF/OpenVAF-Reloaded
+    rev: 13f048f6734369d83d0e306eba28c29639c0d272
+    hooks:
+      - id: openvaf-check-system
+        priority: 10
+        args: [--deny, warnings]
   - repo: local
     hooks:
       - id: eslint
@@ -307,12 +313,6 @@ repos:
         entry: julia --startup-file=no --project=.github/julia .github/julia/lint.jl
         language: system
         files: \.jl$|(^|/)JuliaLint\.toml$
-      - id: openvaf-r
-        priority: 10
-        name: Lint Verilog-A models with OpenVAF-Reloaded
-        entry: ./.github/check-verilog-a.sh
-        language: script
-        files: \.va$
       - id: just-fmt
         priority: 10
         name: Format justfiles
