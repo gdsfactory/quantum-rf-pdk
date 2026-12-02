@@ -101,7 +101,7 @@ would have caught it.
 ### Subagent review before a PR
 
 We strongly recommend a subagent review before opening a pull request if your AI tool supports it. Give the subagent the
-diff and explain what the change should do. Keep the review read-only.
+diff and the draft PR description or a short explanation of the change. Keep the review read-only.
 
 Have the subagent read `.github/copilot-instructions.md`. For each changed file, have it apply every instruction file
 under `.github/instructions/` with a matching `applyTo` glob. See the matching rules in
@@ -110,6 +110,13 @@ under `.github/instructions/` with a matching `applyTo` glob. See the matching r
 Ask the subagent to try to break the change. Have it trace the code through its callers and check the author's claims
 against the implementation and test evidence. Ask it to look for edge cases the tests miss and flag any important claim
 it can't verify. Each finding should name the file and line, describe what triggers the failure, and explain the impact.
+
+If the PR changes a physical model or makes a scientific claim, have the subagent check the relevant primary literature.
+Ask it to read the original derivations or results and check that their assumptions and range of validity apply. Have it
+look for close prior work when the PR claims novelty and, where practical, check a changed prediction against an
+independent result or a known limiting case. Ask it to cite the relevant sources and flag claims that go beyond what the
+derivation, simulation, or measurement supports.
+
 Check the findings and fix the issues you confirm before opening the PR.
 
 ## Writing Prose
