@@ -36,8 +36,8 @@ jobs:
             with:
               version: "min"
               project: .github/julia
-          # The openvaf-r hook lints the Verilog-A models. The upstream builds from
-          # fides link LLVM statically, so they only need glibc 2.39 or newer.
+          # The openvaf-check-system hook needs openvaf-r on PATH.
+          # The fides builds link LLVM statically and need glibc 2.39 or newer.
           - name: Install OpenVAF-Reloaded
             env:
               OPENVAF_BUILD: osdi_0.5_20260820-7-gde9c640b
