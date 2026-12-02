@@ -31,6 +31,16 @@ Cloud runs use the ``dry-run``, ``mesh-only``, ``pilot``, ``submit`` and
 ``--execute`` is given; ``--execute`` is the only path to the cloud and uses at
 most five jobs at a time. ``dry-run`` and ``mesh-only`` never leave this
 machine. All geometry arguments are in micrometres.
+
+Without a command, the script takes the options of the other recipes
+(``coupling_pad.py``) and runs Palace locally through the same runner, so that
+``slurm_array.sh`` can call it: ``--dry-run``, ``--shard``/``--shards``,
+``--merge-shards``, ``--output``, ``--workdir``, ``--executable``, ``--sif``,
+``--processes``, ``--chunk``/``--chunks``, plus ``--q`` (3 or 4) and ``--phase``
+(``a``, ``b``, ``all`` or ``held-out``). That dataset is named
+``hyperbolic_vertex_coupler_q{q}_palace_with_leads`` and keeps the 20 um leads
+in the matrix; the lead calibration needs the coupon of the cloud workflow, so
+only ``publish`` writes the de-embedded dataset.
 """
 
 # Native solver imports need system libraries; keep previews independent of them.
@@ -38,9 +48,13 @@ machine. All geometry arguments are in micrometres.
 
 from __future__ import annotations
 
+import argparse
 import importlib.metadata
 import math
+import sys
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass, replace
+from functools import partial
 from itertools import product
 from pathlib import Path
 from typing import Annotated, Any
@@ -49,6 +63,7 @@ import gdsfactory as gf
 import numpy as np
 import typer
 from _cloud import (
+    JOB_CREATED,
     MAX_CONCURRENT,
     Job,
     Prepared,
@@ -58,7 +73,7 @@ from _cloud import (
     sim_dir,
     unique_jobs,
 )
-from _experiment import Geometry, Settings
+from _experiment import Geometry, Recipe, Settings, run_cli
 
 from qpdk import PDK, logger
 from qpdk.cells import hyperbolic_vertex_coupler
@@ -88,6 +103,18 @@ CIRCLE_SEGMENTS = 384  # divisible by 3 and 4, so the ground is q-fold symmetric
 COUPON_LENGTHS = (100.0, 200.0)
 COUPON_SPACING = 200.0
 COUPON_COUPLING_TOLERANCE = 1e-3
+CENTRE = {"pin_radius": 40.0, "pin_gap": 4.0, "ground_gap": 6.0}  # lead check point
+LONG_LEAD = 60.0  # lead length of the sensitivity check, um
+# What the pilot gave at q=3 for CENTRE, mesh 0.7/21: 20 um against 60 um leads,
+# each de-embedded with its own length (relative to the 60 um value, largest
+# change over the entries). Used only when the 60 um run is not in the work
+# directory; ``publish`` computes the numbers itself whenever it can.
+LEAD_SENSITIVITY_PILOT = {
+    "q": 3,
+    "diagonal": 0.01094,
+    "neighbour_coupling": 0.01798,
+    "capacitance_to_ground": 0.03473,
+}
 # One Gmsh thread: with four, the same input gave tetrahedron counts that
 # differed by 0.1% from run to run; with one it repeated exactly. A repeatable
 # mesh also lets gsim's cloud cache, which hashes the mesh bytes, recognise a job.
@@ -97,6 +124,11 @@ TERMINAL_CROSS_SECTION = "cpw"
 RECIPE_VERSION = 1
 WORKDIR = Path("build/palace/hyperbolic_vertex_coupler")
 OUTPUT = Path("build/datasets")
+METAL = "zero-thickness PEC sheets at the air/Si interface"
+GROUND = (
+    f"Disk of radius pin_radius + lead_length + {SLOT:g} + {GROUND_MARGIN:g} um "
+    f"({CIRCLE_SEGMENTS}-gon) minus the cell clearance and a {SLOT:g} um slot beyond each lead end"
+)
 
 
 def dataset_name(q: int) -> str:
@@ -439,7 +471,7 @@ def pilot_jobs() -> list[Job]:
 
     Jobs whose inputs equal a production job share its run directory.
     """
-    centre = {"pin_radius": 40.0, "pin_gap": 4.0, "ground_gap": 6.0}
+    centre = CENTRE
     small = {"pin_radius": 25.0, "pin_gap": 2.0, "ground_gap": 3.0}
     wide = {"pin_radius": 40.0, "pin_gap": 4.0, "ground_gap": 12.0}
     levels = ((1.0, 30.0), (0.7, 21.0), (0.5, 15.0))
@@ -528,6 +560,99 @@ def deembed(
     return raw - calibration.lead(lead_length) * np.eye(raw.shape[-1])
 
 
+def lead_sensitivity(shorter: np.ndarray, longer: np.ndarray) -> dict[str, float]:
+    """Return how much longer leads change a de-embedded matrix.
+
+    Both matrices are de-embedded, each with its own lead length. Every change
+    is relative to the entry of ``longer`` and the maximum is taken over the
+    entries of its kind. The capacitance to ground of a pin is its row sum.
+
+    Returns:
+        The relative changes of the ``diagonal``, the ``neighbour_coupling``
+        (entries of pins next to each other) and the ``capacitance_to_ground``.
+    """
+    old, new = np.asarray(shorter, dtype=float), np.asarray(longer, dtype=float)
+    q = new.shape[0]
+    relative = np.abs(new - old) / np.abs(new)
+    neighbours = [
+        (i, j) for i in range(q) for j in range(i + 1, q) if (j - i) % q in {1, q - 1}
+    ]
+    ground_new, ground_old = new.sum(axis=1), old.sum(axis=1)
+    return {
+        "diagonal": float(max(relative[i, i] for i in range(q))),
+        "neighbour_coupling": float(max(relative[i, j] for i, j in neighbours)),
+        "capacitance_to_ground": float(
+            np.max(np.abs(ground_new - ground_old) / np.abs(ground_new))
+        ),
+    }
+
+
+def lead_length_check(
+    q: int,
+    workdir: Path,
+    calibration: Calibration,
+    settings: Settings = SETTINGS,
+) -> dict[str, Any]:
+    """Return the lead-length sensitivity block for the dataset provenance.
+
+    The de-embedding subtracts the coupon's lead capacitance from the diagonal
+    only. Leads attached to the disk add less capacitance to ground than an
+    isolated open strip and add a little coupling between pins, so a longer
+    lead still changes the de-embedded matrix. If the finished 20 um and 60 um
+    runs at ``CENTRE`` are in ``workdir``, the numbers are computed from them.
+    Otherwise the values recorded from the pilot are stored with their source;
+    they belong to ``LEAD_SENSITIVITY_PILOT["q"]``.
+
+    Returns:
+        A JSON-serialisable mapping with the numbers and where they came from.
+    """
+    short = coupler_job(q, CENTRE, settings=settings)
+    long = coupler_job(q, CENTRE, settings=settings, lead_length=LONG_LEAD)
+    short_record = read_complete(workdir, short)
+    long_record = read_complete(workdir, long)
+    block: dict[str, Any] = {
+        "meaning": (
+            f"Relative change of the de-embedded matrix when the leads are "
+            f"{LONG_LEAD:g} um instead of {LEAD_LENGTH:g} um, each de-embedded with its "
+            f"own length: largest change over the entries of each kind, relative to the "
+            f"{LONG_LEAD:g} um value. The capacitance to ground is the row sum."
+        ),
+        "point": CENTRE,
+        "lead_lengths_um": [LEAD_LENGTH, LONG_LEAD],
+    }
+    if short_record is not None and long_record is not None:
+        return {
+            **block,
+            "status": "measured",
+            "q": q,
+            **lead_sensitivity(
+                deembed(
+                    np.array(short_record["maxwell_capacitance"]),
+                    calibration,
+                    LEAD_LENGTH,
+                ),
+                deembed(
+                    np.array(long_record["maxwell_capacitance"]),
+                    calibration,
+                    LONG_LEAD,
+                ),
+            ),
+            "source": "computed by publish() from the finished runs listed in runs",
+            "runs": [short.key, long.key],
+        }
+    return {
+        **block,
+        "status": "recorded",
+        **LEAD_SENSITIVITY_PILOT,
+        "source": (
+            f"pilot runs of this recipe at q={LEAD_SENSITIVITY_PILOT['q']}, mesh "
+            f"{SETTINGS.near_mesh:g}/{SETTINGS.far_mesh:g}; the {LONG_LEAD:g} um run was "
+            "not in the work directory, so the recorded values are stored"
+        ),
+        "applies_to_dataset_q": q == LEAD_SENSITIVITY_PILOT["q"],
+    }
+
+
 def rotation_asymmetry(matrix: np.ndarray) -> float:
     """Return max |C - P C P^T| over the largest diagonal entry, P one pin step."""
     c = np.asarray(matrix, dtype=float)
@@ -603,12 +728,9 @@ def publish(
         "issue": 1090,
         "settings": asdict(settings),
         "execution": "Palace electrostatic on the GDSFactory+ cloud through gsim, in batches of at most five jobs",
-        "metal": "zero-thickness PEC sheets at the air/Si interface",
+        "metal": METAL,
         "outer_boundary": "no boundary condition on the outer faces of the box (natural zero normal electric displacement)",
-        "ground": (
-            f"Disk of radius pin_radius + lead_length + {SLOT:g} + {GROUND_MARGIN:g} um "
-            f"({CIRCLE_SEGMENTS}-gon) minus the cell clearance and a {SLOT:g} um slot beyond each lead end"
-        ),
+        "ground": GROUND,
         "terminals": f"o_k is the pin at 360 (k - 1) / {q} degrees",
         "reference_plane": "disk rim; the lead capacitance is subtracted from every diagonal entry",
         "maxwell_capacitance_with_leads": "raw FEM matrix, reference plane at the lead ends",
@@ -622,6 +744,7 @@ def publish(
         },
         "lead_cross_section": {"width_um": 10.0, "gap_um": SLOT},
         "rotation_asymmetry_max": asymmetry,
+        "lead_length_sensitivity": lead_length_check(q, workdir, calibration, settings),
         "validation": validation
         if validation is not None
         else {"status": "pending", "samples": []},
@@ -689,6 +812,9 @@ app = typer.Typer(add_completion=False, help=__doc__.split("\n\n")[0])
 Q = Annotated[int, typer.Option(help="Pins per coupler: 3 ({7,3}) or 4 ({5,4}).")]
 PHASE = Annotated[str, typer.Option(help="a, b, all or held-out.")]
 WORK = Annotated[Path, typer.Option(help="Run directory.")]
+DRY_RUN = Annotated[
+    bool, typer.Option(help="Only list the batches (the default); not with --execute.")
+]
 
 
 def _q(q: int) -> int:
@@ -703,11 +829,25 @@ def _q(q: int) -> int:
 
 
 def _status(job: Job, workdir: Path) -> str:
-    """Return ``complete``, ``submitted`` or ``pending`` from the files of a run."""
+    """Return ``complete``, ``created``, ``submitted`` or ``pending`` from a run's files.
+
+    ``created`` is a cloud job that was saved but not started; the next
+    ``--execute`` starts it.
+    """
     run = workdir / job.key
     if (run / "complete.json").is_file():
         return "complete"
-    return "submitted" if (run / "job.json").is_file() else "pending"
+    saved = run / "job.json"
+    if not saved.is_file():
+        return "pending"
+    return "created" if _read_status(saved) == JOB_CREATED else "submitted"
+
+
+def _read_status(path: Path) -> str | None:
+    """Return the submission status stored in a ``job.json``, if it has one."""
+    import json
+
+    return json.loads(path.read_text("utf-8")).get("status")
 
 
 def _plan(jobs: list[Job], workdir: Path) -> None:
@@ -726,19 +866,25 @@ def _plan(jobs: list[Job], workdir: Path) -> None:
         )
 
 
-def _execute(jobs: list[Job], workdir: Path, retry_failed: bool) -> None:
+def _execute(
+    jobs: list[Job], workdir: Path, retry_failed: bool, *, dry_run: bool = False
+) -> None:
     """Submit the jobs to the cloud in batches and print a summary.
 
     Raises:
+        typer.BadParameter: If ``dry_run`` is combined with ``--execute``.
         typer.Exit: With code 1 if any job failed.
     """
+    if dry_run:
+        raise typer.BadParameter("--dry-run and --execute exclude each other")
     from _cloud import GsimBackend
 
     report = run_batches(
         jobs, workdir=workdir, backend=GsimBackend(), retry_failed=retry_failed
     )
     typer.echo(
-        f"reused {len(report.reused)}, reattached {len(report.reattached)}, "
+        f"reused {len(report.reused)}, reattached {len(report.reattached)} "
+        f"(started on resume {len(report.resumed)}), "
         f"submitted {len(report.submitted)}, completed {len(report.completed)}, "
         f"failed {len(report.failed)}"
     )
@@ -787,12 +933,13 @@ def pilot_command(
     workdir: WORK = WORKDIR,
     execute: Annotated[bool, typer.Option(help="Submit to the cloud.")] = False,
     retry_failed: bool = False,
+    dry_run: DRY_RUN = False,
 ) -> None:
     """List (or with --execute, run) the 13 pilot jobs."""
     jobs = pilot_jobs()
     _plan(jobs, workdir)
     if execute:
-        _execute(jobs, workdir, retry_failed)
+        _execute(jobs, workdir, retry_failed, dry_run=dry_run)
 
 
 @app.command("submit")
@@ -802,12 +949,13 @@ def submit_command(
     workdir: WORK = WORKDIR,
     execute: Annotated[bool, typer.Option(help="Submit to the cloud.")] = False,
     retry_failed: bool = False,
+    dry_run: DRY_RUN = False,
 ) -> None:
     """List (or with --execute, run) the jobs of a phase."""
     jobs = production_jobs(_q(q), phase)
     _plan(jobs, workdir)
     if execute:
-        _execute(jobs, workdir, retry_failed)
+        _execute(jobs, workdir, retry_failed, dry_run=dry_run)
 
 
 @app.command("publish")
@@ -832,5 +980,81 @@ def publish_command(
     )
 
 
+# --- Local Palace run, with the options of the other recipes --------------------
+
+COMMANDS = frozenset({"dry-run", "mesh-only", "pilot", "submit", "publish"})
+"""Names of the cloud commands; anything else is read as local-run options."""
+PHASES = ("a", "b", "all", "held-out")
+
+
+def local_grid(q: int, phase: str) -> dict[str, list[float]]:
+    """Return the grid of a local run: a phase, or the single held-out point."""
+    if phase == "held-out":
+        return {axis: [value] for axis, value in HELD_OUT_GRID[q].items()}
+    return phase_grid(phase)
+
+
+def local_recipe(q: int, phase: str = "a") -> Recipe:
+    """Return the recipe that ``--shard``, ``--dry-run`` and the rest run locally.
+
+    It sweeps the same cell and geometry as the cloud jobs through the shared
+    local runner, so ``slurm_array.sh`` can run it. The matrix keeps the leads:
+    the lead calibration needs the coupon of the cloud workflow, so this is
+    not the de-embedded dataset that :func:`publish` writes. It has no
+    ``cross_section`` variant, which keeps ``--chunk`` usable.
+
+    Returns:
+        The recipe for ``q`` pins and the grid of ``phase``.
+    """
+    return Recipe(
+        name=f"{dataset_name(q)}_with_leads",
+        script=Path(__file__),
+        grid=local_grid(q, phase),
+        terminals=terminals(q),
+        geometry=partial(geometry, q=q),
+        description=(
+            f"Palace Maxwell capacitance of the QPDK hyperbolic_vertex_coupler with q={q} "
+            f"pins on silicon; the {LEAD_LENGTH:g} um leads are included."
+        ),
+        provenance={
+            "recipe_version": RECIPE_VERSION,
+            "issue": 1090,
+            "metal": METAL,
+            "ground": GROUND,
+            "terminals": f"o_k is the pin at 360 (k - 1) / {q} degrees",
+            "reference_plane": "lead ends; the lead capacitance is not subtracted",
+            "limitations": "Not de-embedded: publish() on the cloud runs gives maxwell_capacitance at the disk rim.",
+        },
+        settings=SETTINGS,
+    )
+
+
+def local_main(argv: Sequence[str]) -> None:
+    """Run the local runner on ``argv``: ``--q``, ``--phase`` and ``run_cli`` options.
+
+    ``run_cli`` reads ``sys.argv``, so it is given the remaining options there
+    for the duration of the call.
+    """
+    parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
+    parser.add_argument("--q", type=int, choices=QS, default=3)
+    parser.add_argument("--phase", choices=PHASES, default="a")
+    known, rest = parser.parse_known_args(list(argv))
+    saved = sys.argv
+    sys.argv = [saved[0], *rest]
+    try:
+        run_cli(local_recipe(known.q, known.phase))
+    finally:
+        sys.argv = saved
+
+
+def main(argv: Sequence[str] | None = None) -> None:
+    """Dispatch to a cloud command, or run locally when only options are given."""
+    args = list(sys.argv[1:] if argv is None else argv)
+    if not args or args[0] in COMMANDS or args[0] == "--help":
+        app(args=args, prog_name=Path(__file__).name)
+    else:
+        local_main(args)
+
+
 if __name__ == "__main__":
-    app()
+    main()

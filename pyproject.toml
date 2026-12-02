@@ -124,6 +124,10 @@ docs-models = [
 ]
 github = ["genbadge[coverage]", "setuptools"]
 lint = ["prek", { include-group = "stubs" }]
+# The cloud recipes need gsim to write Palace sizing metadata (metadata.json,
+# taken to be gsim PR #344). The revision pinned in [tool.uv.sources] writes it
+# and reports version 0.7.0. Raise this minimum together with that source once
+# the first release containing it is known (not checked: no network).
 palace = ["gsim[meshwell]>=0.7.0"]
 stubs = [
   "pandas-stubs",

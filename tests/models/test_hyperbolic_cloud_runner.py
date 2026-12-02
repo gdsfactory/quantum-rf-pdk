@@ -101,6 +101,10 @@ def write_results(
 GOOD = np.array([[3.0, -1.0], [-1.0, 3.0]]) * 1e-15
 
 
+class CrashError(Exception):
+    """Stands in for a process that dies at a chosen point."""
+
+
 class FakeBackend:
     """Records submissions and collections; never leaves this process."""
 
@@ -111,9 +115,11 @@ class FakeBackend:
         statuses: Mapping[str, str] | None = None,
         matrix: np.ndarray = GOOD,
         norm: float | None = 1e-3,
+        crash_on_start: bool = False,
     ) -> None:
-        """Set up empty records and the failure and status scripts."""
-        self.submitted: list[str] = []
+        """Set up empty records and the failure, status and crash scripts."""
+        self.submitted: list[str] = []  # run folders of every job created
+        self.started: list[str] = []  # cloud ids passed to start
         self.inflight: set[str] = set()
         self.max_inflight = 0
         self.waits: list[list[str]] = []
@@ -121,14 +127,25 @@ class FakeBackend:
         self.statuses = dict(statuses or {})
         self.matrix = matrix
         self.norm = norm
+        self.crash_on_start = crash_on_start
 
-    def submit(self, _prepared: Any, run_dir: Path) -> str:
+    def create(self, _prepared: Any, run_dir: Path) -> Any:
         job_id = f"fake-{len(self.submitted)}"
         self.submitted.append(run_dir.name)
+        self.statuses[job_id] = "created"
+        return importlib.import_module("_cloud").Created(job_id)
+
+    def start(self, job_id: str) -> None:
+        if self.crash_on_start:
+            raise CrashError(
+                "the process died after the job was created, before the start"
+            )
+        assert self.statuses.get(job_id) == "created", f"{job_id} started twice"
+        self.statuses[job_id] = "running"
+        self.started.append(job_id)
         self.inflight.add(job_id)
         self.max_inflight = max(self.max_inflight, len(self.inflight))
         assert len(self.inflight) <= 5
-        return job_id
 
     def status(self, job_id: str) -> str:
         return self.statuses.get(job_id, "running")
@@ -259,6 +276,130 @@ def test_resume_reattaches_a_submitted_job(cloud: ModuleType, tmp_path: Path) ->
     assert record["job_id"] == "earlier-7"
 
 
+def test_crash_between_create_and_start_starts_the_saved_job_on_resume(
+    cloud: ModuleType, tmp_path: Path
+) -> None:
+    (job,) = make_jobs(cloud, 1)
+    crashing = FakeBackend(crash_on_start=True)
+    with pytest.raises(CrashError):
+        cloud.run_batches([job], workdir=tmp_path, backend=crashing)
+    # The id was written before the start call was made.
+    run = tmp_path / job.key
+    assert json.loads((run / "job.json").read_text("utf-8")) == {
+        "job_id": "fake-0",
+        "status": "created",
+    }
+    assert crashing.submitted == [job.key]
+    assert crashing.started == []
+
+    prepared: list[str] = []
+    (job,) = make_jobs(cloud, 1, prepared)
+    resumed = FakeBackend(statuses={"fake-0": "created"})
+    report = cloud.run_batches([job], workdir=tmp_path, backend=resumed)
+    assert resumed.submitted == []  # no second cloud job
+    assert resumed.started == ["fake-0"]  # the saved one is started
+    assert prepared == []  # and nothing is meshed again
+    assert report.resumed == ["job0"]
+    assert report.reattached == ["job0"]
+    assert report.submitted == []
+    assert report.completed == ["job0"]
+    assert json.loads((run / "job.json").read_text("utf-8"))["status"] == "started"
+    record = cloud.read_complete(tmp_path, job)
+    assert record is not None
+    assert record["job_id"] == "fake-0"
+
+
+def test_a_saved_created_job_that_the_cloud_already_runs_is_not_started_again(
+    cloud: ModuleType, tmp_path: Path
+) -> None:
+    # The start call went through but the process died before it saved "started".
+    (job,) = make_jobs(cloud, 1)
+    run = tmp_path / job.key
+    run.mkdir()
+    (run / "job.json").write_text(
+        json.dumps({"job_id": "earlier-1", "status": "created"}), encoding="utf-8"
+    )
+    backend = FakeBackend(statuses={"earlier-1": "running"})
+    report = cloud.run_batches([job], workdir=tmp_path, backend=backend)
+    assert backend.started == []
+    assert backend.submitted == []
+    assert report.resumed == []
+    assert report.completed == ["job0"]
+
+
+def test_a_saved_started_job_is_never_started_again(
+    cloud: ModuleType, tmp_path: Path
+) -> None:
+    # The cloud can lag behind a start; only a "created" file triggers a start.
+    (job,) = make_jobs(cloud, 1)
+    run = tmp_path / job.key
+    run.mkdir()
+    (run / "job.json").write_text(
+        json.dumps({"job_id": "earlier-2", "status": "started"}), encoding="utf-8"
+    )
+    backend = FakeBackend(statuses={"earlier-2": "created"})
+    report = cloud.run_batches([job], workdir=tmp_path, backend=backend)
+    assert backend.started == []
+    assert report.resumed == []
+
+
+def test_resumed_starts_count_against_the_batch_limit(
+    cloud: ModuleType, tmp_path: Path
+) -> None:
+    jobs = make_jobs(cloud, 7)
+    statuses = {}
+    for number, job in enumerate(jobs[:4]):
+        (tmp_path / job.key).mkdir()
+        (tmp_path / job.key / "job.json").write_text(
+            json.dumps({"job_id": f"old-{number}", "status": "created"}),
+            encoding="utf-8",
+        )
+        statuses[f"old-{number}"] = "created"
+    backend = FakeBackend(statuses=statuses)
+    report = cloud.run_batches(jobs, workdir=tmp_path, backend=backend)
+    assert backend.started[:4] == ["old-0", "old-1", "old-2", "old-3"]
+    assert sorted(backend.started[4:]) == ["fake-0", "fake-1", "fake-2"]
+    assert len(report.resumed) == 4
+    assert backend.max_inflight <= 5
+    assert [len(batch) for batch in report.batches] == [5, 2]
+
+
+def test_a_cached_cloud_job_is_saved_and_not_started(
+    cloud: ModuleType, tmp_path: Path
+) -> None:
+    class CachedBackend(FakeBackend):
+        def create(self, _prepared: Any, run_dir: Path) -> Any:
+            self.submitted.append(run_dir.name)
+            return cloud.Created("cache-9", needs_start=False)
+
+    (job,) = make_jobs(cloud, 1)
+    backend = CachedBackend()
+    report = cloud.run_batches([job], workdir=tmp_path, backend=backend)
+    assert backend.started == []
+    saved = json.loads((tmp_path / job.key / "job.json").read_text("utf-8"))
+    assert saved == {"job_id": "cache-9", "status": "cached"}
+    assert report.completed == ["job0"]
+
+
+def test_sizing_is_recorded_next_to_the_run(cloud: ModuleType, tmp_path: Path) -> None:
+    sizing = {"tetrahedra": 1000, "field_order": 3, "estimated_field_dofs": None}
+
+    def prepare(run: Path) -> Any:
+        (run / "sim").mkdir(parents=True, exist_ok=True)
+        return cloud.Prepared(sim=None, tetrahedra=1000, sizing=sizing)
+
+    job = cloud.Job(
+        name="sized",
+        inputs={"tag": "sized"},
+        terminals=TERMINALS,
+        tolerance=1e-9,
+        prepare=prepare,
+    )
+    cloud.run_batches([job], workdir=tmp_path, backend=FakeBackend())
+    mesh = json.loads((tmp_path / job.key / "mesh.json").read_text("utf-8"))
+    assert mesh["sizing"] == sizing
+
+
 def test_reattached_jobs_count_against_the_batch_limit(
     cloud: ModuleType, tmp_path: Path
 ) -> None:
@@ -347,72 +488,160 @@ def test_result_files_accepts_both_gsim_shapes(
 class FakeGcloud:
     """Stands in for ``gsim.gcloud``."""
 
-    def __init__(self, tmp_path: Path, fail_batches: bool = False) -> None:
-        """Remember the scratch directory and whether batch calls fail."""
-        self.tmp_path = tmp_path
-        self.fail_batches = fail_batches
-        self.calls: list[tuple[str, ...]] = []
+    def __init__(self, cached: Mapping[str, str] | None = None) -> None:
+        """Script the cache lookup; ``cached`` maps a folder name to a cloud id."""
+        self.cached = dict(cached or {})
+        self.calls: list[tuple[str, ...]] = []  # ids passed to wait_for_results
+        self.downloads: list[str] = []  # ids whose files were downloaded
+        self.started: list[str] = []
+        self.lookups: list[Path] = []
 
     @staticmethod
     def get_status(_job_id: str) -> str:
         return "completed"
 
+    def check_cache_for_dir(
+        self, folder: Path, job_type: str
+    ) -> tuple[str, str | None]:
+        assert job_type == "palace"
+        self.lookups.append(folder)
+        return "sha256:fake", self.cached.get(folder.parent.name)
+
+    def start(self, job_id: str, *, verbose: bool = True) -> str:
+        assert verbose is False
+        self.started.append(job_id)
+        return "name"
+
     def wait_for_results(self, *job_ids: str, parent_dir: Path) -> Any:
         self.calls.append(job_ids)
-        if len(job_ids) > 1 and self.fail_batches:
-            raise RuntimeError("one job failed")
-        if job_ids == ("bad",):
-            raise RuntimeError("job bad failed")
-        results = [
-            SimpleNamespace(files=write_results(parent_dir / job_id, GOOD))
-            for job_id in job_ids
-        ]
-        return results[0] if len(results) == 1 else results
+        if len(job_ids) > 1:
+            raise AssertionError("jobs must be awaited one at a time")
+        (job_id,) = job_ids
+        # The real call also downloads the logs of a failed job before it raises.
+        self.downloads.append(job_id)
+        if job_id.startswith("bad"):
+            raise RuntimeError(f"job {job_id} failed")
+        return SimpleNamespace(files=write_results(parent_dir / job_id, GOOD))
 
 
-def test_gsim_backend_submits_without_waiting_and_uses_the_cache(
+def sized_run(tmp_path: Path, *, sizing: bool = True) -> Path:
+    """Return a run folder whose sim folder has (or lacks) gsim's sizing file."""
+    run = tmp_path / "run-key"
+    (run / "sim").mkdir(parents=True)
+    if sizing:
+        (run / "sim" / "metadata.json").write_text(
+            json.dumps({"schema_version": 1, "mesh": {"tetrahedra": 5}}),
+            encoding="utf-8",
+        )
+    return run
+
+
+def test_gsim_backend_creates_a_job_without_starting_it(
     cloud: ModuleType, tmp_path: Path
 ) -> None:
-    sim = SimpleNamespace(calls=[])
-
-    def run(**kwargs: Any) -> str:
-        sim.calls.append(kwargs)
-        return "cloud-1"
-
-    sim.run = run
-    fake = FakeGcloud(tmp_path)
+    uploads: list[bool] = []
+    sim = SimpleNamespace(
+        upload=lambda *, verbose: uploads.append(verbose) or "cloud-1"
+    )
+    fake = FakeGcloud()
     backend = cloud.GsimBackend(gcloud=fake)
-    assert backend.submit(cloud.Prepared(sim=sim), tmp_path / "r") == "cloud-1"
-    assert sim.calls == [
-        {"parent_dir": tmp_path / "r", "wait": False, "check_cache": True}
-    ]
+    run = sized_run(tmp_path)
+    created = backend.create(cloud.Prepared(sim=sim), run)
+    assert created == cloud.Created("cloud-1", needs_start=True)
+    assert uploads == [False]
+    assert fake.lookups == [run / "sim"]  # the folder gsim uploads is the one checked
+    assert fake.started == []  # creating does not start
+    backend.start("cloud-1")
+    assert fake.started == ["cloud-1"]
     assert backend.status("cloud-1") == "completed"
     assert fake.calls == []  # nothing was awaited
 
 
-def test_gsim_backend_waits_for_batches_and_single_jobs(
+def test_gsim_backend_reuses_a_cached_cloud_job_without_uploading(
     cloud: ModuleType, tmp_path: Path
 ) -> None:
-    fake = FakeGcloud(tmp_path)
+    def forbidden(**_kwargs: Any) -> str:
+        raise AssertionError("a cached job must not be uploaded")
+
+    run = sized_run(tmp_path)
+    backend = cloud.GsimBackend(gcloud=FakeGcloud(cached={"run-key": "cloud-0"}))
+    created = backend.create(cloud.Prepared(sim=SimpleNamespace(upload=forbidden)), run)
+    assert created == cloud.Created("cloud-0", needs_start=False)
+
+
+def test_gsim_backend_refuses_to_upload_without_the_sizing_file(
+    cloud: ModuleType, tmp_path: Path
+) -> None:
+    def forbidden(**_kwargs: Any) -> str:
+        raise AssertionError("nothing may be uploaded without sizing")
+
+    run = sized_run(tmp_path, sizing=False)
+    fake = FakeGcloud()
+    backend = cloud.GsimBackend(gcloud=fake)
+    with pytest.raises(RuntimeError, match="sizing"):
+        backend.create(cloud.Prepared(sim=SimpleNamespace(upload=forbidden)), run)
+    assert fake.lookups == []
+
+
+def test_read_sizing_summarises_gsims_file(cloud: ModuleType, tmp_path: Path) -> None:
+    assert cloud.read_sizing(tmp_path) is None
+    (tmp_path / "metadata.json").write_text(
+        json.dumps({
+            "schema_version": 1,
+            "simulation": {"field_order": 3, "problem_type": "Electrostatic"},
+            "mesh": {
+                "tetrahedra": 7,
+                "field_dofs": {"estimated_field_dofs": None, "unavailable_reason": "x"},
+            },
+        }),
+        encoding="utf-8",
+    )
+    assert cloud.read_sizing(tmp_path) == {
+        "schema_version": 1,
+        "tetrahedra": 7,
+        "field_order": 3,
+        "estimated_field_dofs": None,
+    }
+
+
+def test_gsim_backend_waits_for_each_job_alone(
+    cloud: ModuleType, tmp_path: Path
+) -> None:
+    fake = FakeGcloud()
     backend = cloud.GsimBackend(gcloud=fake)
     batch = backend.wait(["j1", "j2"], tmp_path)
     assert set(batch) == {"j1", "j2"}
-    assert fake.calls == [("j1", "j2")]
-    single = backend.wait(["j3"], tmp_path)  # one job is not wrapped in a list
+    assert fake.calls == [("j1",), ("j2",)]
+    single = backend.wait(["j3"], tmp_path)
     assert set(single) == {"j3"}
     assert "terminal-C.csv" in single["j3"]
 
 
-def test_gsim_backend_collects_per_job_after_a_failed_batch(
+def test_a_failed_job_does_not_cause_any_job_to_be_downloaded_twice(
     cloud: ModuleType, tmp_path: Path
 ) -> None:
-    fake = FakeGcloud(tmp_path, fail_batches=True)
-    outcome = cloud.GsimBackend(gcloud=fake).wait(["j1", "bad", "j2"], tmp_path)
+    fake = FakeGcloud()
+    backend = cloud.GsimBackend(gcloud=fake)
+    outcome = backend.wait(["j1", "bad", "j2"], tmp_path)
     assert isinstance(outcome["bad"], Exception)
     assert "terminal-C.csv" in outcome["j1"]
     assert "terminal-C.csv" in outcome["j2"]
-    assert fake.calls[0] == ("j1", "bad", "j2")
-    assert fake.calls[1:] == [("j1",), ("bad",), ("j2",)]
+    assert fake.downloads == ["j1", "bad", "j2"]
+    # Asking again, even for a mix of old and new ids, downloads only the new one.
+    again = backend.wait(["j2", "bad", "j1", "j4"], tmp_path)
+    assert set(again) == {"j1", "bad", "j2", "j4"}
+    assert again["j1"] == outcome["j1"]
+    assert fake.downloads == ["j1", "bad", "j2", "j4"]
+    assert len(fake.downloads) == len(set(fake.downloads))
+
+
+def test_a_cached_job_shared_by_two_runs_is_downloaded_once(
+    cloud: ModuleType, tmp_path: Path
+) -> None:
+    fake = FakeGcloud()
+    outcome = cloud.GsimBackend(gcloud=fake).wait(["same", "same"], tmp_path)
+    assert list(outcome) == ["same"]
+    assert fake.downloads == ["same"]
 
 
 # --- De-embedding ---------------------------------------------------------------
@@ -591,6 +820,93 @@ def test_publish_writes_a_loadable_deembedded_dataset(
         quantity.name for quantity in reloaded.metadata.quantities
     }
     text = json.dumps(provenance)
+    for forbidden in ("Users", "alisa", "C:"):
+        assert forbidden not in text
+
+
+def test_lead_sensitivity_is_the_largest_relative_change_per_kind(
+    recipe: ModuleType,
+) -> None:
+    short = ring(3, 5e-15, 10e-15)
+    long = ring(3, 5.09e-15, 9.65e-15)
+    result = recipe.lead_sensitivity(short, long)
+    assert set(result) == {"diagonal", "neighbour_coupling", "capacitance_to_ground"}
+    # Relative to the longer-lead value; the row sum of a ring pin is c_g.
+    assert result["neighbour_coupling"] == pytest.approx((5.09 - 5.0) / 5.09)
+    assert result["capacitance_to_ground"] == pytest.approx((10 - 9.65) / 9.65)
+    assert result["diagonal"] == pytest.approx((20.0 - 19.83) / 19.83)
+    assert recipe.lead_sensitivity(short, short) == dict.fromkeys(result, 0.0)
+
+
+def test_lead_sensitivity_pairs_next_to_each_other_only(recipe: ModuleType) -> None:
+    short = ring(4, 5e-15, 10e-15, c_x=1e-15)
+    long = ring(4, 5e-15, 10e-15, c_x=1.5e-15)  # only the cross-disk entries move
+    result = recipe.lead_sensitivity(short, long)
+    assert result["neighbour_coupling"] == pytest.approx(0.0, abs=1e-15)
+    assert result["capacitance_to_ground"] > 0
+
+
+@pytest.mark.parametrize("q", [3, 4])
+def test_publish_computes_the_lead_sensitivity_from_the_long_lead_run(
+    recipe: ModuleType, tmp_path: Path, q: int
+) -> None:
+    pytest.importorskip("gsim.palace")
+    work = tmp_path / "work"
+    cores = fill_cache(recipe, work, q, "a")
+    centre = tuple(recipe.CENTRE.values())
+    # The centre point has scale 1: 5 fF neighbour coupling, 10 fF to ground.
+    shorter = cores[centre]
+    longer = ring(q, 5.09e-15, 9.65e-15, c_x=0.3e-15)
+    job = recipe.coupler_job(q, recipe.CENTRE, lead_length=recipe.LONG_LEAD)
+    lead = C_PRIME * recipe.LONG_LEAD * 1e-6 + C_OPEN
+    run = work / job.key
+    run.mkdir()
+    (run / "complete.json").write_text(
+        json.dumps({
+            "name": job.name,
+            "job_id": "synthetic",
+            "terminals": list(job.terminals),
+            "maxwell_capacitance": (longer + lead * np.eye(q)).tolist(),
+            "diagnostics": {"fem_error_indicator_norm": 1e-3},
+            "tetrahedra": 1,
+        }),
+        encoding="utf-8",
+    )
+    dataset = recipe.publish(q, phase="a", workdir=work, output=tmp_path / "out")
+    block = dataset.metadata.provenance["lead_length_sensitivity"]
+    expected = recipe.lead_sensitivity(shorter, longer)
+    assert block["status"] == "measured"
+    assert block["q"] == q
+    assert block["lead_lengths_um"] == [20.0, 60.0]
+    assert block["point"] == recipe.CENTRE
+    assert block["runs"] == [recipe.coupler_job(q, recipe.CENTRE).key, job.key]
+    for name, value in expected.items():
+        assert block[name] == pytest.approx(value, rel=1e-6)
+    assert block["neighbour_coupling"] == pytest.approx(0.09 / 5.09, rel=1e-6)
+    assert block["capacitance_to_ground"] > 0.03  # a few per cent, as in the pilot
+    reloaded = Dataset(tmp_path / "out")
+    assert reloaded.metadata.provenance["lead_length_sensitivity"] == block
+
+
+@pytest.mark.parametrize("q", [3, 4])
+def test_publish_stores_the_recorded_pilot_values_when_the_long_run_is_missing(
+    recipe: ModuleType, tmp_path: Path, q: int
+) -> None:
+    pytest.importorskip("gsim.palace")
+    fill_cache(recipe, tmp_path / "work", q, "a")
+    dataset = recipe.publish(
+        q, phase="a", workdir=tmp_path / "work", output=tmp_path / "out"
+    )
+    block = dataset.metadata.provenance["lead_length_sensitivity"]
+    assert block["status"] == "recorded"
+    assert "runs" not in block
+    assert block["q"] == 3  # the pilot ran at q=3 only
+    assert block["applies_to_dataset_q"] is (q == 3)
+    assert block["neighbour_coupling"] == pytest.approx(0.018, abs=5e-4)
+    assert block["capacitance_to_ground"] == pytest.approx(0.035, abs=5e-4)
+    assert "pilot" in block["source"]
+    assert "not in the work directory" in block["source"]
+    text = json.dumps(block)
     for forbidden in ("Users", "alisa", "C:"):
         assert forbidden not in text
 

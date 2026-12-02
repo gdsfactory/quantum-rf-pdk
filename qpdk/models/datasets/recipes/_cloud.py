@@ -6,6 +6,11 @@ hash names the run directory, and a callable that meshes and configures it.
 starts the next, and stores one ``complete.json`` per finished job. A job with
 a ``job.json`` but no ``complete.json`` is reattached, never submitted again.
 
+Submission has two steps so that a crash cannot start a job twice: the cloud job
+is created and its id saved as ``created``, and only then is it started and
+saved as ``started``. A saved job still marked ``created`` is started on resume
+instead of creating a new one.
+
 This helper is separate from ``_palace.py`` on purpose: that file's checksum is
 part of the cache key of every other recipe.
 """
@@ -41,6 +46,22 @@ gsim hashes every file of its output directory for the cloud result cache and
 uploads them all, so this runner's bookkeeping lives one level up.
 """
 
+SIZING_FILE = "metadata.json"
+"""Palace sizing hints that gsim writes next to the config and uploads with it.
+
+It holds the tetrahedron count and the element order. gsim leaves it out of the
+cache key. A gsim without it cannot tell the cloud how large a job is.
+"""
+
+JOB_CREATED = "created"
+"""Saved status: uploaded, id known, not yet started."""
+
+JOB_STARTED = "started"
+"""Saved status: the start call returned."""
+
+JOB_CACHED = "cached"
+"""Saved status: an identical finished cloud job was reused; nothing to start."""
+
 
 def sim_dir(run: Path) -> Path:
     """Return the folder of a run that gsim meshes into and uploads."""
@@ -59,6 +80,15 @@ class Prepared:
     sim: Any
     tetrahedra: int | None = None
     estimated_runtime_s: float | None = None
+    sizing: dict[str, Any] | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Created:
+    """A cloud job that exists and has an id, and whether it still needs a start."""
+
+    job_id: str
+    needs_start: bool = True
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -89,8 +119,12 @@ class Job:
 class Backend(Protocol):
     """What the runner needs from the cloud; tests replace it with a fake."""
 
-    def submit(self, prepared: Prepared, run_dir: Path) -> str:
-        """Upload and start (or find a cached) job and return its id."""
+    def create(self, prepared: Prepared, run_dir: Path) -> Created:
+        """Upload the job without starting it, or find a cached one; return its id."""
+        ...
+
+    def start(self, job_id: str) -> None:
+        """Start a job that :meth:`create` returned with ``needs_start``."""
         ...
 
     def status(self, job_id: str) -> str:
@@ -135,15 +169,36 @@ class GsimBackend:
 
             gcloud = imported
         self._gcloud = gcloud
+        self._collected: dict[str, Mapping[str, Path] | Exception] = {}
 
-    @staticmethod
-    def submit(prepared: Prepared, run_dir: Path) -> str:
-        """Upload and start a job; byte-identical inputs reuse a cloud result.
+    def create(self, prepared: Prepared, run_dir: Path) -> Created:
+        """Upload a job without starting it; byte-identical inputs reuse a result.
+
+        gsim's one-call ``run(wait=False)`` uploads and starts together, so the
+        id would only be known after the job runs. Here the id comes back
+        first and the caller saves it before :meth:`start`.
 
         Returns:
-            The cloud job id.
+            The cloud job id, and whether it still has to be started.
+
+        Raises:
+            RuntimeError: If gsim did not write its sizing file, so the cloud
+                could not size the job.
         """
-        return str(prepared.sim.run(parent_dir=run_dir, wait=False, check_cache=True))
+        folder = sim_dir(run_dir)
+        if not (folder / SIZING_FILE).is_file():
+            raise RuntimeError(
+                f"{folder / SIZING_FILE} is missing: this gsim does not write Palace "
+                "sizing metadata (gdsfactory/gsim#344); upgrade gsim before submitting"
+            )
+        _, cached = self._gcloud.check_cache_for_dir(folder, "palace")
+        if cached is not None:
+            return Created(str(cached), needs_start=False)
+        return Created(str(prepared.sim.upload(verbose=False)))
+
+    def start(self, job_id: str) -> None:
+        """Start an uploaded job."""
+        self._gcloud.start(job_id, verbose=False)
 
     def status(self, job_id: str) -> str:
         """Return the cloud status string of a job."""
@@ -152,34 +207,29 @@ class GsimBackend:
     def wait(
         self, job_ids: Sequence[str], parent_dir: Path
     ) -> dict[str, Mapping[str, Path] | Exception]:
-        """Wait for a batch, then for each job alone if the batch call failed.
+        """Wait for each job on its own; every job is downloaded at most once.
 
-        One failed job makes the multi-job call raise before it downloads the
-        jobs that come after it, so a failure falls back to one call per job.
+        gsim's multi-job wait stops at the first failed job and drops the
+        results it had already downloaded, so a retry would download them
+        again. gsim has no per-job result or error for a batch (a follow-up for
+        gsim), so this asks for one job at a time. The jobs run side by side in
+        the cloud, so the total wait is that of the slowest job. The outcome of
+        each job, result or error, is kept by id, and an id is never passed to
+        gsim a second time.
 
         Returns:
             Result files, or the exception, per job id.
         """
-        ids = list(job_ids)
-        try:
-            raw = self._gcloud.wait_for_results(*ids, parent_dir=parent_dir)
-            results = [raw] if len(ids) == 1 else list(raw)
-            return {
-                job_id: result_files(result)
-                for job_id, result in zip(ids, results, strict=True)
-            }
-        except Exception as error:
-            logger.warning(
-                f"Batch wait failed ({type(error).__name__}); collecting per job"
-            )
         outcome: dict[str, Mapping[str, Path] | Exception] = {}
-        for job_id in ids:
-            try:
-                outcome[job_id] = result_files(
-                    self._gcloud.wait_for_results(job_id, parent_dir=parent_dir)
-                )
-            except Exception as error:
-                outcome[job_id] = error
+        for job_id in dict.fromkeys(job_ids):
+            if job_id not in self._collected:
+                try:
+                    self._collected[job_id] = result_files(
+                        self._gcloud.wait_for_results(job_id, parent_dir=parent_dir)
+                    )
+                except Exception as error:
+                    self._collected[job_id] = error
+            outcome[job_id] = self._collected[job_id]
         return outcome
 
 
@@ -257,7 +307,29 @@ def prepare_sim(
         sim=sim,
         tetrahedra=None if tetrahedra is None else int(tetrahedra),
         estimated_runtime_s=estimate,
+        sizing=read_sizing(sim_dir(run_dir)),
     )
+
+
+def read_sizing(folder: Path) -> dict[str, Any] | None:
+    """Summarise the sizing file gsim wrote into a sim folder.
+
+    Returns:
+        The tetrahedron count, element order and gsim's field-DOF estimate, or
+        ``None`` if the folder has no sizing file. For electrostatic meshes gsim
+        gives no DOF estimate, so that entry is ``None``.
+    """
+    path = folder / SIZING_FILE
+    if not path.is_file():
+        return None
+    document = _read_json(path)
+    mesh = document.get("mesh", {})
+    return {
+        "schema_version": document.get("schema_version"),
+        "tetrahedra": mesh.get("tetrahedra"),
+        "field_order": document.get("simulation", {}).get("field_order"),
+        "estimated_field_dofs": mesh.get("field_dofs", {}).get("estimated_field_dofs"),
+    }
 
 
 def _read_json(path: Path) -> dict[str, Any]:
@@ -268,6 +340,11 @@ def _read_json(path: Path) -> dict[str, Any]:
 def _write_json(path: Path, value: Mapping[str, Any]) -> None:
     """Store a mapping as indented JSON in a UTF-8 file, replacing the file."""
     path.write_text(json.dumps(value, indent=2), encoding="utf-8")
+
+
+def _save_job(run: Path, job_id: str, status: str) -> None:
+    """Store the cloud job id of a run with its submission status."""
+    _write_json(run / "job.json", {"job_id": job_id, "status": status})
 
 
 def read_complete(workdir: Path, job: Job) -> dict[str, Any] | None:
@@ -349,6 +426,8 @@ class Report:
 
     reused: list[str] = field(default_factory=list)
     reattached: list[str] = field(default_factory=list)
+    resumed: list[str] = field(default_factory=list)
+    """Saved jobs that were still ``created`` and were started on resume."""
     submitted: list[str] = field(default_factory=list)
     completed: list[str] = field(default_factory=list)
     failed: dict[str, str] = field(default_factory=dict)
@@ -374,13 +453,15 @@ def run_batches(
     """Run jobs in batches; a batch is collected before the next is submitted.
 
     Jobs with ``complete.json`` are skipped. A job with ``job.json`` is
-    reattached with its stored id. A job that failed is reported and left
+    reattached with its stored id; if that file says ``created`` and the cloud
+    agrees, the job is started first. A job that failed is reported and left
     without ``complete.json``; it is submitted again only with
     ``retry_failed``. Meshing happens just before submission, so only one mesh
     exists on disk at a time besides those of the batch in flight.
 
     Returns:
-        The jobs that were reused, reattached, submitted, completed or failed.
+        The jobs that were reused, reattached, resumed, submitted, completed or
+        failed.
 
     Raises:
         ValueError: If ``max_concurrent`` is not between 1 and ``MAX_CONCURRENT``.
@@ -424,13 +505,27 @@ def run_batches(
             continue
         job_json = run / "job.json"
         if job_json.is_file():
-            job_id = _read_json(job_json)["job_id"]
-            if backend.status(job_id).casefold() == "failed":
+            saved = _read_json(job_json)
+            job_id = saved["job_id"]
+            cloud_status = backend.status(job_id).casefold()
+            if cloud_status == "failed":
                 if not retry_failed:
                     report.failed[job.name] = f"cloud job {job_id} failed"
                     continue
                 job_json.unlink()
             else:
+                # A file from before the two-step submission has no status; its
+                # job was started. A saved job is started again only when the
+                # cloud agrees it was never started, so one more crash window
+                # (started, status not yet saved) cannot start it twice either.
+                if (
+                    saved.get("status", JOB_STARTED) == JOB_CREATED
+                    and cloud_status == "created"
+                ):
+                    logger.info(f"Starting saved job {job_id} of {job.name}")
+                    backend.start(job_id)
+                    _save_job(run, job_id, JOB_STARTED)
+                    report.resumed.append(job.name)
                 logger.info(f"Reattaching {job.name}: job {job_id}")
                 report.reattached.append(job.name)
                 batch.append((job, job_id))
@@ -443,15 +538,22 @@ def run_batches(
             {
                 "tetrahedra": prepared.tetrahedra,
                 "estimated_runtime_s": prepared.estimated_runtime_s,
+                "sizing": prepared.sizing,
             },
         )
         logger.info(
             f"Submitting {job.name}: {prepared.tetrahedra} tetrahedra, "
-            f"gsim heuristic {prepared.estimated_runtime_s} s"
+            f"gsim heuristic {prepared.estimated_runtime_s} s, sizing {prepared.sizing}"
         )
-        job_id = backend.submit(prepared, run)
-        _write_json(run / "job.json", {"job_id": job_id})
+        created = backend.create(prepared, run)
+        job_id = created.job_id
+        # Save the id before the start call: a crash between the two leaves a
+        # job that the next run starts, not one it creates a second time.
+        _save_job(run, job_id, JOB_CREATED if created.needs_start else JOB_CACHED)
         (run / "failed.json").unlink(missing_ok=True)
+        if created.needs_start:
+            backend.start(job_id)
+            _save_job(run, job_id, JOB_STARTED)
         report.submitted.append(job.name)
         batch.append((job, job_id))
         if len(batch) == max_concurrent:

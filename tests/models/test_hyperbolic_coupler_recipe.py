@@ -4,14 +4,18 @@ import importlib.util
 import json
 import math
 import sys
+from collections.abc import Callable
 from itertools import product
 from pathlib import Path
 from types import ModuleType
+from unittest.mock import Mock
 
 import gdsfactory as gf
 import pytest
+import typer
 from typer.testing import CliRunner
 
+from qpdk.models.datasets.generate import partition_grid
 from qpdk.tech import LAYER
 
 SCRIPTS = Path(__file__).resolve().parents[2] / "qpdk/models/datasets/recipes"
@@ -222,3 +226,175 @@ def test_submit_and_pilot_do_not_reach_the_cloud_without_execute(
         assert "batches of at most 5" in result.output
     result = runner.invoke(recipe.app, ["submit", "--q", "5", *work])
     assert result.exit_code != 0
+
+
+# --- Command line: the options of the Slurm wrapper and of coupling_pad.py ----------
+
+# Every phase grid has at most three values on its longest axis, so at most three
+# shards (six for phase "all"): partition_grid refuses more.
+WRAPPER_PREVIEW = ["--dry-run", "--shard", "1", "--shards", "3", "--q", "4"]
+WRAPPER_RUN = [
+    "--shard",
+    "1",
+    "--shards",
+    "3",
+    "--processes",
+    "2",
+    "--output",
+    "out/shard-1",
+    "--workdir",
+    "runs/shard-1",
+    "--q",
+    "4",
+    "--phase",
+    "b",
+]
+
+
+def run_local(
+    recipe: ModuleType, monkeypatch: pytest.MonkeyPatch, args: list[str]
+) -> tuple[list, Mock, Mock]:
+    """Call ``main(args)`` with the shared runner's parsing and a recording solver.
+
+    Returns:
+        The click results of ``run_cli``, and the mocks for ``generate`` and
+        ``merge``, which would start Palace and write datasets.
+    """
+    experiment = sys.modules["_experiment"]
+    generate, merge = Mock(), Mock()
+    monkeypatch.setattr(experiment, "generate", generate)
+    monkeypatch.setattr(experiment, "merge", merge)
+    results = []
+
+    def invoke(main: Callable[..., None]) -> None:
+        app = typer.Typer()
+        app.command()(main)
+        results.append(CliRunner().invoke(app, sys.argv[1:]))
+
+    monkeypatch.setattr(typer, "run", invoke)
+    recipe.main(args)
+    return results, generate, merge
+
+
+def test_cloud_commands_are_the_registered_commands(recipe: ModuleType) -> None:
+    assert {command.name for command in recipe.app.registered_commands} == set(
+        recipe.COMMANDS
+    )
+
+
+def test_dry_run_flag_of_the_slurm_wrapper_is_accepted(
+    recipe: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    argv = sys.argv
+    results, generate, merge = run_local(recipe, monkeypatch, WRAPPER_PREVIEW)
+    assert results[0].exit_code == 0, results[0].output
+    generate.assert_not_called()  # a preview solves nothing
+    merge.assert_not_called()
+    assert sys.argv is argv  # run_cli's argv is only borrowed
+
+
+def test_shard_options_reach_the_local_runner(
+    recipe: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    results, generate, _ = run_local(recipe, monkeypatch, WRAPPER_RUN)
+    assert results[0].exit_code == 0, results[0].output
+    (local,) = generate.call_args.args
+    assert local.name == "hyperbolic_vertex_coupler_q4_palace_with_leads"
+    assert local.terminals == ("o1", "o2", "o3", "o4")
+    assert local.grid == recipe.PHASE_B_GRID
+    kwargs = generate.call_args.kwargs
+    assert kwargs["grid"] == partition_grid(local.grid, shard=1, shards=3)
+    assert kwargs["processes"] == 2
+    assert kwargs["output"] == Path("out/shard-1")
+    assert kwargs["workdir"] == Path("runs/shard-1")
+
+
+def test_merge_shards_and_runtime_options_are_the_shared_ones(
+    recipe: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _, generate, merge = run_local(
+        recipe,
+        monkeypatch,
+        ["--merge-shards", "a", "--merge-shards", "b", "--q", "3", "--phase", "all"],
+    )
+    generate.assert_not_called()
+    assert merge.call_args.args[0] == [Path("a"), Path("b")]
+    assert merge.call_args.kwargs["grid"] == recipe.GRID
+    results, _, _ = run_local(
+        recipe, monkeypatch, ["--sif", "image.sif", "--executable", "palace"]
+    )
+    assert results[0].exit_code == 2  # the shared check: one of --executable, --sif
+
+
+def test_local_recipe_matches_the_cloud_geometry(recipe: ModuleType) -> None:
+    local = recipe.local_recipe(3, "held-out")
+    assert local.grid == {"pin_radius": [36.0], "pin_gap": [2.83], "ground_gap": [4.24]}
+    point = {axis: values[0] for axis, values in local.grid.items()}
+    geometry = local.geometry(point, local.settings, 1)
+    assert tuple(geometry.terminal_ports) == local.terminals
+    assert local.variants == {}  # so that --chunk works
+    assert local.settings == recipe.SETTINGS
+
+
+def test_bad_pin_count_or_phase_is_rejected_before_anything_runs(
+    recipe: ModuleType,
+) -> None:
+    for args in (["--q", "5"], ["--phase", "c"]):
+        with pytest.raises(SystemExit) as excinfo:
+            recipe.main(["--dry-run", *args])
+        assert excinfo.value.code == 2
+
+
+def test_commands_and_no_arguments_go_to_the_cloud_app(
+    recipe: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app = Mock()
+    local = Mock()
+    monkeypatch.setattr(recipe, "app", app)
+    monkeypatch.setattr(recipe, "local_main", local)
+    for args in (["submit", "--q", "3"], ["dry-run"], ["--help"], []):
+        recipe.main(args)
+    assert [call.kwargs["args"] for call in app.call_args_list] == [
+        ["submit", "--q", "3"],
+        ["dry-run"],
+        ["--help"],
+        [],
+    ]
+    local.assert_not_called()
+    recipe.main(["--shard", "0", "--shards", "2"])
+    local.assert_called_once_with(["--shard", "0", "--shards", "2"])
+
+
+def test_dry_run_flag_on_the_cloud_commands_never_reaches_the_cloud(
+    recipe: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    class Boom:
+        def __init__(self, *_args: object, **_kwargs: object) -> None:
+            raise AssertionError("cloud backend constructed")
+
+    monkeypatch.setattr(sys.modules["_cloud"], "GsimBackend", Boom)
+    runner = CliRunner()
+    base = ["submit", "--q", "3", "--phase", "held-out", "--workdir", str(tmp_path)]
+    result = runner.invoke(recipe.app, [*base, "--dry-run"])
+    assert result.exit_code == 0, result.output
+    assert "batches of at most 5" in result.output
+    result = runner.invoke(recipe.app, [*base, "--dry-run", "--execute"])
+    assert result.exit_code == 2
+    assert "exclude each other" in result.output
+
+
+def test_plan_shows_a_saved_but_unstarted_job_as_created(
+    recipe: ModuleType, tmp_path: Path
+) -> None:
+    job = recipe.coupon_job()
+    run = tmp_path / job.key
+    run.mkdir()
+    assert recipe._status(job, tmp_path) == "pending"
+    (run / "job.json").write_text(json.dumps({"job_id": "x"}), encoding="utf-8")
+    assert recipe._status(job, tmp_path) == "submitted"  # a file from before
+    (run / "job.json").write_text(
+        json.dumps({"job_id": "x", "status": "created"}), encoding="utf-8"
+    )
+    assert recipe._status(job, tmp_path) == "created"
+    (run / "complete.json").write_text("{}", encoding="utf-8")
+    assert recipe._status(job, tmp_path) == "complete"
