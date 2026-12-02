@@ -101,11 +101,16 @@ would have caught it.
 ### Subagent review before a PR
 
 We strongly recommend a subagent review before opening a pull request if your AI tool supports it. Give the subagent the
-diff and explain what the change should do. Ask it to look for bugs and regressions, including cases the tests miss.
-Check its findings and fix any issues you confirm.
+diff and explain what the change should do. Keep the review read-only.
 
-Have the subagent read `.github/copilot-instructions.md` and follow the instructions in every
-`.github/instructions/*.instructions.md` file whose `applyTo` patterns match any changed file.
+Have the subagent read `.github/copilot-instructions.md`. For each changed file, have it apply every instruction file
+under `.github/instructions/` with a matching `applyTo` glob. See the matching rules in
+[GitHub's guide to path-specific instructions][copilot-path-instructions].
+
+Ask the subagent to try to break the change. Have it trace the code through its callers and check the author's claims
+against the implementation and test evidence. Ask it to look for edge cases the tests miss and flag any important claim
+it can't verify. Each finding should name the file and line, describe what triggers the failure, and explain the impact.
+Check the findings and fix the issues you confirm before opening the PR.
 
 ## Writing Prose
 
@@ -549,3 +554,5 @@ match exactly.
 1. Check `pyproject.toml` for any type checking configuration that may be ignoring specific errors
 1. Pyrefly reads third-party types from `.venv`; run `uv sync --all-extras --group palace` first to match CI, then
    `uv run prek run pyrefly-check --all-files`
+
+[copilot-path-instructions]: https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/add-custom-instructions/add-repository-instructions#creating-path-specific-custom-instructions
