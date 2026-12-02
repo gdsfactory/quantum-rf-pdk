@@ -323,7 +323,7 @@ To build a PDK for your own fabrication process on top of QPDK, see
 ## Support
 
 For commercial support, training, and custom PDK development, please visit
-[gdsfactory+ (gdsfactory.com/plus)](https://gdsfactory.com/plus/).
+[gdsfactory+ (gdsfactory.com/plus)](https://gdsfactory.com/plus/) or [gdsfactory.com](https://gdsfactory.com/).
 
 ## License
 
