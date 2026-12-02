@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
   workflow_call:
 concurrency:
-  # A superseded run still waiting for a runner holds the group, so main cancels too.
+  # Cancel on main too, so a superseded run does not delay the newest commit.
   group: build-${{ github.ref }}
   cancel-in-progress: true
 permissions:
