@@ -517,6 +517,19 @@ without finite differences.
         :bdg-secondary-line:`Circulax` :bdg-secondary-line:`Optax`
         :bdg-primary:`models` :bdg-primary:`circulax`
 
+    .. grid-item-card:: Graphene JoFET model against transport data
+        :link: notebooks/jofet_transport_comparison
+        :link-type: doc
+        :class-card: notebook-card
+
+        Fit the JoFET compact model to digitized device data with ``jax.grad``,
+        check it on held-out gate voltages, and extract switching currents and
+        gate-pulse metrics with the same functions for model and measurement.
+
+        +++
+
+        :bdg-secondary-line:`JAX` :bdg-primary:`models`
+
 .. _notebooks-external:
 
 *************************************
@@ -810,6 +823,10 @@ Every notebook at a glance; the **Extras** column links back to :ref:`notebook-e
       - Differentiable circuit simulation
       - Circulax, JAX, Optax
       - ``models``, ``circulax``
+    - - :doc:`notebooks/jofet_transport_comparison`
+      - JoFET model fit and measurement metrics
+      - JAX
+      - ``models``
     - - :doc:`notebooks/josephsoncircuits_twpa`
       - TWPA harmonic balance and quantum efficiency
       - JosephsonCircuits.jl, PythonCall (Julia kernel)
