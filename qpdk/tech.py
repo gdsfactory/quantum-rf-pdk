@@ -439,6 +439,9 @@ def get_jofet_layer_stack() -> LayerStack:
 
     Unlike :func:`get_gatemon_layer_stack`, this stack has no ``M1`` level: the
     JoFET cells draw their leads and pads in the contact and gate metals.
+    They draw no ``SIM_AREA`` either, so ``Oxide`` and ``GateOxide`` appear
+    only once a simulation region is added; the 3D preview notes in
+    ``docs/customizing.md`` show how.
     """
     nm = 1e-3
     t_oxide = 90 * nm

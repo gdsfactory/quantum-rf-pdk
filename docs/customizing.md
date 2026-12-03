@@ -162,7 +162,29 @@ make the background conditional on mask presence. For those devices, use `compon
 view the physical stack without the assumed ground plane. The shared `JJ_PATCH` layer uses the base junction height in
 the preview, while `LAYER_STACK_GATEMON` retains its physical contact height. The preview has no JoFET films: it shows
 `TOP_GATE` at the gatemon height and omits `GRAPHENE_CONTACT`. View the JoFET cells with
-`component.to_3d(layer_stack=LAYER_STACK_JOFET)`.
+`component.to_3d(layer_stack=LAYER_STACK_JOFET)`, which is a metal-only preview: it shows the substrate and both metals
+but drops the `Oxide` and `GateOxide` levels. Those levels extrude `SIM_AREA`, which the cells do not draw and the layer
+views hide. To see the dielectrics, draw a simulation region on a copy of the cell and pass layer views with `SIM_AREA`
+visible. Use the stack without vacuum, which would otherwise enclose the device:
+
+```python
+import gdsfactory as gf
+
+from qpdk import PDK
+from qpdk.cells import jofet
+from qpdk.config import PATH
+from qpdk.tech import LAYER, LAYER_STACK_JOFET_NO_VACUUM
+
+PDK.activate()
+c = jofet().copy()
+c.add_ref(gf.components.bbox(c, layer=LAYER.SIM_AREA, top=5, bottom=5, left=5, right=5))
+views = gf.technology.LayerViews(PATH.lyp)
+views.get_from_tuple(tuple(LAYER.SIM_AREA)).visible = True
+scene = c.to_3d(layer_stack=LAYER_STACK_JOFET_NO_VACUUM, layer_views=views)
+```
+
+The preview draws every level as its full planar extrusion, so the metals sit inside the semi-transparent `GateOxide`
+block instead of displacing it.
 
 Simulation code must pass a physical stack explicitly: `LAYER_STACK`, `LAYER_STACK_FLIP_CHIP`, `LAYER_STACK_GATEMON` or
 `LAYER_STACK_JOFET`, or their variants without vacuum. These stacks retain their physical process dimensions. The base
