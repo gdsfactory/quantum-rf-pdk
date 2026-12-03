@@ -42,6 +42,11 @@ __all__ = ["jofet", "jofet_dc_witness", "jofet_gate_access"]
 _GRID = 0.002  # µm, twice the 1 nm database unit
 
 
+def _dbu(value: float) -> int:
+    """``value`` in µm as a whole number of 1 nm database units."""
+    return round(value / (_GRID / 2))
+
+
 def _check_grid(**values: float) -> None:
     """Raise if a dimension is not a positive multiple of 2 nm.
 
@@ -306,9 +311,11 @@ def jofet_dc_witness(
         if sense_tap_offset < sense_width / 2:
             raise ValueError("The sense taps must start beyond the access leads")
         x_clear = x_tap + sense_width / 2
-    if pad_size >= pad_offset or x_pad <= x_clear:
+    # Compare on the database grid, where float sums of exact inputs can land
+    # either side of a touching edge.
+    if pad_size >= pad_offset or _dbu(x_pad) <= _dbu(x_clear):
         raise ValueError("The pads must clear the device, the taps and each other")
-    if y_device >= x_pad:
+    if _dbu(y_device) >= _dbu(x_pad):
         raise ValueError("The gate pad overlaps the device")
 
     for sign in (-1, 1):
