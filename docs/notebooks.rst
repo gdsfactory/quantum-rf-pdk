@@ -553,6 +553,10 @@ need.
   current of a graphene JoFET compact model with digitized device data. A VACASK
   transient of the Verilog-A model matches an independent JAX Runge-Kutta integration
   over a current-voltage sweep.
+- :doc:`notebooks/vacask_jofet_switch` - Switches one gated JoFET branch between its on
+  bias and the Dirac point in VACASK, with the extracted gate capacitance. Reports the
+  on/off contrast, the Stewart-McCumber margin against latching, gate feedthrough,
+  settling and time-step convergence.
 
 The pages retain saved executions for documentation builds. The VACASK notebooks need
 the external `VACASK <https://codeberg.org/arpadbuermen/VACASK>`_ simulator, which runs
@@ -824,6 +828,10 @@ Every notebook at a glance; the **Extras** column links back to :ref:`notebook-e
       - ``models``
     - - :doc:`notebooks/vacask_jofet`
       - JoFET compact model transient
+      - VACASK (external program), JAX
+      - ``models``
+    - - :doc:`notebooks/vacask_jofet_switch`
+      - Gated JoFET switch branch
       - VACASK (external program), JAX
       - ``models``
     - - :doc:`notebooks/matlab_integration`
