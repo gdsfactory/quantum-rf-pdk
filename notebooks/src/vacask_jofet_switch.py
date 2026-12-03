@@ -150,45 +150,61 @@ print(
 # %% [markdown]
 # ## Gate capacitance
 #
-# A Palace electrostatic extraction of the gated device, entered below as
-# fixed values, gives $7.83\,\text{fF}$ from the gate to each metal contact
-# with the graphene left out, and $26.23\,\text{fF}$ from the gate to the
-# contacts and channel together with the channel replaced by an ideal
-# conductor. The difference, $10.58\,\text{fF}$, is taken as the share that
-# ends on the graphene sheet. This split is biased: without the graphene, field
-# lines that would end on the sheet end on the contacts, so the metal share is
-# overstated and the sheet share understated. A parallel-plate estimate of the
-# gate over the channel alone gives about $13.6\,\text{fF}$; with that sheet
-# share, $C_\text{gd}$ below would be about $0.3\,\text{fF}$ lower, so the
-# split used here is slightly pessimistic. Only the sheet share is in series
-# with the quantum capacitance $C_\text{q} L_\text{g} W$ of the graphene
-# {cite:p}`fangCarrierStatisticsQuantum2007`
-# ({func}`~qpdk.models.jofet.jofet_gate_capacitance`). The sheet couples to both
-# ends of the channel, so half of it goes to the drain and half to the source:
+# The access-layout Maxwell matrices from [QPDK PR #1231](https://github.com/gdsfactory/quantum-rf-pdk/pull/1231)
+# give each gate-to-contact mutual capacitance and the ideal-channel mutual sum.
+# Their difference after subtracting both contact terms is the sheet share.
+# Only the sheet share is in series with the total graphene quantum capacitance
+# {cite:p}`fangCarrierStatisticsQuantum2007`. The model splits the resulting
+# sheet contribution equally across the gate-to-drain and gate-to-source branches.
+# The circuit holds the gate mutuals at their average over the bias swing.
 #
-# ```{math}
-# C_\text{gd} = C_\text{gs} = C_\text{metal}
-#     + \tfrac{1}{2}\left(\frac{1}{C_\text{sheet}}
-#     + \frac{1}{C_\text{q} L_\text{g} W}\right)^{-1}.
-# ```
-#
-# The $0.06\,\text{fF}$ drain-source capacitance is part of the junction
-# capacitance $C_\text{j}$ of the model and is not added again.
-# $C_\text{q}$ depends on the gate voltage, but the sheet term changes by only a
-# few per cent over the swing, so the circuit uses fixed capacitors at the
-# swing average.
+# The sensitivity run uses the 25 nm meshes with 8 µm domain padding and
+# 2 µm far mesh at all three ground depths. The table below takes the
+# gate-to-reference and contact-to-reference terms from the graphene-excluded
+# row sums. It adds the excluded contact-to-contact mutual separately from the
+# nominal 100 fF junction element. The slab depths are electrostatic controls.
+
 
 # %% tags=["hide-input"]
-C_METAL = 7.83e-15  # gate to each metal contact, F
-C_SHEET = 10.58e-15  # gate to the graphene sheet (ideal conductor), F
+class Parasitics(NamedTuple):
+    """Access-layout capacitances from the matched Palace controls, in F."""
+
+    dg: float
+    sg: float
+    ds: float
+    sheet: float
+    d0: float
+    s0: float
+    g0: float
+
+
+def from_femtofarads(*values: float) -> Parasitics:
+    """Convert all seven values in a Palace row to F."""
+    return Parasitics(*(value * 1e-15 for value in values))
+
+
+PARASITICS = {
+    0.0: from_femtofarads(7.6205, 7.6192, 0.06833, 10.6114, 46.0417, 46.0415, 9.0188),
+    2.0: from_femtofarads(8.2130, 8.2137, 0.66472, 9.6216, 7.0625, 7.0626, 2.0848),
+    10.0: from_femtofarads(8.4255, 8.4279, 1.42884, 9.4795, 2.6535, 2.6535, 1.0727),
+}
+
 vg_swing = jnp.linspace(V_OFF, V_ON, 241)
-c_sheet = np.asarray(jofet_gate_capacitance(vg_swing, C_SHEET))
-C_GD = C_GS = C_METAL + float(c_sheet.mean()) / 2
+
+
+def gate_mutuals(parasitics: Parasitics) -> tuple[float, float]:
+    """Return the swing-averaged drain and source mutuals in F."""
+    half_sheet = float(jofet_gate_capacitance(vg_swing, parasitics.sheet).mean()) / 2
+    return parasitics.dg + half_sheet, parasitics.sg + half_sheet
+
+
+C_GD, C_GS = gate_mutuals(PARASITICS[0.0])
+c_sheet = np.asarray(jofet_gate_capacitance(vg_swing, PARASITICS[0.0].sheet))
 print(
     f"sheet in series with C_q: {1e15 * c_sheet.min():.2f} fF at the Dirac point "
     f"to {1e15 * c_sheet.max():.2f} fF at {V_ON:g} V "
     f"({100 * (c_sheet.max() / c_sheet.min() - 1):.1f} % spread)\n"
-    f"C_gd = C_gs = {1e15 * C_GD:.2f} fF at the swing average"
+    f"C_gd = {1e15 * C_GD:.2f} fF, C_gs = {1e15 * C_GS:.2f} fF at the swing average"
 )
 
 # %% [markdown]
@@ -198,9 +214,8 @@ print(
 # $\beta_\text{c} = 2 e I_\text{c} R^2 C / \hbar$
 # ({func}`~qpdk.models.jofet.stewart_mccumber`) measures how underdamped the
 # junction is {cite:p}`stewartCurrentVoltageCharacteristicsJosephson1968,McCumber1968`.
-# Above about 1 the current-voltage curve is hysteretic: once the off state has
-# driven the junction into the voltage state, it stays there after the gate
-# turns it back on, unless the current drops below the retrapping current,
+# An underdamped junction can stay in the voltage state after the gate turns
+# it back on. It retraps once the current drops below the retrapping current,
 # $I_\text{r} \approx 4 I_\text{c} / (\pi \sqrt{\beta_\text{c}})$ for
 # $\beta_\text{c} \gg 1$. That is a
 # latched switch.
@@ -209,22 +224,18 @@ print(
 # drain-gate-source, $C = C_\text{j} + C_\text{gd} C_\text{gs} / (C_\text{gd} +
 # C_\text{gs})$ when the gate node only connects the two. The gate drive
 # and the load to ground take the circuit part of the way towards the other
-# limit: with the source grounded hard, all of $C_\text{gd}$ would shunt the
-# junction, which bounds $C$ from above. The resistance is $R_\text{n}$ alone, the
-# pessimistic case; the source and load resistances in parallel only lower
-# $\beta_\text{c}$.
+# limit. With the source and gate at AC ground, $C_\text{gd}$ shunts the
+# junction. The damping estimate uses $R_\text{n}$ alone. The transient includes
+# the external resistors and capacitors.
 #
-# The same graphene-excluded extraction of the gate-access layout also couples
-# each terminal to the grounded back gate. The row sums of its Maxwell matrix
-# give $C_\text{d0} = C_\text{s0} = 46.05\,\text{fF}$ from each contact and its
-# lead, and $C_\text{g0} = 9.02\,\text{fF}$ from the gate. With every external
-# resistor open, these ground branches add about $C_\text{d0}/2$ in series
-# across the junction. With the source and gate grounded hard, all of
-# $C_\text{gd} + C_\text{d0}$ shunts it, the upper bound.
+# The same graphene-excluded extraction also couples each terminal to the
+# back gate. For the case with the PEC plate directly below the oxide, each
+# contact contributes about 46.04 fF and the gate contributes 9.02 fF. The
+# floating limit below treats the gate and back gate as floating nodes for
+# a differential drain-source excitation.
 
 # %% tags=["hide-input"]
-C_D0 = C_S0 = 46.05e-15  # each contact to the back gate, F
-C_G0 = 9.02e-15  # gate to the back gate, F
+nominal = PARASITICS[0.0]
 
 
 def floating_capacitance(branches: dict[tuple[int, int], float]) -> float:
@@ -242,18 +253,18 @@ def floating_capacitance(branches: dict[tuple[int, int], float]) -> float:
 C_LOADED = P.capacitance + C_GD * C_GS / (C_GD + C_GS)
 C_BOUND = P.capacitance + C_GD
 C_GROUND = floating_capacitance({
-    (0, 1): P.capacitance,
+    (0, 1): P.capacitance + nominal.ds,
     (0, 2): C_GD,
     (1, 2): C_GS,
-    (0, 3): C_D0,
-    (1, 3): C_S0,
-    (2, 3): C_G0,
+    (0, 3): nominal.d0,
+    (1, 3): nominal.s0,
+    (2, 3): nominal.g0,
 })
-C_GROUND_BOUND = C_BOUND + C_D0
+C_GROUND_BOUND = C_BOUND + nominal.ds + nominal.d0
 cases = {
     "device alone, C_j": P.capacitance,
     "with gate capacitance": C_LOADED,
-    "source grounded (bound)": C_BOUND,
+    "source + gate grounded": C_BOUND,
     "with ground branches": C_GROUND,
     "ground branches, bound": C_GROUND_BOUND,
 }
@@ -279,8 +290,8 @@ print(
 # Without the ground branches, $\beta_\text{c}$ stays below 1 in every case
 # except the bound, about 1.01 at the Dirac point. The ground branches use up
 # that margin: with $R_\text{n}$ alone, $\beta_\text{c}$ at the Dirac point is
-# about 1.15 with every external resistor open and 1.42 at the bound, so the
-# off state is hysteretic. The junction is in the voltage state there anyway.
+# about 1.15 with every external resistor open and 1.42 at the bound. These
+# values are damping estimates. The transient tests whether the branch latches.
 # Latching depends on whether it is still hysteretic when the gate turns back
 # on and $I_\text{c}$ climbs past the signal current. $I_\text{c} R_\text{n}$ is
 # fixed, so $\beta_\text{c} \propto 1/I_\text{c}$ along the swing: at the
@@ -288,10 +299,9 @@ print(
 # and load resistances damp the junction further. The section on ground
 # branches below tests this in the transient.
 #
-# All of this covers the device and its drawn access leads only. Pads, wiring
-# and a conducting substrate add capacitance at the picofarad scale, which
-# would push $\beta_\text{c}$ well above 1. Three mitigations follow from the
-# formula:
+# The extraction covers the device and its drawn access leads. If pads or
+# wiring add substantial capacitance across the junction, three options
+# follow from the damping estimate:
 #
 # - **Shunt** the junction with a resistor below the limit printed above. It
 #   also shunts the off state, so it costs on/off contrast.
@@ -344,7 +354,7 @@ class Case(NamedTuple):
     gate_caps: bool  # include C_gd and C_gs
     shunt_cap: float = 0.0  # extra capacitance across the junction, F
     reset: float = 0.0  # duration of the signal reset after the on edge, s
-    ground_caps: bool = False  # include C_d0, C_s0 and C_g0 to the back gate
+    silicon_depth: float | None = None  # matched ground-depth control, in µm
 
     @property
     def t_on(self) -> float:
@@ -377,18 +387,23 @@ def case_lines(k: int, case: Case) -> list[str]:
         f"rg{k} (gs{k} g{k}) resistor r={R_G!r}",
         f"x{k} (d{k} s{k} g{k}) jofet",
     ]
+    parasitics = (
+        PARASITICS[case.silicon_depth] if case.silicon_depth is not None else None
+    )
     if case.gate_caps:
+        gd, gs = gate_mutuals(parasitics) if parasitics is not None else (C_GD, C_GS)
         lines += [
-            f"cgd{k} (g{k} d{k}) capacitor c={C_GD!r}",
-            f"cgs{k} (g{k} s{k}) capacitor c={C_GS!r}",
+            f"cgd{k} (g{k} d{k}) capacitor c={gd!r}",
+            f"cgs{k} (g{k} s{k}) capacitor c={gs!r}",
         ]
     if case.shunt_cap:
         lines.append(f"cx{k} (d{k} s{k}) capacitor c={case.shunt_cap!r}")
-    if case.ground_caps:
+    if parasitics is not None:
         lines += [
-            f"cd0{k} (d{k} 0) capacitor c={C_D0!r}",
-            f"cs0{k} (s{k} 0) capacitor c={C_S0!r}",
-            f"cg0{k} (g{k} 0) capacitor c={C_G0!r}",
+            f"cd0{k} (d{k} 0) capacitor c={parasitics.d0!r}",
+            f"cs0{k} (s{k} 0) capacitor c={parasitics.s0!r}",
+            f"cg0{k} (g{k} 0) capacitor c={parasitics.g0!r}",
+            f"cds{k} (d{k} s{k}) capacitor c={parasitics.ds!r}",
         ]
     return lines
 
@@ -621,48 +636,47 @@ print(
 )
 
 # %% [markdown]
-# ## Ground branches
+# ## Sensitivity to ground depth
 #
-# The 1 ns cases with the gate capacitances run once more with $C_\text{d0}$,
-# $C_\text{s0}$ and $C_\text{g0}$ to ground added. The table lists
-# $\beta_\text{c}$ for the ground-branch bound $C_\text{j} + C_\text{gd} +
-# C_\text{d0}$ at the Dirac point, first with $R_\text{n}$ alone and then with
-# $R_\text{s} + R_\text{L}$ in parallel, and with $R_\text{n}$ alone at the gate
-# bias where $I_\text{c}$ equals the signal current.
+# The 1 ns cases use the full parasitic network for each ground depth.
+# Compare the settled load currents at the two time steps. These controls
+# vary the electrostatic reference.
 
 # %% tags=["hide-input"]
-GROUNDED = [Case(load, 1e-9, True, ground_caps=True) for load in (10.0, 50.0, 200.0)]
-grounded = [
-    metrics(c, *trace)
-    for c, trace in zip(GROUNDED, simulate(GROUNDED, STEP_FINE), strict=True)
+GROUNDED = [
+    Case(load, 1e-9, True, silicon_depth=depth)
+    for depth in PARASITICS
+    for load in (10.0, 50.0, 200.0)
 ]
-r_at_on = ic_on * rn_on / I_ON  # R_n where I_c = I_on, from the fixed I_c R_n
-beta_crossing = float(stewart_mccumber(I_ON, r_at_on, C_GROUND_BOUND))
+grounded = {
+    step: [
+        metrics(case, *trace)
+        for case, trace in zip(GROUNDED, simulate(GROUNDED, step), strict=True)
+    ]
+    for step in (STEP_FINE, STEP_COARSE)
+}
 print(
-    f"{'R_L':>5s} {'β_c off':>8s} {'damped':>7s} {'at I_on':>8s} "
-    f"{'I_on':>7s} {'I_off':>7s} {'back':>7s} {'latched':>8s}"
+    f"{'Si (µm)':>7s} {'R_L (Ω)':>7s} {'on (nA)':>8s} {'off (nA)':>8s} {'back (nA)':>9s} {'latched':>8s}"
 )
-print(f"{'Ω':>5s} {'':>8s} {'':>7s} {'':>8s} {'nA':>7s} {'nA':>7s} {'nA':>7s} {'':>8s}")
-for case, m in zip(GROUNDED, grounded, strict=True):
-    r_damped = 1 / (1 / rn_off + 1 / (R_S + case.load))
-    latched = abs(m.i_back - m.i_on) >= TOL * abs(m.i_on - m.i_off)
+for case, result in zip(GROUNDED, grounded[STEP_FINE], strict=True):
+    latched = abs(result.i_back - result.i_on) >= TOL * abs(result.i_on - result.i_off)
     print(
-        f"{case.load:5g} {float(stewart_mccumber(ic_off, rn_off, C_GROUND_BOUND)):8.2f} "
-        f"{float(stewart_mccumber(ic_off, r_damped, C_GROUND_BOUND)):7.2f} "
-        f"{beta_crossing:8.2f} {1e9 * m.i_on:7.1f} {1e9 * m.i_off:7.1f} "
-        f"{1e9 * m.i_back:7.1f} {'yes' if latched else 'no':>8s}"
+        f"{case.silicon_depth:7g} {case.load:7g} {1e9 * result.i_on:8.1f} "
+        f"{1e9 * result.i_off:8.1f} {1e9 * result.i_back:9.1f} "
+        f"{'yes' if latched else 'no':>8s}"
     )
+difference = max(
+    abs(getattr(fine, name) - getattr(coarse, name))
+    for fine, coarse in zip(grounded[STEP_FINE], grounded[STEP_COARSE], strict=True)
+    for name in ("i_on", "i_off", "i_back")
+)
+print(f"Largest plateau-current change between time steps: {1e9 * difference:.2f} nA")
 
 # %% [markdown]
-# With the ground branches, $\beta_\text{c}$ at the Dirac point exceeds 1 with
-# $R_\text{n}$ alone. With $R_\text{s} + R_\text{L}$ acting directly across the
-# junction it drops to 0.13–0.60, and at the crossing it stays below 0.5
-# even without them. Every case returns to its 500 nA on level. So the
-# simulated network does not latch: the device with its extracted gate and
-# ground capacitances, driven through these resistors. That does not extend to
-# the device in a package. Capacitance added across the junction raises
-# $\beta_\text{c}$ in proportion, and the next section shows what a large
-# amount does.
+# The simulated loads return to 500 nA at all three ground depths. The
+# plateau currents differ by at most 0.06 nA between the 0.25 ps and 1 ps
+# maximum time steps. This result applies to the 1 ns drive and the shown loads. Package
+# capacitance can change the outcome, as the next example illustrates.
 
 # %% [markdown]
 # ## An overloaded branch: latching and reset
