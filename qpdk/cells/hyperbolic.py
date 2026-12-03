@@ -335,16 +335,23 @@ def _meander_points(
     )
 
     def polyline(us: Sequence[float], ys: Sequence[float]) -> np.ndarray:
-        pts = [np.zeros(2), p1]
-        for j, y in enumerate(ys):
-            pts.extend((
-                p1 + ux * us[j] + uy * (ys[j - 1] if j else 0.0),
-                p1 + ux * us[j] + uy * y,
-            ))
-        if ys:
-            pts.extend((p1 + ux * us[len(ys)] + uy * ys[-1], p1 + ux * us[len(ys)]))
-        pts += [q1, end]
-        return np.array(pts)
+        m = len(ys)
+        pts = np.empty((2 * m + 4 + (2 if m else 0), 2))
+        pts[0] = 0.0
+        pts[1] = p1
+        stop = 2 + 2 * m
+        if m:
+            u = np.asarray(us[:m])
+            y = np.asarray(ys)
+            before = np.concatenate(([0.0], y[:-1]))
+            base = p1 + ux * u[:, None]
+            pts[2:stop:2] = base + uy * before[:, None]
+            pts[3:stop:2] = base + uy * y[:, None]
+            pts[stop] = p1 + ux * us[m] + uy * y[-1]
+            pts[stop + 1] = p1 + ux * us[m]
+        pts[-2] = q1
+        pts[-1] = end
+        return pts
 
     direct = polyline([], [])
     base = _smoothed_length(direct, r)
