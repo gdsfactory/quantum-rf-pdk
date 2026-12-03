@@ -152,10 +152,9 @@ Limits of the proposal:
 - The reference checks assume the device is placed at a multiple of 90°. Other angles snap the edges off-grid and
   trigger false `TG.E.1` and `GRC.S.1` markers.
 
-`GR.C.1` catches a contact strap across the channel and a missing contact. LVS does not: it treats `jofet` as a black
-box and checks the ports and the nets they land on, so it catches a dropped or swapped terminal but not a short drawn
-inside the device. LVS also extracts shorts only on layers in the PDK connectivity. `TOP_GATE` is in it, so a gate-metal
-short between leads is reported, but `GRAPHENE_CONTACT` is not, so a contact-metal short between leads is not.
+`GR.C.1` catches a contact strap across the channel and a missing contact. LVS treats `jofet` as a black box and checks
+the ports and the external nets they land on. It detects dropped or swapped terminals and shorts in the external wiring.
+`GRAPHENE_CONTACT` is extracted as a standalone metal layer with no connection to `TOP_GATE` or `M1_DRAW`.
 
 ## Changing a rule
 

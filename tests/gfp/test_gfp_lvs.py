@@ -243,26 +243,23 @@ def jofet_pdk() -> Iterator[None]:
 
 @pytest.mark.usefixtures("jofet_pdk")
 @pytest.mark.parametrize(
-    ("edit", "categories"),
+    ("edit", "short_contacts", "categories"),
     [
-        (None, set()),
-        (_gate_open, {"LVS.open", "LVS.net.missing_in_layout"}),
-        (_pin_swap, {"LVS.port.mismatch"}),
+        (None, False, set()),
+        (_gate_open, False, {"LVS.open", "LVS.net.missing_in_layout"}),
+        (_pin_swap, False, {"LVS.port.mismatch"}),
+        (None, True, {"LVS.short", "LVS.net.missing_in_schematic"}),
     ],
-    ids=["clean", "gate_open", "pin_swap"],
+    ids=["clean", "gate_open", "pin_swap", "contact_short"],
 )
 def test_lvs_jofet_terminals(
     gfp_check: ModuleType,
     tmp_path: Path,
     edit: Callable[[dict], None] | None,
+    short_contacts: bool,
     categories: set[str],
 ) -> None:
-    """Match a JoFET wired to its leads, and catch a dropped or swapped terminal.
-
-    The JoFET is a black box to LVS, so these cases check its ports and the
-    nets they land on. Shorts and bypasses drawn inside the device are DRC's
-    job (``GR.C.1`` in ``tests/test_jofet_drc.py``).
-    """
+    """Check JoFET pin assignments and wiring outside the LVS black box."""
     netlist = _jofet_schematic()
     schematic = tmp_path / "jofet_lvs.pic.yml"
     schematic.write_text(yaml.safe_dump(netlist))
@@ -271,8 +268,27 @@ def test_lvs_jofet_terminals(
         edit(layout)
     layout_yml = tmp_path / "jofet_layout.pic.yml"
     layout_yml.write_text(yaml.safe_dump(layout))
-    gds_path = tmp_path / f"jofet_{edit.__name__.strip('_') if edit else 'clean'}.gds"
-    gf.read.from_yaml(layout_yml, name=gds_path.stem).write_gds(gds_path)
+    case = edit.__name__.removeprefix("_") if edit else "clean"
+    if short_contacts:
+        case = "contact_short"
+    gds_path = tmp_path / f"jofet_{case}.gds"
+    circuit = gf.read.from_yaml(layout_yml, name=gds_path.stem)
+    if short_contacts:
+        # Bridge the external leads outside the channel without changing the ports.
+        circuit.add_polygon(
+            [
+                (-10, 9),
+                (-9, 9),
+                (-9, 15),
+                (9, 15),
+                (9, 9),
+                (10, 9),
+                (10, 16),
+                (-10, 16),
+            ],
+            layer=LAYER.GRAPHENE_CONTACT,
+        )
+    circuit.write_gds(gds_path)
 
     xml = gfp_check.check_lvs(
         str(gds_path), str(schematic), "qpdk", project_root=str(tmp_path)
