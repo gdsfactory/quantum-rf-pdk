@@ -613,11 +613,11 @@ ax.legend()
 show_plot()
 
 # %% [markdown]
-# With the extra capacitance the junction stays in the voltage state after the
-# gate turns back on, so the output stays near its off level: the branch has
-# latched, as the analysis predicts. Dropping the signal for 2 ns lets it
-# retrap and restores the on level. With only the extracted gate capacitance
-# none of this happens.
+# With an extra 10 pF across the junction, the branch stayed in the voltage
+# state after the gate returned to its on bias. The mean output after the pulse
+# was 407 nA, against 213 nA off and 500 nA on. A 2 ns signal reset restored
+# the 500 nA on level. In the runs with only the extracted gate capacitances,
+# the branch returned to its on level after the gate pulse.
 #
 # The capacitors are linear and the drive is noise-free, so the thermal
 # activation that rounds the switching and retrapping currents of a real
