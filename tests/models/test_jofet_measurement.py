@@ -134,7 +134,7 @@ def test_unsettled_trace_warns() -> None:
     finally:
         logger.remove(handler_id)
     assert math.isnan(m.settling_time)
-    assert any("extend the trace" in str(msg) for msg in messages)
+    assert any("extend the trace" in msg for msg in messages)
 
 
 @pytest.mark.parametrize("edge_time", [None, math.nan, math.inf])
