@@ -49,10 +49,14 @@ and a capacitance :math:`C_\text{j}`.
 **Validity** — The defaults are the 350 nm device of
 :cite:`gamaethigeDeviceModelsJosephson2026` (Sec. III) and match
 :math:`W` and :math:`L_\text{g}` of device TG#2 of
-:cite:`generalovWaferscaleCMOScompatibleGraphene2024`. The model is
-electron-hole symmetric about :math:`V_\text{Dir}`, has no temperature
-dependence, and treats the gate as an ideal capacitor that draws no current.
-Measured devices are not exactly symmetric: in digitized data of TG#2 the
+:cite:`generalovWaferscaleCMOScompatibleGraphene2024`. The published fit
+covers a short diffusive junction and focuses on the electron branch,
+:math:`V_\text{g} > V_\text{Dir}`. The model is electron-hole symmetric
+about :math:`V_\text{Dir}` and has no temperature dependence. The gate is a
+voltage control with zero gate current: :math:`V_\text{g}` sets the carrier
+density, and a gate pulse draws no displacement current. As in Sec. IV.C of
+:cite:`gamaethigeDeviceModelsJosephson2026`, the gate overlap capacitances
+belong at schematic level, as separate capacitors. Measured devices are not exactly symmetric: in digitized data of TG#2 the
 minimum of :math:`I_\text{c}` lies about :math:`1\,\text{V}` below the
 default :math:`V_\text{Dir}`, so the model is least accurate on the hole side
 near the Dirac point, where it over-predicts :math:`I_\text{c}` by up to
