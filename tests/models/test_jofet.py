@@ -130,7 +130,7 @@ def test_rsj_gradient_is_finite() -> None:
 def test_quantum_capacitance_hand_value() -> None:
     """C_q at the residual density, worked out by hand, and its sqrt(n) scaling."""
     c_q = graphene_quantum_capacitance(P.residual_density)
-    assert_allclose(c_q * P.gate_length * P.width, 208.9e-15, rtol=1e-3)
+    assert_allclose(c_q * P.gate_length * P.width, 195.1e-15, rtol=1e-3)
     assert_allclose(graphene_quantum_capacitance(4 * P.residual_density), 2 * c_q)
 
 

@@ -132,7 +132,7 @@ def show_plot() -> None:
 #
 # The model of {cite:t}`gamaethigeDeviceModelsJosephson2026` fixes the product
 # $I_\text{c} R_\text{n}$, so the critical current is smallest where the
-# resistance peaks, at the Dirac point $V_\text{Dir} = -12\,\text{V}$. That is
+# resistance peaks, at the Dirac point $V_\text{Dir} = -12.5\,\text{V}$. That is
 # the off bias. The on/off ratios of $I_\text{c}$ and of $R_\text{n}$ are then
 # the same number.
 
@@ -240,15 +240,15 @@ print(
 )
 
 # %% [markdown]
-# $\beta_\text{c}$ stays below 1 in every case, even with the upper bound on
-# $C$ and without the external resistors, so the extracted gate capacitance
-# cannot latch the branch. It is largest at the Dirac point, where the
-# junction is in the voltage state anyway; on the way back on,
-# $\beta_\text{c}$ falls with $R_\text{n}^2 I_\text{c}$, and the
-# junction retraps.
+# $\beta_\text{c}$ stays below 1 in every case except the upper bound on $C$
+# without the external resistors, which reaches about 1.01 at the Dirac point.
+# That is where the junction is in the voltage state anyway; on the way back
+# on, $\beta_\text{c}$ falls with $R_\text{n}^2 I_\text{c}$ to about 0.2,
+# and the junction retraps. So the extracted gate capacitance cannot latch the
+# branch.
 #
-# The margin at the Dirac point is thin, 8 % with the series gate
-# capacitance and 3 % with the bound, and it belongs to the device alone. Pads,
+# The margin at the Dirac point is thin, about 5 % with the series gate
+# capacitance and none with the bound, and it belongs to the device alone. Pads,
 # leads and a conducting substrate add capacitance at the picofarad scale,
 # which would push $\beta_\text{c}$ well above 1. Three mitigations follow from
 # the formula:
@@ -475,7 +475,7 @@ for case, m in zip(SWEEP, results, strict=True):
     )
 
 # %% [markdown]
-# The on/off ratio of the output current is well below the 4.5 of $I_\text{c}$.
+# The on/off ratio of the output current is well below the 5.5 of $I_\text{c}$.
 # The off state is a resistive voltage divider, not an open switch: the
 # junction in the voltage state still passes current through $R_\text{n}$ and
 # its mean voltage $R_\text{n}\sqrt{I^2 - I_\text{c}^2}$ is only a fraction of
