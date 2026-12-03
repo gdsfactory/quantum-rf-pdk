@@ -24,6 +24,11 @@ from qpdk.models.inductor import (
     meander_inductor_ground_capacitance,
     meander_inductor_inductance_analytical,
 )
+from qpdk.models.jofet_capacitance import (
+    jofet_capacitances,
+    jofet_gate_capacitances,
+    jofet_gate_ground_capacitances,
+)
 from qpdk.models.junction import (
     josephson_junction,
     josephson_junction_array,
@@ -288,6 +293,9 @@ __all__ = [
     "indium_bump",
     "inductor",
     "interdigital_capacitor",
+    "jofet_capacitances",
+    "jofet_gate_capacitances",
+    "jofet_gate_ground_capacitances",
     "josephson_junction",
     "josephson_junction_array",
     "launcher",
