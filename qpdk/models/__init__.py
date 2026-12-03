@@ -26,11 +26,14 @@ from qpdk.models.inductor import (
 )
 from qpdk.models.jofet import (
     JofetParameters,
+    graphene_quantum_capacitance,
     jofet_carrier_density,
     jofet_critical_current,
+    jofet_gate_capacitance,
     jofet_normal_resistance,
     jofet_stewart_mccumber,
     rsj_mean_voltage,
+    stewart_mccumber,
 )
 from qpdk.models.jofet_capacitance import (
     jofet_capacitances,
@@ -292,6 +295,7 @@ __all__ = [
     "gatemon_josephson_energy",
     "gatemon_potential",
     "gatemon_supercurrent",
+    "graphene_quantum_capacitance",
     "grounded_pad_capacitance_analytical",
     "hyperbolic_cpw_path",
     "hyperbolic_edge_resonator",
@@ -305,6 +309,7 @@ __all__ = [
     "jofet_capacitances",
     "jofet_carrier_density",
     "jofet_critical_current",
+    "jofet_gate_capacitance",
     "jofet_gate_capacitances",
     "jofet_gate_ground_capacitances",
     "jofet_normal_resistance",
@@ -354,6 +359,7 @@ __all__ = [
     "shunted_transmon",
     "squid_junction",
     "squid_termination",
+    "stewart_mccumber",
     "straight",
     "straight_all_angle",
     "straight_double_open",

@@ -147,7 +147,8 @@ helper_categories = [
         "jofet",
         "Graphene JoFET",
         "Gate-tunable normal resistance and critical current of a graphene Josephson "
-        "field-effect transistor, and the RSJ mean voltage.",
+        "field-effect transistor, its gate capacitance, the Stewart-McCumber "
+        "parameter and the RSJ mean voltage.",
         ("qpdk.models.jofet",),
     ),
 ]

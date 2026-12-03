@@ -17,6 +17,7 @@ from hypothesis import given, settings, strategies as st
 
 from qpdk import PDK
 from qpdk.cells.jofet import jofet, jofet_dc_witness, jofet_gate_access
+from qpdk.samples.jofet_switch_branch import TERMINALS, jofet_switch_branch
 from qpdk.tech import LAYER, LAYER_STACK_JOFET, get_jofet_layer_stack
 
 PDK.activate()
@@ -405,3 +406,19 @@ def test_stack_planar_order() -> None:
         getattr(level.layer, "layer", None) != LAYER.GRAPHENE
         for level in stack.values()
     )
+
+
+def test_switch_branch_terminal_map() -> None:
+    """Signal pads land on separate contact conductors and the gate on its own metal."""
+    c = jofet_switch_branch()
+    assert [p.name for p in c.ports] == list(TERMINALS)
+    contacts = _region(c, LAYER.GRAPHENE_CONTACT)
+    signal_in, signal_out = (
+        _polygon_index(contacts, c.ports[name]) for name in ("signal_in", "signal_out")
+    )
+    assert signal_in != signal_out
+    _polygon_index(_region(c, LAYER.TOP_GATE), c.ports["gate_bias"])
+    assert c.ports["signal_in"].center[0] < 0 < c.ports["signal_out"].center[0]
+    # Mirrored in x, the drain sits at -x: signal_in carries d.
+    witness = jofet_dc_witness(kelvin=False)
+    assert c.ports["signal_in"].center[0] == -witness.ports["d"].center[0]

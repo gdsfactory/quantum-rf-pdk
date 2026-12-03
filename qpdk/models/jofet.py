@@ -97,11 +97,14 @@ from qpdk.models.jit import jit
 
 __all__ = [
     "JofetParameters",
+    "graphene_quantum_capacitance",
     "jofet_carrier_density",
     "jofet_critical_current",
+    "jofet_gate_capacitance",
     "jofet_normal_resistance",
     "jofet_stewart_mccumber",
     "rsj_mean_voltage",
+    "stewart_mccumber",
 ]
 
 
@@ -231,21 +234,42 @@ def jofet_critical_current(
 
 
 @jit(inline=True)
-def jofet_stewart_mccumber(
-    gate_voltage: ArrayLike, params: JofetParameters = JofetParameters()
+def stewart_mccumber(
+    critical_current: ArrayLike, resistance: ArrayLike, capacitance: ArrayLike
 ) -> jax.Array:
-    r"""Stewart-McCumber parameter :math:`\beta_\text{c}` of the JoFET.
+    r"""Stewart-McCumber parameter of a resistively and capacitively shunted junction.
 
     .. math::
 
-        \beta_\text{c} = \frac{2 e I_\text{c} R_\text{n}^2 C_\text{j}}{\hbar}
+        \beta_\text{c} = \frac{2 e I_\text{c} R^2 C}{\hbar}
 
-    Hysteresis in the RCSJ current-voltage curve sets in near
-    :math:`\beta_\text{c} \approx 1` and is small below it
-    :cite:`stewartCurrentVoltageCharacteristicsJosephson1968,McCumber1968`.
-    The defaults give :math:`\beta_\text{c} \approx 0.14` to :math:`0.89`
-    between :math:`-15\,\text{V}` and :math:`+10\,\text{V}`, the largest
-    value at the Dirac point.
+    :math:`R` is every resistance across the junction in parallel and
+    :math:`C` every capacitance across it. Hysteresis in the current-voltage
+    curve sets in near :math:`\beta_\text{c} \approx 1` and is small below
+    it :cite:`stewartCurrentVoltageCharacteristicsJosephson1968,McCumber1968`.
+
+    Args:
+        critical_current: Critical current :math:`I_\text{c}` in A.
+        resistance: Shunt resistance :math:`R` in Ω.
+        capacitance: Shunt capacitance :math:`C` in F.
+
+    Returns:
+        Dimensionless :math:`\beta_\text{c}`, broadcast over the arguments.
+    """
+    return (2 * e / ħ) * jnp.asarray(critical_current) * resistance**2 * capacitance
+
+
+@jit(inline=True)
+def jofet_stewart_mccumber(
+    gate_voltage: ArrayLike, params: JofetParameters = JofetParameters()
+) -> jax.Array:
+    r"""Stewart-McCumber parameter :math:`\beta_\text{c}` of the bare JoFET.
+
+    :func:`stewart_mccumber` with :math:`I_\text{c}`, :math:`R_\text{n}` and
+    :math:`C_\text{j}` of the device alone. The defaults give
+    :math:`\beta_\text{c} \approx 0.14` to :math:`0.89` between
+    :math:`-15\,\text{V}` and :math:`+10\,\text{V}`, the largest value at
+    the Dirac point.
 
     Args:
         gate_voltage: Gate-source voltage :math:`V_\text{g}` in V.
@@ -256,8 +280,75 @@ def jofet_stewart_mccumber(
     """
     p = params
     rn = jofet_normal_resistance(gate_voltage, p)
-    ic = jofet_critical_current(gate_voltage, p)
-    return (2 * e / ħ) * ic * rn**2 * p.capacitance
+    return stewart_mccumber(jofet_critical_current(gate_voltage, p), rn, p.capacitance)
+
+
+@jit(inline=True)
+def graphene_quantum_capacitance(
+    carrier_density: ArrayLike, fermi_velocity: float = 1e6
+) -> jax.Array:
+    r"""Quantum capacitance per unit area of single-layer graphene.
+
+    The density of states of the Dirac cone gives :cite:`fangCarrierStatisticsQuantum2007`
+
+    .. math::
+
+        C_\text{q} = \frac{2 e^2 \sqrt{n}}{\hbar v_\text{F} \sqrt{\pi}}
+
+    at temperatures well below the Fermi energy. Pass the total density
+    :math:`n_\text{tot}` of :func:`jofet_carrier_density` so that the residual
+    density keeps :math:`C_\text{q}` finite at the Dirac point.
+
+    Args:
+        carrier_density: Sheet carrier density :math:`n` in m⁻².
+        fermi_velocity: Fermi velocity :math:`v_\text{F}` in m/s.
+
+    Returns:
+        Capacitance per area in F/m², same shape as ``carrier_density``.
+    """
+    n = jnp.asarray(carrier_density)
+    return 2 * e**2 * jnp.sqrt(n) / (ħ * fermi_velocity * jnp.sqrt(jnp.pi))
+
+
+@jit(inline=True)
+def jofet_gate_capacitance(
+    gate_voltage: ArrayLike,
+    geometric_capacitance: ArrayLike,
+    params: JofetParameters = JofetParameters(),
+) -> jax.Array:
+    r"""Gate-to-channel capacitance including the graphene quantum capacitance.
+
+    The geometric capacitance :math:`C_\text{geo}` between the gate and an
+    ideal conducting channel is in series with the quantum capacitance of the
+    channel area :math:`L_\text{g} W`:
+
+    .. math::
+
+        C_\text{g} = \left(\frac{1}{C_\text{geo}}
+            + \frac{1}{C_\text{q}(n_\text{tot}) L_\text{g} W}\right)^{-1}.
+
+    :math:`C_\text{q}` is smallest at the Dirac point, so the loading is lowest
+    there. Only the part of :math:`C_\text{geo}` that ends on the graphene
+    belongs here; gate overlap onto the metal contacts couples directly.
+
+    Args:
+        gate_voltage: Gate-source voltage :math:`V_\text{g}` in V.
+        geometric_capacitance: Nonnegative :math:`C_\text{geo}` in F.
+        params: Model parameters.
+
+    Returns:
+        Capacitance in F, broadcast over the arguments.
+    """
+    p = params
+    n_tot = jofet_carrier_density(gate_voltage, p)
+    c_q = graphene_quantum_capacitance(n_tot) * p.gate_length * p.width
+    c_geo = jnp.asarray(geometric_capacitance)
+    smaller = jnp.minimum(c_geo, c_q)
+    larger = jnp.maximum(c_geo, c_q)
+    ratio = jnp.where(
+        jnp.isinf(smaller), 1.0, smaller / jnp.where(larger > 0, larger, 1.0)
+    )
+    return jnp.where(c_geo >= 0, smaller / (1 + ratio), jnp.nan)
 
 
 @jit(inline=True)
