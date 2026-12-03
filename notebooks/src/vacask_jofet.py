@@ -377,11 +377,11 @@ print(
 )
 
 # %% [markdown]
-# The two integrators agree on the mean voltage to a few parts in $10^5$ of
-# $I_\text{c} R_\text{n}$ and on the phase to a small fraction of a slip, so
-# `jofet.va` and {mod}`qpdk.models.jofet` implement the same model. The
-# switching and retrapping currents of a slow ramp, temperature and noise are
-# outside this comparison.
+# At the two fixed gate biases, the VACASK transient and the notebook's RK4
+# integration differed by at most $2.9 \times 10^{-5}\,I_\text{c} R_\text{n}$
+# in mean voltage and 0.043 rad in phase over 14 ns. The comparison covers
+# current ramps at fixed gate bias. Slow-ramp switching and retrapping,
+# temperature and noise remain outside its scope.
 #
 # ## References
 #
