@@ -120,6 +120,21 @@ LayerViews:
     layer_in_name: true
     color: "#4A90E2"
     hatch_pattern: cross-hatched
+  JoFET:
+    group_members:
+      GRAPHENE:
+        layer: [26, 0]
+        layer_in_name: true
+        color: "#6E7B8B"
+        width: 1
+        transparent: true
+        hatch_pattern: dotted
+      GRAPHENE_CONTACT:
+        layer: [27, 0]
+        layer_in_name: true
+        color: "#D4A5C9"
+        width: 1
+        hatch_pattern: lightly left-hatched
   IND:
     layer: [30, 0]
     layer_in_name: true

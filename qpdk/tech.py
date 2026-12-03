@@ -75,6 +75,10 @@ class LayerMapQPDK(LayerMap):
     HBN: Layer = (23, 0)  # Transferred dielectric footprint
     CNT: Layer = (24, 0)  # Nanotube placement trace, not an etched metal wire
 
+    # Graphene JoFET mesa and its source/drain contacts; the gate uses TOP_GATE
+    GRAPHENE: Layer = (26, 0)  # Graphene mesa, not an etched metal wire
+    GRAPHENE_CONTACT: Layer = (27, 0)  # Ti/Al source/drain contact evaporation
+
     # Nanowire
     NbTiN: Layer = (25, 0)
 
@@ -135,6 +139,8 @@ material_properties: dict[str, dict[str, float]] = {
     "SiO2": {"relative_permittivity": 3.9},
     # Out-of-plane static value, https://arxiv.org/abs/2201.05826.
     "hBN": {"relative_permittivity": 3.4},
+    # ALD gate dielectric, value of the compact model in `gamaethigeVeroligACodeJosephson2026`
+    "Al2O3": {"relative_permittivity": 7.0},
 }
 
 NON_METADATA_LAYERS = {
@@ -156,6 +162,8 @@ NON_METADATA_LAYERS = {
     LAYER.TOP_GATE,
     LAYER.HBN,
     LAYER.CNT,
+    LAYER.GRAPHENE,
+    LAYER.GRAPHENE_CONTACT,
     LAYER.IND,
     LAYER.TSV,
     LAYER.TSV2,
@@ -385,6 +393,117 @@ LAYER_STACK_GATEMON_NO_VACUUM = LayerStack(
     layers={
         name: level
         for name, level in LAYER_STACK_GATEMON.layers.items()
+        if name != "Vacuum"
+    }
+)
+
+
+def get_jofet_layer_stack() -> LayerStack:
+    r"""Return a planar approximation of the graphene JoFET fabrication stack.
+
+    The films follow the wafer-scale top-gated CVD-graphene process of
+    :cite:`generalovWaferscaleCMOScompatibleGraphene2024`: a silicon wafer with
+    90 nm thermal :math:`\text{SiO}_2`, graphene encapsulated by evaporated Al
+    oxidised in the chamber, 5 nm Ti / 30 nm Al source and drain contacts, a
+    blanket 30 nm ALD :math:`\text{Al}_2\text{O}_3` gate dielectric and a Ti/Al
+    top gate. Heights are in µm, with zero at the :math:`\text{SiO}_2` surface
+    where the graphene lies.
+
+    Not stated in the paper, so illustrative:
+
+    - The 2 nm encapsulation, taken as the 32 nm gate-dielectric thickness of
+      the compact model :cite:`gamaethigeVeroligACodeJosephson2026` minus the
+      30 nm ALD film.
+    - The 55 nm gate (5 nm Ti / 50 nm Al); the paper gives only the metals.
+    - The :math:`\text{Al}_2\text{O}_3` permittivity of 7, the compact model's
+      value. ALD films typically lie between 7 and 9.
+
+    Ti is folded into the Al of each metal film. The graphene sheet is not
+    extruded: like the gatemon's nanotube, its bias-dependent weak link belongs
+    in the circuit model.
+
+    Planar levels approximate the conformal films:
+
+    - ``GateOxide`` fills ``SIM_AREA`` from the oxide surface to the top of
+      the ALD film over the contacts, :math:`t_\text{SD} + t_\text{ALD}
+      = 65\,\text{nm}`. Metals take precedence where they overlap it. Away
+      from the device this overstates the conformal film by
+      :math:`t_\text{SD}`.
+    - ``TopGate`` extrudes ``TOP_GATE`` from the top of that film.
+    - ``TopGateChannel`` fills ``TOP_GATE`` outside the contacts grown by
+      :math:`t_\text{ALD}`, down to the dielectric over the graphene at
+      :math:`t_\text{enc} + t_\text{ALD} = 32\,\text{nm}`. Gate and contacts
+      stay at least :math:`t_\text{ALD}` apart, vertically and laterally.
+      Over the channel the two levels stack to 88 nm of gate metal, not the
+      conformal 55 nm.
+
+    Unlike :func:`get_gatemon_layer_stack`, this stack has no ``M1`` level: the
+    JoFET cells draw their leads and pads in the contact and gate metals.
+    """
+    nm = 1e-3
+    t_oxide = 90 * nm
+    t_encapsulation = 2 * nm
+    t_contact = 35 * nm
+    t_ald = 30 * nm
+    t_gate = 55 * nm
+    gate_on_channel = DerivedLayer(
+        layer1=LogicalLayer(layer=L.TOP_GATE),
+        layer2=LogicalLayer(layer=L.GRAPHENE_CONTACT).sized(round(t_ald / nm)),
+        operation="not",
+    )
+    return LayerStack(
+        layers={
+            "Substrate": LAYER_STACK.layers["Substrate"].model_copy(
+                deep=True, update={"zmin": -500 - t_oxide}
+            ),
+            "Oxide": LayerLevel(
+                layer=L.SIM_AREA,
+                thickness=t_oxide,
+                zmin=-t_oxide,
+                material="SiO2",
+                mesh_order=3,
+            ),
+            "GrapheneContact": LayerLevel(
+                layer=L.GRAPHENE_CONTACT,
+                thickness=t_contact,
+                zmin=0,
+                material="Al",
+                mesh_order=1,
+            ),
+            "GateOxide": LayerLevel(
+                layer=L.SIM_AREA,
+                thickness=t_contact + t_ald,
+                zmin=0,
+                material="Al2O3",
+                mesh_order=2,
+            ),
+            "TopGate": LayerLevel(
+                layer=L.TOP_GATE,
+                thickness=t_gate,
+                zmin=t_contact + t_ald,
+                material="Al",
+                mesh_order=1,
+            ),
+            "TopGateChannel": LayerLevel(
+                layer=gate_on_channel,
+                derived_layer=LogicalLayer(layer=L.TOP_GATE),
+                thickness=t_contact - t_encapsulation,
+                zmin=t_encapsulation + t_ald,
+                material="Al",
+                mesh_order=1,
+            ),
+            "Vacuum": LAYER_STACK.layers["Vacuum"].model_copy(
+                deep=True, update={"zmin": 0}
+            ),
+        }
+    )
+
+
+LAYER_STACK_JOFET = get_jofet_layer_stack()
+LAYER_STACK_JOFET_NO_VACUUM = LayerStack(
+    layers={
+        name: level
+        for name, level in LAYER_STACK_JOFET.layers.items()
         if name != "Vacuum"
     }
 )

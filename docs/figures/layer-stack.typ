@@ -25,6 +25,7 @@
     "LAYER_STACK_BACKSIDE",
     "LAYER_STACK_FLIP_CHIP_BACKSIDE",
     "LAYER_STACK_GATEMON",
+    "LAYER_STACK_JOFET",
   ),
 )
 #for name in stacks.keys() {
@@ -73,6 +74,7 @@
   substrate: (fill: paper, stroke: 0.7pt + rule),
   vacuum: (fill: white, stroke: dashed),
   oxide: (fill: rule, stroke: none),
+  dielectric: (fill: rule.lighten(50%), stroke: 0.5pt + rule),
 )
 #let look(lv) = {
   let color = lv.at("color", default: lv.layer)
@@ -90,7 +92,7 @@
 #let length(um) = if um != 0 and calc.abs(um) < 1 {
   minus(str(calc.round(um * 1000))) + " nm"
 } else { minus(str(calc.round(um, digits: 1))) + " µm" }
-#let formulas = (SiO2: [SiO#sub[2]])
+#let formulas = (SiO2: [SiO#sub[2]], Al2O3: [Al#sub[2]O#sub[3]])
 #let material(name) = formulas.at(name, default: name)
 #let spec(lv) = {
   let note = lv.at("note", default: none)
@@ -328,16 +330,18 @@
   callout(ax, lv("MB2"), 7.0, to: (7.0, (ax.y)(510.4) + 0.45))
   callout(ax, lv("Vacuum_top"), 11.1, y: (ax.y)(900))
 
-  // Gatemon panel: z = 0 is the oxide surface, films at 1 cm = 50 nm.
+  // Gatemon panel, top right: z = 0 is the oxide surface, films at
+  // 1 cm = 64 nm.
   let gm = "LAYER_STACK_GATEMON"
   let lv(name) = level(gm, name)
   let ag = broken-axis(
     (
-      (-500.15, -0.15, 0.6, true), // Substrate
-      (-0.15, 0.2, 7.0), // oxide and films
-      (0.2, 500, 0.7, true), // Vacuum
+      (-500.15, -0.15, 0.5, true), // Substrate
+      (-0.15, 0.2, 5.5), // oxide and films
+      (0.2, 500, 0.6, true), // Vacuum
     ),
-    y: (ax.y)(0),
+    z: -0.15,
+    y: (ax.y)(0) + 2.7,
   )
   let gx0 = 13.3
   let gx1 = 18.4
@@ -384,6 +388,57 @@
   callout(ag, lv("hBN"), 16.6, to: (16.95, film-row))
   callout(ag, lv("TopGate"), 15.85)
   callout(ag, lv("Reconnection"), 17.6, to: (17.6, film-row))
+
+  // JoFET panel, below the gatemon one: z = 0 is the oxide surface, where
+  // the graphene lies, films at 1 cm = 50 nm.
+  let jf = "LAYER_STACK_JOFET"
+  let lv(name) = level(jf, name)
+  let aj = broken-axis(
+    (
+      (-500.09, -0.09, 0.5, true), // Substrate
+      (-0.09, 0.13, 4.4), // oxide and films
+      (0.13, 500, 0.6, true), // Vacuum
+    ),
+    z: -0.09,
+    y: (ax.y)(-1000.2) + 0.6,
+  )
+  let jfilm-row = (aj.y)(0.125)
+  panel-heading((gx, (aj.y)(500) + 0.6), [JoFET films])
+  content(
+    (gx, (aj.y)(500) + 0.25),
+    small[$z = 0$ at the oxide surface],
+    anchor: "center",
+  )
+
+  slab(aj, lv("Vacuum"), gx0, gx1)
+  slab(aj, lv("Substrate"), gx0, gx1)
+  slab(aj, lv("Oxide"), gx0, gx1)
+  // Blanket gate dielectric, drawn first so the metals sit on top of it.
+  slab(aj, lv("GateOxide"), gx0, gx1)
+  // Graphene under the contacts and channel: not extruded.
+  let jsurface = (aj.y)(0)
+  line((14.0, jsurface + 0.03), (17.7, jsurface + 0.03), stroke: (
+    paint: layer-color("GRAPHENE"),
+    thickness: 0.8pt,
+    dash: "dotted",
+  ))
+  content(
+    (gx, jsurface - 0.25),
+    small[graphene (not extruded)],
+    anchor: "center",
+  )
+  for (a, b) in ((13.6, 15.4), (16.3, 18.1)) {
+    slab(aj, lv("GrapheneContact"), a, b)
+  }
+  slab(aj, lv("TopGate"), 15.25, 16.45)
+  slab(aj, lv("TopGateChannel"), 15.55, 16.15)
+
+  let joxide-row = (aj.y)(-0.045)
+  callout(aj, lv("Oxide"), 17.6, y: (aj.y)(-0.07))
+  callout(aj, lv("GrapheneContact"), 14.2, to: (14.2, joxide-row))
+  callout(aj, lv("GateOxide"), 13.6, to: (13.6, jfilm-row), y: (aj.y)(0.05))
+  callout(aj, lv("TopGateChannel"), 15.85, to: (15.85, joxide-row))
+  callout(aj, lv("TopGate"), 16.3, to: (16.6, jfilm-row))
 
   // Title, above the taller panel.
   let top = calc.max((ax.y)(1010.4), (ag.y)(500) + 0.6) + 0.7

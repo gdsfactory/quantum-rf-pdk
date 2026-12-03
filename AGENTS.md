@@ -216,10 +216,11 @@ All PRs must pass:
 1. **Follow quantum device design patterns**: This PDK is specifically for superconducting quantum circuits
 1. **Maintain layer stack consistency**: All layer definitions must match between `qpdk/layers.yaml` and `qpdk/tech.py`
 1. **Keep the layer stack figure current**: When a level is added to, removed from, or changed in `LAYER_STACK`,
-   `LAYER_STACK_FLIP_CHIP`, `LAYER_STACK_BACKSIDE`, `LAYER_STACK_FLIP_CHIP_BACKSIDE` or `get_gatemon_layer_stack()` in
-   `qpdk/tech.py`, or a new stack is added, update `docs/figures/layer-stack.yaml` (the figure's level data, checked
-   against `qpdk.tech` by `tests/test_layer_stack_figure.py`), draw any new level in `docs/figures/layer-stack.typ`, and
-   update the notes in `docs/layer_stack.md`. Colours and GDS numbers come from `qpdk/layers.yaml` automatically.
+   `LAYER_STACK_FLIP_CHIP`, `LAYER_STACK_BACKSIDE`, `LAYER_STACK_FLIP_CHIP_BACKSIDE`, `get_gatemon_layer_stack()` or
+   `get_jofet_layer_stack()` in `qpdk/tech.py`, or a new stack is added, update `docs/figures/layer-stack.yaml` (the
+   figure's level data, checked against `qpdk.tech` by `tests/test_layer_stack_figure.py`), draw any new level in
+   `docs/figures/layer-stack.typ`, and update the notes in `docs/layer_stack.md`. Colours and GDS numbers come from
+   `qpdk/layers.yaml` automatically.
 1. **Use regression testing**: New components should have regression tests for both settings and netlists, the files are
    generated automatically with `just test-gds-force`
 1. **Prefer Justfile commands**: Use `just` commands instead of direct tool invocation if possible

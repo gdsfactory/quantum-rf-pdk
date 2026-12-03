@@ -409,6 +409,57 @@
   <source>25/0@1</source>
  </properties>
  <properties>
+  <frame-color/>
+  <fill-color/>
+  <frame-brightness>0</frame-brightness>
+  <fill-brightness>0</fill-brightness>
+  <dither-pattern/>
+  <line-style/>
+  <valid>true</valid>
+  <visible>true</visible>
+  <transparent>false</transparent>
+  <width/>
+  <marked>false</marked>
+  <xfill>false</xfill>
+  <animation>0</animation>
+  <name>JoFET</name>
+  <source>*/*@*</source>
+  <group-members>
+   <frame-color>#6e7b8b</frame-color>
+   <fill-color>#6e7b8b</fill-color>
+   <frame-brightness>0</frame-brightness>
+   <fill-brightness>0</fill-brightness>
+   <dither-pattern>I2</dither-pattern>
+   <line-style/>
+   <valid>true</valid>
+   <visible>true</visible>
+   <transparent>true</transparent>
+   <width>1</width>
+   <marked>false</marked>
+   <xfill>false</xfill>
+   <animation>0</animation>
+   <name>GRAPHENE</name>
+   <source>26/0@1</source>
+  </group-members>
+  <group-members>
+   <frame-color>#d4a5c9</frame-color>
+   <fill-color>#d4a5c9</fill-color>
+   <frame-brightness>0</frame-brightness>
+   <fill-brightness>0</fill-brightness>
+   <dither-pattern>I5</dither-pattern>
+   <line-style/>
+   <valid>true</valid>
+   <visible>true</visible>
+   <transparent>false</transparent>
+   <width>1</width>
+   <marked>false</marked>
+   <xfill>false</xfill>
+   <animation>0</animation>
+   <name>GRAPHENE_CONTACT</name>
+   <source>27/0@1</source>
+  </group-members>
+ </properties>
+ <properties>
   <frame-color>#65f69c</frame-color>
   <fill-color>#65f69c</fill-color>
   <frame-brightness>0</frame-brightness>

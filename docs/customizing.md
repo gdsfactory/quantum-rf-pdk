@@ -136,6 +136,9 @@ What a foundry PDK usually changes in `qpdk/tech.py`:
   gate. Set the hBN thickness from your measured flake. `CNT` records a transferred nanotube's position and is not a
   metal mask or a PEC extrusion. `CNT_CONTACT`, `TOP_GATE` and `JJ_PATCH` define the conductors, and `HBN` records the
   transferred dielectric footprint. Keep these definitions and their layer views together when merging process changes.
+- **`get_jofet_layer_stack()`**: the separate graphene JoFET process with thermal oxide, Ti/Al contacts, a blanket ALD
+  Al₂O₃ gate dielectric and a Ti/Al top gate. Set the film thicknesses and the Al₂O₃ permittivity from your process.
+  `GRAPHENE` records the mesa and is not extruded. `GRAPHENE_CONTACT` and `TOP_GATE` define the conductors.
 - **`material_properties`**: permittivity and loss tangent of your substrate. The CPW models read these.
 - **`LAYER_CONNECTIVITY`**: which layers connect through vias, bumps, and bridges.
 - **Cross-sections** such as `coplanar_waveguide`: default width, gap, and bend radius for 50 Ω on your substrate.
@@ -157,11 +160,13 @@ The preview assumes a blanket Nb ground plane even when the component has no M1 
 such as an NbTiN nanowire or a junction, and fills the gaps of additive-only capacitors. The current renderer cannot
 make the background conditional on mask presence. For those devices, use `component.to_3d(layer_stack=LAYER_STACK)` to
 view the physical stack without the assumed ground plane. The shared `JJ_PATCH` layer uses the base junction height in
-the preview, while `LAYER_STACK_GATEMON` retains its physical contact height.
+the preview, while `LAYER_STACK_GATEMON` retains its physical contact height. The preview has no JoFET films: it shows
+`TOP_GATE` at the gatemon height and omits `GRAPHENE_CONTACT`. View the JoFET cells with
+`component.to_3d(layer_stack=LAYER_STACK_JOFET)`.
 
-Simulation code must pass a physical stack explicitly: `LAYER_STACK`, `LAYER_STACK_FLIP_CHIP` or `LAYER_STACK_GATEMON`,
-or their variants without vacuum. These stacks retain their physical process dimensions. The base and flip-chip stacks
-use `SIM_AREA` for ground extraction. The gatemon stack expects positive metal geometry from
+Simulation code must pass a physical stack explicitly: `LAYER_STACK`, `LAYER_STACK_FLIP_CHIP`, `LAYER_STACK_GATEMON` or
+`LAYER_STACK_JOFET`, or their variants without vacuum. These stacks retain their physical process dimensions. The base
+and flip-chip stacks use `SIM_AREA` for ground extraction. The gatemon stack expects positive metal geometry from
 `qpdk.simulation.layout.prepare_metal_layout`. Also pass a physical stack when viewing already prepared positive metal
 geometry so the preview's implicit ground does not fill its gaps.
 
