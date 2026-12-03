@@ -1,0 +1,40 @@
+info:
+  channel_length: 0.35
+  channel_width: 20
+name: jofet_CL0p35_CW20_CO1_CL3_CE0p5_GO0p1_GE1
+ports:
+  d:
+    center:
+    - 3.175
+    - 0
+    layer: GRAPHENE_CONTACT
+    name: d
+    orientation: 0
+    port_type: electrical
+    width: 21
+  g:
+    center:
+    - 0
+    - 11.5
+    layer: TOP_GATE
+    name: g
+    orientation: 90
+    port_type: electrical
+    width: 0.55
+  s:
+    center:
+    - -3.175
+    - 0
+    layer: GRAPHENE_CONTACT
+    name: s
+    orientation: 180
+    port_type: electrical
+    width: 21
+settings:
+  channel_length: 0.35
+  channel_width: 20
+  contact_enclosure: 0.5
+  contact_length: 3
+  contact_overlap: 1
+  gate_extension: 1
+  gate_overlap: 0.1
