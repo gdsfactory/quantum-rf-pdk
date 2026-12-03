@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING
 import jax.numpy as jnp
 import numpy as np
 import pytest
+from scipy.integrate import solve_ivp
 
 from qpdk import PDK
 from qpdk.models.jofet import (
@@ -666,6 +667,79 @@ def test_jofet_transient_matches_rsj_limit() -> None:
         np.testing.assert_allclose(
             mean_voltage, float(rsj_mean_voltage(ratio * ic, ic, rn)), rtol=1e-4
         )
+
+
+@pytest.mark.vacask
+def test_jofet_gate_pulse_with_source_common_mode() -> None:
+    """A gate pulse drives the finite-Cj junction into the running state."""
+    params = JofetParameters()
+    bias, start, edge, stop = 500e-9, 1.0, 0.5, 5.0
+    gate_off = params.dirac_voltage
+    drive_resistance = 100.0
+    drive_voltage = bias * drive_resistance
+    time_scale, voltage_scale, step = 1e-9, 1e-6, 0.25e-12
+    lines = ["model vsource vsource", "model resistor resistor", "model jofet jofet"]
+    gate = format_value([
+        0,
+        0,
+        start * time_scale,
+        0,
+        (start + edge) * time_scale,
+        gate_off,
+    ])
+    for k, offset in enumerate((0.0, 0.25)):
+        lines += [
+            f"vs{k} (s{k} 0) vsource dc={offset!r}",
+            f"vin{k} (in{k} s{k}) vsource dc={drive_voltage!r}",
+            f"r{k} (in{k} d{k}) resistor r={drive_resistance!r}",
+            f'vg{k} (g{k} s{k}) vsource type="pwl" wave={gate}',
+            f"x{k} (d{k} s{k} g{k}) jofet",
+        ]
+    netlist = Netlist(
+        "Finite-capacitance JoFET gate pulse",
+        loads=["jofet.va", "resistor.osdi"],
+        circuit="\n".join(lines),
+        control=f"""{OPTIONS}
+            analysis tran1 tran stop={stop * time_scale!r} step={step!r} maxstep={step!r} icmode="op"
+        """,
+    )
+
+    def derivative(time: float, state: np.ndarray) -> tuple[float, float]:
+        phase, scaled_voltage = state
+        voltage = scaled_voltage * voltage_scale
+        vg = gate_off * np.clip((time - start) / edge, 0, 1)
+        ic = float(jofet_critical_current(vg))
+        rn = float(jofet_normal_resistance(vg))
+        current = (drive_voltage - voltage) / drive_resistance
+        return (
+            2 * np.pi * voltage * time_scale / PHI_0,
+            (current - ic * np.sin(phase) - voltage / rn)
+            * time_scale
+            / (params.capacitance * voltage_scale),
+        )
+
+    initial_phase = np.arcsin(bias / float(jofet_critical_current(0.0)))
+    reference = solve_ivp(
+        derivative,
+        (0, stop),
+        [initial_phase, 0],
+        t_eval=[0.75, 0.95, 3.0, stop],
+        max_step=0.002,
+        rtol=1e-8,
+        atol=1e-10,
+    )
+    assert reference.success
+    times = reference.t
+    expected = (
+        np.diff(reference.y[0]) * PHI_0 / (2 * np.pi * np.diff(times) * time_scale)
+    )
+    assert expected[-1] > 10e-6
+    tran = Vacask.find().run(netlist)["tran1"]
+    for k in range(2):
+        phase = np.interp(times * time_scale, tran["time"].real, tran[f"x{k}:ph"].real)
+        voltage = np.diff(phase) * PHI_0 / (2 * np.pi * np.diff(times) * time_scale)
+        np.testing.assert_allclose(voltage[0], expected[0], atol=1e-8)
+        np.testing.assert_allclose(voltage[-1], expected[-1], rtol=2e-3)
 
 
 @pytest.mark.vacask

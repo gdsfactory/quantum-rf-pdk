@@ -141,7 +141,8 @@ def get_pdk() -> Pdk:
         layer_views=LAYER_VIEWS,
         models=_models,
         routing_strategies=routing_strategies,
-        connectivity=LAYER_CONNECTIVITY,
+        # KLayout technology connections require three layers. LVS can extract 27/0 alone.
+        connectivity=[*LAYER_CONNECTIVITY, ("GRAPHENE_CONTACT",)],
     )
 
 

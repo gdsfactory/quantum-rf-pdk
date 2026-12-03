@@ -18,7 +18,7 @@ from hypothesis import given, settings, strategies as st
 from qpdk import PDK
 from qpdk.cells.jofet import jofet, jofet_dc_witness, jofet_gate_access
 from qpdk.samples.jofet_switch_branch import TERMINALS, jofet_switch_branch
-from qpdk.tech import LAYER, LAYER_STACK_JOFET
+from qpdk.tech import LAYER, LAYER_STACK_JOFET, get_jofet_layer_stack
 
 PDK.activate()
 
@@ -220,12 +220,15 @@ def test_gate_access_properties(data: st.DataObject) -> None:
         "gate_overlap": data.draw(_below(3_000)),
     }
     access_length = data.draw(_nm(4, 20_000))
+    gate_width_max = dims["channel_length"] + 2 * (3_000 + access_length)
     leads = {
         "access_length": access_length,
         # The default contact is 21 µm wide.
         "sd_access_width": data.draw(st.one_of(st.just(21_000), _nm(2, 21_000))),
         "gate_neck_length": data.draw(_below(access_length)),
-        "gate_access_width": data.draw(_nm(2, 20_000)),
+        "gate_access_width": data.draw(
+            st.one_of(st.just(gate_width_max), _nm(2, gate_width_max))
+        ),
     }
     channel = {k: dims[k] for k in ("channel_length", "gate_overlap")}
     c = jofet_gate_access(**_um(**leads, **channel))
@@ -247,6 +250,7 @@ def test_witness_properties(
     kelvin: bool, pad_size: int, sd_lead_width: int, gate_lead_width: int, margin: int
 ) -> None:
     """Pads at and near the clearance limit; each sense pad joins only its force pad."""
+    pad_size = max(pad_size, sd_lead_width, gate_lead_width, 2_000 if kelvin else 0)
     leads = _um(sd_lead_width=sd_lead_width, gate_lead_width=gate_lead_width)
     access = jofet_gate_access(
         sd_access_width=leads["sd_lead_width"],
@@ -323,6 +327,9 @@ def test_gate_access_limits() -> None:
         jofet_gate_access(sd_access_width=21.002)
     with pytest.raises(ValueError, match="gate_neck_length"):
         jofet_gate_access(gate_neck_length=10.0)
+    jofet_gate_access(gate_access_width=26.35)
+    with pytest.raises(ValueError, match="gate_access_width"):
+        jofet_gate_access(gate_access_width=26.352)
 
 
 def test_witness_limits() -> None:
@@ -332,6 +339,9 @@ def test_witness_limits() -> None:
         jofet_dc_witness(sense_width=4.0, sense_tap_offset=1.998)
     with pytest.raises(ValueError, match="pads"):
         jofet_dc_witness(pad_size=200.0)
+    jofet_dc_witness(pad_size=5.0)
+    with pytest.raises(ValueError, match="pad_size"):
+        jofet_dc_witness(pad_size=4.998)
 
 
 def test_check_detects_a_channel_short() -> None:
@@ -347,6 +357,17 @@ def test_check_detects_a_channel_short() -> None:
     assert _polygon_index(contacts, bad.ports["d"]) == _polygon_index(
         contacts, bad.ports["s"]
     )
+
+
+def test_gate_stem_scales_clearance_to_database_units() -> None:
+    """The gate stem keeps its physical clearance on a different layout grid."""
+    stem = get_jofet_layer_stack(dbu=0.002).layers["TopGateChannel"].layer
+    assert isinstance(stem, DerivedLayer)
+    c = jofet_gate_access()
+    contacts = _region(c, LAYER.GRAPHENE_CONTACT)
+    channel = stem.get_shapes(c).merged() & kdb.Region(kdb.Box(-350, -100, 350, 100))
+    assert channel.separation_check(contacts, 15).is_empty()
+    assert not channel.separation_check(contacts, 16).is_empty()
 
 
 def test_extruded_gate_clears_contacts() -> None:

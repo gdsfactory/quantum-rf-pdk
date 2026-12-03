@@ -6,7 +6,7 @@ the graphene channel and with it the normal-state resistance
 :math:`R_\text{n}` and the critical current :math:`I_\text{c}`. This module
 implements the analytic gate dependence of the compact model of
 :cite:`gamaethigeDeviceModelsJosephson2026`, whose Verilog-A code is
-published as :cite:`gamaethigeVeriloGACodeJosephson2026`.
+published as :cite:`gamaethigeVeroligACodeJosephson2026`.
 :file:`qpdk/simulation/vacask_models/jofet.va` implements the same equations
 for transient simulation in VACASK.
 
@@ -73,18 +73,19 @@ accurate near the Dirac point, where :math:`R_\text{n}` is off by up to
 14 % and :math:`I_\text{c}` by up to 24 %. For
 :math:`V_\text{g} \ge -11\,\text{V}` the errors stay within 10 % for
 :math:`R_\text{n}` and 16 % for :math:`I_\text{c}`. The defaults give
-:math:`I_\text{c} R_\text{n} = 21.7\,\mu\text{V}`;
+:math:`I_\text{c} R_\text{n} = 21.7\,\text{µV}`;
 :cite:`generalovWaferscaleCMOScompatibleGraphene2024` reports about
-:math:`20\,\mu\text{V}` for TG#2. The comparison covers :math:`-14\,\text{V}` to
+:math:`20\,\text{µV}` for TG#2. The comparison covers :math:`-14\,\text{V}` to
 :math:`+10\,\text{V}` at millikelvin temperatures; outside that range the
 defaults are an extrapolation.
 
 References:
     - :cite:`gamaethigeDeviceModelsJosephson2026`
-    - :cite:`gamaethigeVeriloGACodeJosephson2026`
+    - :cite:`gamaethigeVeroligACodeJosephson2026`
     - :cite:`generalovWaferscaleCMOScompatibleGraphene2024`
 """
 
+from collections.abc import Sequence
 from typing import NamedTuple
 
 import jax
@@ -112,7 +113,7 @@ class JofetParameters(NamedTuple):
 
     The geometry, gate stack and induced gap are the 350 nm device of
     :cite:`gamaethigeDeviceModelsJosephson2026`, as published in
-    :cite:`gamaethigeVeriloGACodeJosephson2026`. :math:`\mu`,
+    :cite:`gamaethigeVeroligACodeJosephson2026`. :math:`\mu`,
     :math:`R_\text{c}`, :math:`n_\text{r}`, :math:`V_\text{Dir}` and
     :math:`\alpha` are refit to device TG#2 of
     :cite:`generalovWaferscaleCMOScompatibleGraphene2024` (see the module
@@ -352,7 +353,9 @@ def jofet_gate_capacitance(
 
 @jit(inline=True)
 def rsj_mean_voltage(
-    current: ArrayLike, critical_current: ArrayLike, normal_resistance: ArrayLike
+    current: ArrayLike,
+    critical_current: ArrayLike,
+    normal_resistance: ArrayLike | Sequence[float],
 ) -> jax.Array:
     r"""Time-averaged voltage of an overdamped resistively shunted junction.
 
@@ -385,4 +388,4 @@ def rsj_mean_voltage(
     # gradient finite at and below I = Ic.
     excess = (jnp.abs(i) - ic) * (jnp.abs(i) + ic)
     root = jnp.sqrt(jnp.where(running, excess, 1.0))
-    return jnp.where(running, jnp.sign(i) * normal_resistance * root, 0.0)
+    return jnp.where(running, jnp.sign(i) * jnp.asarray(normal_resistance) * root, 0.0)

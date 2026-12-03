@@ -59,4 +59,5 @@ max_retries = 3
 retry_wait_time = 2
 
 # Acceptable HTTP status codes
-accept = [200, 204, 403, 429]
+# 503 is a transient outage, not a dead link, and lychee does not retry it
+accept = [200, 204, 403, 429, 503]

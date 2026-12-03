@@ -139,7 +139,7 @@ material_properties: dict[str, dict[str, float]] = {
     "SiO2": {"relative_permittivity": 3.9},
     # Out-of-plane static value, https://arxiv.org/abs/2201.05826.
     "hBN": {"relative_permittivity": 3.4},
-    # ALD gate dielectric, value of the compact model in `gamaethigeVeriloGACodeJosephson2026`
+    # ALD gate dielectric, value of the compact model in `gamaethigeVeroligACodeJosephson2026`
     "Al2O3": {"relative_permittivity": 7.0},
 }
 
@@ -398,7 +398,7 @@ LAYER_STACK_GATEMON_NO_VACUUM = LayerStack(
 )
 
 
-def get_jofet_layer_stack() -> LayerStack:
+def get_jofet_layer_stack(*, dbu: float = nm) -> LayerStack:
     r"""Return a planar approximation of the graphene JoFET fabrication stack.
 
     The films follow the wafer-scale top-gated CVD-graphene process of
@@ -412,7 +412,7 @@ def get_jofet_layer_stack() -> LayerStack:
     Not stated in the paper, so illustrative:
 
     - The 2 nm encapsulation, taken as the 32 nm gate-dielectric thickness of
-      the compact model :cite:`gamaethigeVeriloGACodeJosephson2026` minus the
+      the compact model :cite:`gamaethigeVeroligACodeJosephson2026` minus the
       30 nm ALD film.
     - The 55 nm gate (5 nm Ti / 50 nm Al); the paper gives only the metals.
     - The :math:`\text{Al}_2\text{O}_3` permittivity of 7, the compact model's
@@ -442,8 +442,15 @@ def get_jofet_layer_stack() -> LayerStack:
     They draw no ``SIM_AREA`` either, so ``Oxide`` and ``GateOxide`` appear
     only once a simulation region is added; the 3D preview notes in
     ``docs/customizing.md`` show how.
+
+    Args:
+        dbu: Database unit in µm of the layout that consumes the stack.
+
+    Raises:
+        ValueError: If the database unit is not positive and finite.
     """
-    nm = 1e-3
+    if not math.isfinite(dbu) or dbu <= 0:
+        raise ValueError("dbu must be positive and finite")
     t_oxide = 90 * nm
     t_encapsulation = 2 * nm
     t_contact = 35 * nm
@@ -451,7 +458,7 @@ def get_jofet_layer_stack() -> LayerStack:
     t_gate = 55 * nm
     gate_on_channel = DerivedLayer(
         layer1=LogicalLayer(layer=L.TOP_GATE),
-        layer2=LogicalLayer(layer=L.GRAPHENE_CONTACT).sized(round(t_ald / nm)),
+        layer2=LogicalLayer(layer=L.GRAPHENE_CONTACT).sized(math.ceil(t_ald / dbu)),
         operation="not",
     )
     return LayerStack(

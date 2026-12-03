@@ -35,6 +35,11 @@ from qpdk.models.jofet import (
     rsj_mean_voltage,
     stewart_mccumber,
 )
+from qpdk.models.jofet_capacitance import (
+    jofet_capacitances,
+    jofet_gate_capacitances,
+    jofet_gate_ground_capacitances,
+)
 from qpdk.models.junction import (
     josephson_junction,
     josephson_junction_array,
@@ -301,9 +306,12 @@ __all__ = [
     "indium_bump",
     "inductor",
     "interdigital_capacitor",
+    "jofet_capacitances",
     "jofet_carrier_density",
     "jofet_critical_current",
     "jofet_gate_capacitance",
+    "jofet_gate_capacitances",
+    "jofet_gate_ground_capacitances",
     "jofet_normal_resistance",
     "jofet_stewart_mccumber",
     "josephson_junction",

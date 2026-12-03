@@ -8,7 +8,7 @@ films are extruded by :func:`~qpdk.tech.get_jofet_layer_stack`.
 
 The default channel, :math:`L = 0.35\,\text{µm}` by
 :math:`W = 20\,\text{µm}`, is the example device of the compact model
-:cite:`gamaethigeVeriloGACodeJosephson2026`. Here :math:`L` is the
+:cite:`gamaethigeVeroligACodeJosephson2026`. Here :math:`L` is the
 source-drain spacing, the length of graphene between the contacts. The drawn
 gate is longer, :math:`L + 2\,g_\text{overlap}`, so that it covers the whole
 channel. Contact, gate and lead dimensions are illustrative, not taken from the
@@ -25,7 +25,7 @@ The circuit model supplies the bias-dependent weak link.
 
 References:
     - :cite:`generalovWaferscaleCMOScompatibleGraphene2024`
-    - :cite:`gamaethigeVeriloGACodeJosephson2026`
+    - :cite:`gamaethigeVeroligACodeJosephson2026`
 """
 
 from __future__ import annotations
@@ -184,7 +184,8 @@ def jofet_gate_access(
 
     Raises:
         ValueError: If a dimension is not a positive multiple of 2 nm, a lead is
-            wider than its contact, or the neck is not shorter than the lead.
+            wider than its contact, the gate lead extends past the signal ports,
+            or the neck is not shorter than the lead.
     """
     _check_grid(
         access_length=access_length,
@@ -202,6 +203,10 @@ def jofet_gate_access(
 
     x_edge, y_edge = drain.center[0], gate.center[1]
     x_out, y_out = x_edge + access_length, y_edge + access_length
+    if _dbu(gate_access_width) > _dbu(2 * x_out):
+        raise ValueError(
+            "gate_access_width must keep both signal ports at the cell boundary"
+        )
     for sign in (-1, 1):
         add_rect(
             c,
@@ -283,8 +288,8 @@ def jofet_dc_witness(
 
     Raises:
         ValueError: If a dimension is not a positive multiple of 2 nm, or a pad
-            would overlap the access leads, another pad or, with ``kelvin``, a
-            tap.
+            is narrower than its lead or overlaps the access leads, another
+            pad or, with ``kelvin``, a tap.
     """
     _check_grid(
         pad_size=pad_size,
@@ -294,6 +299,8 @@ def jofet_dc_witness(
         sense_width=sense_width,
         sense_tap_offset=sense_tap_offset,
     )
+    if pad_size < max(sd_lead_width, gate_lead_width, sense_width if kelvin else 0):
+        raise ValueError("pad_size must be at least the width of each connected lead")
     c = Component()
     device = c.add_ref(
         jofet_gate_access(

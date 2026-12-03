@@ -184,7 +184,8 @@ scene = c.to_3d(layer_stack=LAYER_STACK_JOFET_NO_VACUUM, layer_views=views)
 ```
 
 The preview draws every level as its full planar extrusion, so the metals sit inside the semi-transparent `GateOxide`
-block instead of displacing it.
+block instead of displacing it. For a layout using a different database grid, build its stack with
+`get_jofet_layer_stack(dbu=c.kcl.dbu)` so the gate clearance is measured in that layout's units.
 
 Simulation code must pass a physical stack explicitly: `LAYER_STACK`, `LAYER_STACK_FLIP_CHIP`, `LAYER_STACK_GATEMON` or
 `LAYER_STACK_JOFET`, or their variants without vacuum. These stacks retain their physical process dimensions. The base

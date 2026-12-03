@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import copy
 import json
 import xml.etree.ElementTree as ET  # ruff: ignore[suspicious-xml-etree-import]
 from contextlib import suppress
@@ -12,11 +13,15 @@ from typing import TYPE_CHECKING
 
 import gdsfactory as gf
 import pytest
+import yaml
 from conftest import import_gfp_module
 
 from qpdk import PDK
+from qpdk.cells.jofet import jofet, jofet_gate_access
+from qpdk.tech import LAYER
 
 if TYPE_CHECKING:
+    from collections.abc import Callable, Iterator
     from types import ModuleType
 
     import kfactory as kf
@@ -158,3 +163,154 @@ def test_lvs_rejects_broken_layout_fallback(
 
     assert items
     assert "o4" in descriptions
+
+
+@gf.cell
+def jofet_lead(
+    width: float, length: float = 20.0, layer: str = "GRAPHENE_CONTACT"
+) -> gf.Component:
+    """Straight lead with an electrical port at each end."""
+    c = gf.Component()
+    c.add_polygon(
+        [(0, -width / 2), (length, -width / 2), (length, width / 2), (0, width / 2)],
+        layer=getattr(LAYER, layer),
+    )
+    for name, x, orientation in (("e1", 0, 180), ("e2", length, 0)):
+        c.add_port(
+            name,
+            center=(x, 0),
+            width=width,
+            orientation=orientation,
+            layer=getattr(LAYER, layer),
+            port_type="electrical",
+        )
+    return c
+
+
+def _jofet_schematic(device: str) -> dict:
+    """JoFET with a lead on each terminal, as wide as the terminal port."""
+    ports = (jofet if device == "jofet" else jofet_gate_access)().ports
+    return {
+        "instances": {
+            "J1": {"component": device},
+            "lead_s": {
+                "component": "jofet_lead",
+                "settings": {"width": ports["s"].width},
+            },
+            "lead_d": {
+                "component": "jofet_lead",
+                "settings": {"width": ports["d"].width},
+            },
+            "lead_g": {
+                "component": "jofet_lead",
+                "settings": {"width": ports["g"].width, "layer": "TOP_GATE"},
+            },
+        },
+        "placements": {"J1": {"x": 0, "y": 0}},
+        "connections": {"lead_s,e2": "J1,s", "lead_d,e1": "J1,d", "lead_g,e1": "J1,g"},
+        "ports": {"S": "lead_s,e1", "D": "lead_d,e2", "G": "lead_g,e2"},
+    }
+
+
+def _gate_open(netlist: dict) -> None:
+    del netlist["connections"]["lead_g,e1"]
+    netlist["placements"]["lead_g"] = {"x": 0, "y": 30}
+
+
+def _pin_swap(netlist: dict) -> None:
+    """Swap the top-level drain and gate pins, as a wrong pad assignment would."""
+    netlist["ports"]["D"], netlist["ports"]["G"] = "lead_g,e2", "lead_d,e2"
+
+
+@pytest.fixture
+def jofet_pdk() -> Iterator[None]:
+    """Activate QPDK with a lead cell to wire the JoFET terminals out.
+
+    The copy keeps the ``qpdk`` name, so activation has to be forced.
+    """
+    gf.Pdk(
+        name="qpdk",
+        cells={**PDK.cells, "jofet_lead": jofet_lead},
+        layers=PDK.layers,
+        cross_sections=PDK.cross_sections,
+        layer_views=PDK.layer_views,
+        connectivity=PDK.connectivity,
+        models=PDK.models,
+    ).activate(force=True)
+    yield
+    PDK.activate(force=True)
+
+
+@pytest.mark.usefixtures("jofet_pdk")
+@pytest.mark.parametrize("device", ["jofet", "jofet_gate_access"])
+@pytest.mark.parametrize(
+    ("edit", "short_layer", "categories"),
+    [
+        (None, None, set()),
+        (_gate_open, None, {"LVS.open", "LVS.net.missing_in_layout"}),
+        (_pin_swap, None, {"LVS.port.mismatch"}),
+        (None, "GRAPHENE_CONTACT", {"LVS.short", "LVS.net.missing_in_schematic"}),
+        (None, "TOP_GATE", {"LVS.short", "LVS.net.missing_in_schematic"}),
+    ],
+    ids=["clean", "gate_open", "pin_swap", "contact_short", "gate_short"],
+)
+def test_lvs_jofet_terminals(
+    gfp_check: ModuleType,
+    tmp_path: Path,
+    edit: Callable[[dict], None] | None,
+    short_layer: str | None,
+    categories: set[str],
+    device: str,
+) -> None:
+    """Check JoFET pin assignments and wiring outside the LVS black box."""
+    netlist = _jofet_schematic(device)
+    if short_layer == "TOP_GATE":
+        netlist["instances"]["gate_probe"] = {
+            "component": "jofet_lead",
+            "settings": {"width": 0.5, "layer": "TOP_GATE"},
+        }
+        netlist["placements"]["gate_probe"] = {"x": 5, "y": 25}
+        netlist["ports"]["PROBE"] = "gate_probe,e2"
+    schematic = tmp_path / "jofet_lvs.pic.yml"
+    schematic.write_text(yaml.safe_dump(netlist))
+    layout = copy.deepcopy(netlist)
+    if edit:
+        edit(layout)
+    layout_yml = tmp_path / "jofet_layout.pic.yml"
+    layout_yml.write_text(yaml.safe_dump(layout))
+    case = edit.__name__.removeprefix("_") if edit else "clean"
+    if short_layer:
+        case = f"short_{short_layer.lower()}"
+    gds_path = tmp_path / f"jofet_{case}.gds"
+    circuit = gf.read.from_yaml(layout_yml, name=gds_path.stem)
+    if short_layer == "GRAPHENE_CONTACT":
+        x = (jofet if device == "jofet" else jofet_gate_access)().ports["d"].center[
+            0
+        ] + 7
+        # Bridge the external leads outside the channel without changing the ports.
+        circuit.add_polygon(
+            [
+                (-x - 1, 2),
+                (-x, 2),
+                (-x, 15),
+                (x, 15),
+                (x, 2),
+                (x + 1, 2),
+                (x + 1, 16),
+                (-x - 1, 16),
+            ],
+            layer=LAYER.GRAPHENE_CONTACT,
+        )
+    if short_layer == "TOP_GATE":
+        circuit.add_polygon(
+            [(-0.1, 24.9), (6, 24.9), (6, 25.1), (-0.1, 25.1)], layer=LAYER.TOP_GATE
+        )
+    circuit.write_gds(gds_path)
+
+    xml = gfp_check.check_lvs(
+        str(gds_path), str(schematic), "qpdk", project_root=str(tmp_path)
+    )
+    root = ET.fromstring(xml)  # ruff: ignore[suspicious-xml-element-tree-usage]
+
+    assert root.tag == "report-database"
+    assert {item.findtext("category") for item in root.iter("item")} == categories

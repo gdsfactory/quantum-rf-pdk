@@ -294,6 +294,29 @@ in ``qpdk/models/datasets/recipes/``.
       - Electrostatic solve, since :math:`E_\text{J}` is gate-tuned rather than set by
         the geometry. ``readout`` is open, so do not add its self-capacitance to a
         distributed resonator
+    - - ``jofet_capacitances(layout="intrinsic")``
+      - ``jofet_palace``
+      - :math:`C_\text{dg}`, :math:`C_\text{sg}`, :math:`C_\text{ds}` in F, graphene
+        excluded
+      - ``channel_length``, ``channel_width``; ``layout`` is ``intrinsic`` or ``access``
+      - Default cell geometry only. Geometry sweeps and derivatives require a dataset
+        with multiple valid points. The reference is an ideal grounded back-gate plate.
+        :math:`C_\text{ds}` is the contact contribution. Add the junction capacitance
+        separately
+    - - ``jofet_gate_capacitances(quantum_capacitance=inf)``
+      - ``jofet_palace``, ``jofet_channel_palace``
+      - Gate-to-drain and gate-to-source mutual terms :math:`C_\text{gd}` and
+        :math:`C_\text{gs}` in F
+      - same as above, plus ``quantum_capacitance`` in F
+      - :math:`C_\text{q}` is in series with the sheet share. The mutual sum matches the
+        ideal-channel value at ``+inf`` and the graphene-excluded value at ``0``
+    - - ``jofet_gate_ground_capacitances()``
+      - ``jofet_palace``, ``jofet_channel_palace``
+      - Gate-to-reference branches in F for the graphene-excluded and ideal-channel
+        cases
+      - ``channel_length``, ``channel_width``, ``layout``
+      - With drain and source grounded, add each branch to the corresponding mutual sum
+        to recover the Maxwell diagonal :math:`C_\text{gg}`
     - - ``flipmon_readout_coupon_model()``
       - ``flipmon_readout_coupon_palace``
       - Ports ``island_a``, ``island_b``, ``readout``, ``feedline``, ``top_pad``
@@ -389,6 +412,47 @@ Both reports sit in each Parquet part's ``qpdk.dataset`` metadata under
 The verification report hashes the result rows independently of the metadata. Its source
 provenance retains the original solver-file hashes, while Git LFS identifies the
 published Parquet file including the embedded reports.
+
+JoFET validation
+================
+
+The bundled ``jofet_palace`` and ``jofet_channel_palace`` datasets hold the default
+:func:`~qpdk.cells.jofet` and :func:`~qpdk.cells.jofet_gate_access` channels, 0.35 µm by
+20 µm. At the selected 25 nm near-device mesh, the intrinsic layout has 7.62 fF of
+gate-to-contact mutual capacitance on each side and 0.061 fF directly between source and
+drain. Joining the contacts through an ideal channel raises the gate-to-signal mutual
+sum from 15.24 to 25.85 fF. The access leads have little effect on that mutual sum. They
+increase the gate-to-reference capacitance, so with the signal terminals grounded the
+access layout has a gate input capacitance of 24.26 fF with graphene excluded and 33.04
+fF with the ideal channel.
+
+Palace re-solved both layouts at 35, 25 and 17.5 nm, with 4 µm domain padding and
+natural outer boundary conditions. The mesh comparison uses the full Maxwell matrices
+and tracks the gate-to-signal mutuals, total gate input capacitance and source-drain
+coupling. From 25 to 17.5 nm, the gate capacitances change by at most 0.6% and the
+source-drain term by less than 0.0002 fF. The home PC and Triton reproduced the same 25
+nm access result. At 25 nm, increasing the access layout padding from 4 to 12 µm at the
+same 4 µm far mesh shifts the gate input terms by less than 0.01 fF and the source-drain
+term by about 0.003 fF. The linear residual was at most :math:`10^{-9}` in all reported
+solves. Both datasets carry the mesh report and the independent runs under
+``provenance.validation``. To rebuild the mesh provenance, run ``jofet.py convergence``
+for each layout with separate output directories, and then run ``jofet.py
+embed-validation INTRINSIC_REPORT ACCESS_REPORT EXCLUDED_DATASET CHANNEL_DATASET`` on
+the two completed datasets. Pass the independent campaign summary as
+``--independent-study`` to preserve the extra runs.
+
+The shipped model puts a grounded PEC plate directly below the 90 nm oxide. The weakly
+doped Si substrate in the reference process shows cryogenic freeze-out
+:cite:`generalovWaferscaleCMOScompatibleGraphene2024`. At the same 25 nm mesh and 8 µm
+padding, adding 2 µm of dielectric silicon below the oxide lowers the access gate input
+capacitance from 24.26 to 18.51 fF with graphene excluded and from 33.05 to 27.90 fF
+with the ideal channel. The direct source-drain term rises from 0.068 to 0.665 fF. With
+10 µm of silicon, the two gate input terms are 17.93 and 27.33 fF, and the source-drain
+term reaches 1.429 fF. Both silicon runs agree within 1% on these three quantities
+between the 35 and 25 nm meshes. In these controls the finite plate extends 2 µm past
+the device. The lateral domain was varied only at zero silicon depth. These runs test
+sensitivity to the reference. They do not establish the capacitance or RF isolation of a
+frozen-out chip without a local metallic back gate.
 
 The gatemon test chip
 =====================
