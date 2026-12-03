@@ -278,7 +278,8 @@ def jofet_dc_witness(
 
     Raises:
         ValueError: If a dimension is not a positive multiple of 2 nm, or a pad
-            would overlap the device, a tap or another pad.
+            would overlap the access leads, another pad or, with ``kelvin``, a
+            tap.
     """
     _check_grid(
         pad_size=pad_size,
@@ -299,9 +300,13 @@ def jofet_dc_witness(
     half = pad_size / 2
     x_pad = pad_offset - half
     x_tap = x_device + sense_tap_offset
-    if kelvin and sense_tap_offset < sense_width / 2:
-        raise ValueError("The sense taps must start beyond the access leads")
-    if pad_size >= pad_offset or x_pad <= x_tap + sense_width / 2:
+    # Without taps, a pad only has to clear the access lead it continues.
+    x_clear = x_device
+    if kelvin:
+        if sense_tap_offset < sense_width / 2:
+            raise ValueError("The sense taps must start beyond the access leads")
+        x_clear = x_tap + sense_width / 2
+    if pad_size >= pad_offset or x_pad <= x_clear:
         raise ValueError("The pads must clear the device, the taps and each other")
     if y_device >= x_pad:
         raise ValueError("The gate pad overlaps the device")

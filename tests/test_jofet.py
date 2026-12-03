@@ -156,6 +156,11 @@ def test_witness_without_kelvin() -> None:
     assert _region(c, LAYER.GRAPHENE_CONTACT).count() == 2
     # Without taps, the tap offset is not checked.
     jofet_dc_witness(kelvin=False, sense_width=4.0, sense_tap_offset=1.0)
+    # Without taps, the pads only have to clear the access leads.
+    small = jofet_dc_witness(kelvin=False, pad_size=50.0, pad_offset=55.0)
+    assert _region(small, LAYER.GRAPHENE_CONTACT).count() == 2
+    with pytest.raises(ValueError, match="pads"):
+        jofet_dc_witness(kelvin=True, pad_size=50.0, pad_offset=55.0)
 
 
 @pytest.mark.parametrize(
