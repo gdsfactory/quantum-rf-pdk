@@ -80,10 +80,13 @@ def jofet_drc(
     # A width check sees only overlap that exists, so a contact that touches
     # the graphene, or borders the channel, without overlap is flagged too.
     no_graphene = contact.interacting(graphene).not_overlapping(graphene)
-    # Gate overlap counts only from the gate that covers the channel, so that
-    # a floating gate island on a contact cannot satisfy it.
-    driven = gate.interacting(channel)
-    no_gate = contact.interacting(channel).not_overlapping(driven)
+    gate_overlap = kdb.Region()
+    for polygon in channel.each_merged():
+        active_channel = kdb.Region(polygon)
+        adjacent = contact.interacting(active_channel)
+        driven = gate.overlapping(active_channel)
+        gate_overlap += (driven & adjacent).width_check(_dbu(TG_O_1)).polygons(1)
+        gate_overlap += adjacent.not_overlapping(driven)
     markers = {
         "GR.O.1": (graphene & contact).width_check(_dbu(GR_O_1)).polygons(1)
         + no_graphene,
@@ -91,7 +94,7 @@ def jofet_drc(
         + (channel - gap),
         "GR.C.1": bypass,
         "GRC.S.1": spacing.polygons(1),
-        "TG.O.1": (driven & contact).width_check(_dbu(TG_O_1)).polygons(1) + no_gate,
+        "TG.O.1": gate_overlap,
         "TG.E.1": side.enclosed_check(gate.edges(), _dbu(TG_E_1)).polygons(1),
         "TG.C.1": channel - gate,
     }
@@ -232,6 +235,19 @@ def test_grc_s_1_checks_metal_next_to_the_channel() -> None:
     stub = _box(-0.05, 10.6, 0.05, 10.8)
 
     assert set(jofet_drc(graphene, contact + stub, gate)) == {"GRC.S.1"}
+
+
+def test_tg_o_1_checks_gate_overlap_per_channel() -> None:
+    """One gate cannot supply overlap for another gate on a shared contact."""
+    graphene, contact, gate = _layers(jofet())
+    shift = kdb.Vector(_dbu(3.35), 0)
+    trimmed = gate - _box(0.175, -12.0, 1.0, 12.0)
+    markers = jofet_drc(
+        graphene + graphene.moved(shift),
+        contact + contact.moved(shift),
+        trimmed + gate.moved(shift),
+    )
+    assert set(markers) == {"TG.O.1"}
 
 
 @pytest.mark.parametrize(("gap", "flagged"), [(GRC_S_1, False), (GRC_S_1 - STEP, True)])
