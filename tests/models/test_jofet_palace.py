@@ -10,6 +10,7 @@ from qpdk.models.jofet_capacitance import (
     JOFET_DATASET,
     jofet_capacitances,
     jofet_gate_capacitances,
+    jofet_gate_ground_capacitances,
 )
 
 LAYOUTS = ("intrinsic", "access")
@@ -101,6 +102,18 @@ def test_shipped_convergence_evidence(
         if layout == "intrinsic":
             np.testing.assert_allclose(change, convergence["relative_changes"][name])
         assert change <= limit
+    ground = jofet_gate_ground_capacitances(
+        layout=layout,
+        dataset=datasets["dataset"],
+        channel_dataset=datasets["channel_dataset"],
+    )
+    for value, case in zip(ground, ("excluded", "channel"), strict=True):
+        matrices = profiles[case]
+        coarse_result = matrices["selected"][-1]
+        fine_result = matrices["fine"][-1]
+        np.testing.assert_allclose(value, coarse_result.sum(), rtol=1e-10)
+        np.testing.assert_allclose(coarse_result[-1], fine_result[-1], rtol=0.02)
+        np.testing.assert_allclose(coarse_result.sum(), fine_result.sum(), rtol=0.02)
     for case, dataset in (
         ("excluded", datasets["dataset"]),
         ("channel", datasets["channel_dataset"]),

@@ -46,8 +46,8 @@ included, so this is a device-level result, not a chip-level one.
 
 Preview with ``uv run --script qpdk/models/datasets/recipes/jofet.py --dry-run``
 and add ``channel`` as the first argument for the ideal-channel dataset. The
-``convergence`` subcommand runs the mesh study and, with ``--embed``, stores its
-report in the generated datasets.
+``convergence`` subcommand runs the mesh study for a layout. Use
+``embed-validation`` to attach both reports to the generated datasets.
 Generate disjoint grids with ``--shard``/``--shards`` and merge with repeated
 ``--merge-shards`` arguments only after every shard succeeds.
 """
@@ -61,6 +61,7 @@ from pathlib import Path
 from typing import Annotated, Any
 
 import gdsfactory as gf
+import jax.numpy as jnp
 import typer
 from _experiment import (
     Geometry,
@@ -314,23 +315,35 @@ CHANNEL_RECIPE = replace(
 
 CONVERGENCE = {"coarse": 0.035, "selected": SETTINGS.near_mesh, "fine": 0.0175}
 """Near-device mesh size in µm per profile of the intrinsic-layout study."""
-CONVERGENCE_TOLERANCES = {"C_dg": 0.02, "C_sg": 0.02, "C_ds": 0.05, "C_geo": 0.02}
+CONVERGENCE_TOLERANCES = {
+    "C_dg": 0.02,
+    "C_sg": 0.02,
+    "C_ds": 0.05,
+    "C_geo": 0.02,
+    "C_gg_excluded": 0.02,
+    "C_gg_ideal": 0.02,
+    "C_gref_excluded": 0.02,
+    "C_gref_ideal": 0.02,
+}
 """Largest relative change from ``selected`` to ``fine``; set before the study ran."""
 
 
 def reduce(excluded: Any, channel: Any) -> dict[str, float]:
-    """Return C_dg, C_sg, C_ds and C_geo from the two Maxwell matrices, in F."""
+    """Reduce the mutual and gate-reference terms of both Maxwell matrices, in F."""
     return {
         "C_dg": -float(excluded[0][2]),
         "C_sg": -float(excluded[1][2]),
         "C_ds": -float(excluded[0][1]),
         "C_geo": -float(channel[0][1]),
+        "C_gg_excluded": float(excluded[2][2]),
+        "C_gg_ideal": float(channel[1][1]),
+        "C_gref_excluded": float(sum(excluded[2])),
+        "C_gref_ideal": float(sum(channel[1])),
     }
 
 
 def convergence(
     dry_run: bool = False,
-    embed: Annotated[list[Path] | None, typer.Option()] = None,
     output: Path = Path("build/datasets/jofet_convergence"),
     workdir: Path = Path("build/palace/jofet_convergence"),
     executable: Path | None = None,
@@ -345,8 +358,7 @@ def convergence(
 ) -> None:
     """Solve the default channel on three meshes for both electrostatic endpoints.
 
-    Writes ``report.json`` to ``output``. With ``--embed``, also stores the
-    report under ``provenance.validation.convergence`` of each given dataset.
+    Writes ``report.json`` to ``output``.
     Repeat ``--near-mesh`` three times to set coarse, selected and fine sizes.
 
     Raises:
@@ -366,10 +378,6 @@ def convergence(
         domain_pad=domain_pad,
         far_mesh=far_mesh,
     )
-    if embed and (
-        layout_variant != "intrinsic" or silicon_depth or selected_settings != SETTINGS
-    ):
-        raise ValueError("Embedding requires the shipped intrinsic layout and settings")
     point = {axis: [values[0]] for axis, values in GRID.items()}
     cases: dict[str, dict] = {}
     for recipe, case in ((RECIPE, "excluded"), (CHANNEL_RECIPE, "channel")):
@@ -433,6 +441,7 @@ def convergence(
         for name in CONVERGENCE_TOLERANCES
     }
     report = {
+        "layout": layout_variant,
         "scope": f"{layout_variant} layout, default channel; order, domain and far mesh fixed",
         "silicon_depth_um": silicon_depth,
         "profiles": {
@@ -454,12 +463,63 @@ def convergence(
         typer.echo(
             f"{name}: {value * 1e15:.4f} fF, fine/selected - 1 = {changes[name]:+.2%}"
         )
-    for location in embed or ():
-        data = Dataset(location)
+
+
+def embed_validation(
+    intrinsic_report: Path,
+    access_report: Path,
+    excluded_dataset: Path,
+    channel_dataset: Path,
+    independent_study: Path | None = None,
+) -> None:
+    """Attach matching nominal mesh reports to both completed JoFET datasets.
+
+    Pass the campaign summary as ``--independent-study`` when recording extra
+    domain, ground-depth or repeat solves.
+
+    Raises:
+        ValueError: If a report fails convergence or does not match the data.
+    """
+    reports = {
+        layout: json.loads(path.read_text())
+        for layout, path in (("intrinsic", intrinsic_report), ("access", access_report))
+    }
+    for layout, report in reports.items():
+        if (
+            report["layout"] != layout
+            or report["settings"] != asdict(SETTINGS)
+            or report["silicon_depth_um"] != 0
+            or not report["convergence_passed"]
+        ):
+            raise ValueError(f"{layout} report must pass at the nominal settings")
+
+    convergence_report = reports["intrinsic"] | {
+        "additional_layouts": {"access": reports["access"]["cases"]},
+    }
+    validation = {"convergence": convergence_report}
+    if independent_study is not None:
+        validation["independent_study"] = json.loads(independent_study.read_text())
+
+    datasets = {
+        "excluded": Dataset(excluded_dataset),
+        "channel": Dataset(channel_dataset),
+    }
+    for case, data in datasets.items():
+        for layout, report in reports.items():
+            source = report["cases"][case]
+            expected = jnp.asarray(
+                source["profiles"]["selected"]["maxwell_capacitance_f"]
+            )
+            actual = data.grid("maxwell_capacitance", layout=layout).values[0, 0]
+            if tuple(source["terminals"]) != data.metadata.terminals or not bool(
+                jnp.allclose(actual, expected, rtol=1e-10, atol=0)
+            ):
+                raise ValueError(f"{case} {layout} report does not match the dataset")
+
+    for location, data in zip(
+        (excluded_dataset, channel_dataset), datasets.values(), strict=True
+    ):
         provenance = data.metadata.provenance
-        validation = provenance.get("validation", {})
-        convergence_report = validation.get("convergence", {}) | report
-        validation = validation | {"convergence": convergence_report}
         metadata = data.metadata.model_copy(
             update={"provenance": provenance | {"validation": validation}}
         )
@@ -470,6 +530,9 @@ if __name__ == "__main__":
     if sys.argv[1:2] == ["convergence"]:
         del sys.argv[1]
         typer.run(convergence)
+    elif sys.argv[1:2] == ["embed-validation"]:
+        del sys.argv[1]
+        typer.run(embed_validation)
     elif sys.argv[1:2] == ["channel"]:
         del sys.argv[1]
         run_cli(CHANNEL_RECIPE)

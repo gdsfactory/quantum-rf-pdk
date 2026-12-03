@@ -299,7 +299,8 @@ in ``qpdk/models/datasets/recipes/``.
       - :math:`C_\text{dg}`, :math:`C_\text{sg}`, :math:`C_\text{ds}` in F, graphene
         excluded
       - ``channel_length``, ``channel_width``; ``layout`` is ``intrinsic`` or ``access``
-      - Default channel only. The reference is an ideal grounded back-gate plate.
+      - Default cell geometry only. Geometry sweeps and derivatives require a dataset
+        with multiple valid points. The reference is an ideal grounded back-gate plate.
         :math:`C_\text{ds}` is the contact contribution. Add the junction capacitance
         separately
     - - ``jofet_gate_capacitances(quantum_capacitance=inf)``
@@ -315,7 +316,7 @@ in ``qpdk/models/datasets/recipes/``.
         cases
       - ``channel_length``, ``channel_width``, ``layout``
       - With drain and source grounded, add each branch to the corresponding mutual sum
-        to recover the Maxwell diagonal :math:`C_{gg}`
+        to recover the Maxwell diagonal :math:`C_\text{gg}`
     - - ``flipmon_readout_coupon_model()``
       - ``flipmon_readout_coupon_palace``
       - Ports ``island_a``, ``island_b``, ``readout``, ``feedline``, ``top_pad``
@@ -434,7 +435,11 @@ nm access result. At 25 nm, increasing the access layout padding from 4 to 12 µ
 same 4 µm far mesh shifts the gate input terms by less than 0.01 fF and the source-drain
 term by about 0.003 fF. The linear residual was at most :math:`10^{-9}` in all reported
 solves. Both datasets carry the mesh report and the independent runs under
-``provenance.validation``.
+``provenance.validation``. To rebuild the mesh provenance, run ``jofet.py convergence``
+for each layout with separate output directories, and then run ``jofet.py
+embed-validation INTRINSIC_REPORT ACCESS_REPORT EXCLUDED_DATASET CHANNEL_DATASET`` on
+the two completed datasets. Pass the independent campaign summary as
+``--independent-study`` to preserve the extra runs.
 
 The shipped model puts a grounded PEC plate directly below the 90 nm oxide. The weakly
 doped Si substrate in the reference process shows cryogenic freeze-out
@@ -444,8 +449,10 @@ capacitance from 24.26 to 18.51 fF with graphene excluded and from 33.05 to 27.9
 with the ideal channel. The direct source-drain term rises from 0.068 to 0.665 fF. With
 10 µm of silicon, the two gate input terms are 17.93 and 27.33 fF, and the source-drain
 term reaches 1.429 fF. Both silicon runs agree within 1% on these three quantities
-between the 35 and 25 nm meshes. The slab thickness is a control parameter for testing
-sensitivity to the ground boundary.
+between the 35 and 25 nm meshes. In these controls the finite plate extends 2 µm past
+the device. The lateral domain was varied only at zero silicon depth. These runs test
+sensitivity to the reference. They do not establish the capacitance or RF isolation of a
+frozen-out chip without a local metallic back gate.
 
 The gatemon test chip
 =====================

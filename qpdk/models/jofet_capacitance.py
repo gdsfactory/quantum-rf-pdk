@@ -108,13 +108,15 @@ def jofet_capacitances(
     r"""Return the graphene-excluded JoFET capacitances, in F.
 
     From the Maxwell matrix :math:`C` over drain, source and gate:
-    :math:`C_\text{dg} = -C_{dg}`, :math:`C_\text{sg} = -C_{sg}` and
-    :math:`C_\text{ds} = -C_{ds}`. The gate terms give the mutual coupling
+    :math:`C_\text{dg} = -C_\text{dg}`, :math:`C_\text{sg} = -C_\text{sg}` and
+    :math:`C_\text{ds} = -C_\text{ds}`. The gate terms give the mutual coupling
     to the contact metal. See :func:`jofet_gate_capacitances` for the
     sheet contribution.
 
     The stored grid holds the default :func:`~qpdk.cells.jofet` channel only;
-    other dimensions return NaN. Supports JIT, vmap and grad.
+    other dimensions return NaN. Every other layout parameter is fixed at its
+    cell default. Supports JIT and vmap. Geometry derivatives require a dataset
+    sampled at more than one point along the differentiated axis.
 
     Args:
         channel_length: Source-drain gap in µm.
@@ -142,9 +144,10 @@ def jofet_gate_ground_capacitances(
     Each value is the gate row sum of its Maxwell matrix. With drain and
     source held at reference voltage, add the corresponding gate-to-signal
     mutual sum from :func:`jofet_gate_capacitances` to obtain the input
-    capacitance, equal to the Maxwell diagonal :math:`C_{gg}`. The finite
+    capacitance, equal to the Maxwell diagonal :math:`C_\text{gg}`. The finite
     quantum-capacitance reduction models only the gate-to-signal mutual
-    branches.
+    branches. The shipped grid fixes all geometry at the cell defaults.
+    Geometry derivatives require a dataset with multiple valid points.
 
     Args:
         channel_length: Source-drain gap in µm.
@@ -199,7 +202,9 @@ def jofet_gate_capacitances(
     share :math:`C_\text{geo} - C_\text{metal}` takes :math:`C_\text{metal}`
     from a solve without the sheet, which does not screen the gate-to-contact
     field, and the series form :math:`S` neglects the sheet's own coupling to
-    the back gate. The sheet term is split equally between drain and source,
+    the back gate. The two ground branches are limiting cases, and this
+    reduction does not interpolate between them. The sheet term is split
+    equally between drain and source,
     the Meyer model of a channel in its linear regime.
     Supports JIT, vmap and grad in ``quantum_capacitance``; dimensions off
     the stored grid return NaN, as do negative or NaN quantum capacitances
