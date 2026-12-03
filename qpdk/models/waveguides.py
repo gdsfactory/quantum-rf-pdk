@@ -765,8 +765,17 @@ def _cpw_taper(
     n = _PAD_TAPER_SEGMENTS
     widths = jnp.linspace(start[0], stop[0], n)
     gaps = jnp.linspace(start[1], stop[1], n)
+    # Indexing a JAX array costs a dispatch per segment; plain floats do not.
+    # A traced pad width keeps the arrays, since tolist cannot run under a trace.
+    if not isinstance(widths, jax.core.Tracer):
+        width_values = widths.tolist()
+        gap_values = gaps.tolist()
+    else:
+        width_values = widths
+        gap_values = gaps
     instances: dict[str, sax.SType] = {
-        f"s{i}": _cpw_section(f, length / n, widths[i], gaps[i]) for i in range(n)
+        f"s{i}": _cpw_section(f, length / n, width_values[i], gap_values[i])
+        for i in range(n)
     }
     connections = {f"s{i},o2": f"s{i + 1},o1" for i in range(n - 1)}
     ports = {"o1": "s0,o1", "o2": f"s{n - 1},o2"}
