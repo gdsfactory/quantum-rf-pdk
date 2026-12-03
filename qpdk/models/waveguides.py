@@ -72,7 +72,11 @@ def straight(
     )
 
     # sax may pass ``conductor_backed`` as a traced array inside jitted circuits,
-    # so select between both results instead of branching in Python.
+    # so select between both results instead of branching in Python. A plain
+    # False, as in the taper segments, needs only the CPW result.
+    if conductor_backed is False:
+        return s_cpw
+
     f = jnp.asarray(f)
     ep_eff, z0 = cpw_parameters(width, gap, tand=0.0, conductor_backed=True)
     gamma = propagation_constant(f.ravel(), ep_eff.real, tand=tand, ep_r=ep_r)
