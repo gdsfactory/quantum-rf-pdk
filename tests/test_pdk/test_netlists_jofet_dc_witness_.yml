@@ -1,19 +1,4 @@
-instances:
-  jofet_gate_access:
-    component: jofet_gate_access
-    info:
-      channel_length: 0.35
-      channel_width: 20
-    settings:
-      access_length: 10
-      gate_access_width: 2
-      gate_neck_length: 2
-      sd_access_width: 5
+instances: {}
 nets: []
-placements:
-  jofet_gate_access:
-    mirror: false
-    rotation: 0
-    x: 0
-    y: 0
+placements: {}
 ports: {}

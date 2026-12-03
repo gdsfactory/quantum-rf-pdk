@@ -231,6 +231,9 @@ def jofet_gate_access(
     )
     for key in ("channel_length", "channel_width"):
         c.info[key] = device.cell.info[key]
+    # The leads join the device ports with drawn metal, so no instance carries
+    # the cell ports. Absorb the device to make the cell a netlist leaf.
+    c.absorb(device)
     return c
 
 
@@ -354,4 +357,7 @@ def jofet_dc_witness(
         )
     for key in ("channel_length", "channel_width"):
         c.info[key] = device.cell.info[key]
+    # The leads join the device ports with drawn metal, so no instance carries
+    # the cell ports. Absorb the device to make the cell a netlist leaf.
+    c.absorb(device)
     return c

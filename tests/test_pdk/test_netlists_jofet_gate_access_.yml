@@ -1,22 +1,4 @@
-instances:
-  jofet:
-    component: jofet
-    info:
-      channel_length: 0.35
-      channel_width: 20
-    settings:
-      channel_length: 0.35
-      channel_width: 20
-      contact_enclosure: 0.5
-      contact_length: 3
-      contact_overlap: 1
-      gate_extension: 1
-      gate_overlap: 0.1
+instances: {}
 nets: []
-placements:
-  jofet:
-    mirror: false
-    rotation: 0
-    x: 0
-    y: 0
+placements: {}
 ports: {}
