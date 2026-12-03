@@ -41,6 +41,7 @@ __all__ = [
     "hyperbolic_vertex_coupler_schematic",
     "indium_bump_schematic",
     "interdigital_capacitor_schematic",
+    "jofet_schematic",
     "josephson_junction_array_schematic",
     "josephson_junction_schematic",
     "launcher_schematic",
@@ -182,6 +183,13 @@ _SQUID = [
 _SNSPD = [
     {"name": "e1", "side": "left", "type": "electric"},
     {"name": "e2", "side": "right", "type": "electric"},
+]
+
+# Drain, source and gate of a three-terminal field-effect device
+_JOFET = [
+    {"name": "d", "side": "right", "type": "electric"},
+    {"name": "s", "side": "left", "type": "electric"},
+    {"name": "g", "side": "top", "type": "electric"},
 ]
 
 
@@ -590,6 +598,12 @@ gatemon_coupler_schematic = schematic(
     tags=["couplers", "gatemons"],
     ports=[*_2PORT, {"name": "qubit", "side": "bottom", "type": "photonic"}],
     models=[sax_model("gatemon_coupler", "qpdk.models.gatemon", ["o1", "o2", "qubit"])],
+)
+
+jofet_schematic = schematic(
+    symbol="jofet",
+    tags=["junctions"],
+    ports=_JOFET,
 )
 
 interdigital_capacitor_schematic = schematic(

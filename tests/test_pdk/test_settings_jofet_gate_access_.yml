@@ -1,0 +1,37 @@
+info:
+  channel_length: 0.35
+  channel_width: 20
+name: jofet_gate_access_AL10_SAW5_GNL2_GAW2
+ports:
+  d:
+    center:
+    - 13.175
+    - 0
+    layer: GRAPHENE_CONTACT
+    name: d
+    orientation: 0
+    port_type: electrical
+    width: 5
+  g:
+    center:
+    - 0
+    - 21.5
+    layer: TOP_GATE
+    name: g
+    orientation: 90
+    port_type: electrical
+    width: 2
+  s:
+    center:
+    - -13.175
+    - 0
+    layer: GRAPHENE_CONTACT
+    name: s
+    orientation: 180
+    port_type: electrical
+    width: 5
+settings:
+  access_length: 10
+  gate_access_width: 2
+  gate_neck_length: 2
+  sd_access_width: 5

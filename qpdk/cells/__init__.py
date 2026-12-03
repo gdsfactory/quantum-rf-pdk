@@ -24,6 +24,7 @@ from .fluxonium import *
 from .gatemon import *
 from .hyperbolic import *
 from .inductor import *
+from .jofet import *
 from .junction import *
 from .junction_array import *
 from .launcher import *

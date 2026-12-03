@@ -1,0 +1,58 @@
+info:
+  channel_length: 0.35
+  channel_width: 20
+name: jofet_dc_witness_PS100_PO200_SLW5_GLW2_KTrue_SW2_STO20
+ports:
+  d:
+    center:
+    - 250
+    - 0
+    layer: GRAPHENE_CONTACT
+    name: d
+    orientation: 0
+    port_type: electrical
+    width: 100
+  g:
+    center:
+    - 0
+    - 250
+    layer: TOP_GATE
+    name: g
+    orientation: 90
+    port_type: electrical
+    width: 100
+  s:
+    center:
+    - -250
+    - 0
+    layer: GRAPHENE_CONTACT
+    name: s
+    orientation: 180
+    port_type: electrical
+    width: 100
+  sense_d:
+    center:
+    - 250
+    - -200
+    layer: GRAPHENE_CONTACT
+    name: sense_d
+    orientation: 0
+    port_type: electrical
+    width: 100
+  sense_s:
+    center:
+    - -250
+    - -200
+    layer: GRAPHENE_CONTACT
+    name: sense_s
+    orientation: 180
+    port_type: electrical
+    width: 100
+settings:
+  gate_lead_width: 2
+  kelvin: true
+  pad_offset: 200
+  pad_size: 100
+  sd_lead_width: 5
+  sense_tap_offset: 20
+  sense_width: 2
