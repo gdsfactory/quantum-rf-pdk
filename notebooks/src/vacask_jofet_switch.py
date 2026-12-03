@@ -43,8 +43,8 @@
 # $V_\text{g} = 0$ and the off bias at the Dirac point, and asks four questions:
 #
 # 1. How far apart are the on and off states?
-# 2. Can the gate capacitance make the junction hysteretic, so that it latches
-#    in the voltage state when the gate turns it back on?
+# 2. Can the extracted capacitances make the junction hysteretic, so that it
+#    latches in the voltage state when the gate turns it back on?
 # 3. How much of the gate edge feeds through to the output, and how fast does
 #    the output settle?
 # 4. Is the transient converged in the time step?
@@ -213,14 +213,49 @@ print(
 # junction, which bounds $C$ from above. The resistance is $R_\text{n}$ alone, the
 # pessimistic case; the source and load resistances in parallel only lower
 # $\beta_\text{c}$.
+#
+# The same graphene-excluded extraction of the gate-access layout also couples
+# each terminal to the grounded back gate. The row sums of its Maxwell matrix
+# give $C_\text{d0} = C_\text{s0} = 46.05\,\text{fF}$ from each contact and its
+# lead, and $C_\text{g0} = 9.02\,\text{fF}$ from the gate. With every external
+# resistor open, these ground branches add about $C_\text{d0}/2$ in series
+# across the junction. With the source and gate grounded hard, all of
+# $C_\text{gd} + C_\text{d0}$ shunts it, the upper bound.
 
 # %% tags=["hide-input"]
+C_D0 = C_S0 = 46.05e-15  # each contact to the back gate, F
+C_G0 = 9.02e-15  # gate to the back gate, F
+
+
+def floating_capacitance(branches: dict[tuple[int, int], float]) -> float:
+    """Capacitance between nodes 0 and 1 of a capacitor network, others floating."""
+    n = 1 + max(max(pair) for pair in branches)
+    laplacian = np.zeros((n, n))
+    for (a, b), c in branches.items():
+        laplacian[[a, b], [a, b]] += c
+        laplacian[[a, b], [b, a]] -= c
+    keep = [0, *range(2, n)]  # node 1 is the reference
+    return float(1 / np.linalg.inv(laplacian[np.ix_(keep, keep)])[0, 0])
+
+
+# Nodes: 0 drain, 1 source, 2 gate, 3 back gate.
 C_LOADED = P.capacitance + C_GD * C_GS / (C_GD + C_GS)
 C_BOUND = P.capacitance + C_GD
+C_GROUND = floating_capacitance({
+    (0, 1): P.capacitance,
+    (0, 2): C_GD,
+    (1, 2): C_GS,
+    (0, 3): C_D0,
+    (1, 3): C_S0,
+    (2, 3): C_G0,
+})
+C_GROUND_BOUND = C_BOUND + C_D0
 cases = {
     "device alone, C_j": P.capacitance,
     "with gate capacitance": C_LOADED,
     "source grounded (bound)": C_BOUND,
+    "with ground branches": C_GROUND,
+    "ground branches, bound": C_GROUND_BOUND,
 }
 print(f"{'case':26s} {'C (fF)':>8s} {'β_c on':>8s} {'β_c off':>8s}")
 for name, c in cases.items():
@@ -235,23 +270,28 @@ def max_shunt_resistance(critical_current: float, capacitance: float) -> float:
 
 
 print(
-    f"β_c < 1 needs R < {max_shunt_resistance(ic_off, C_BOUND):.0f} Ω at the Dirac point "
-    f"and R < {max_shunt_resistance(ic_on, C_BOUND):.0f} Ω on"
+    f"β_c < 1 at the ground-branch bound needs R < "
+    f"{max_shunt_resistance(ic_off, C_GROUND_BOUND):.0f} Ω at the Dirac point "
+    f"and R < {max_shunt_resistance(ic_on, C_GROUND_BOUND):.0f} Ω on"
 )
 
 # %% [markdown]
-# $\beta_\text{c}$ stays below 1 in every case except the upper bound on $C$
-# without the external resistors, which reaches about 1.01 at the Dirac point.
-# That is where the junction is in the voltage state anyway; on the way back
-# on, $\beta_\text{c}$ falls with $R_\text{n}^2 I_\text{c}$ to about 0.2,
-# and the junction retraps. So the extracted gate capacitance cannot latch the
-# branch.
+# Without the ground branches, $\beta_\text{c}$ stays below 1 in every case
+# except the bound, about 1.01 at the Dirac point. The ground branches use up
+# that margin: with $R_\text{n}$ alone, $\beta_\text{c}$ at the Dirac point is
+# about 1.15 with every external resistor open and 1.42 at the bound, so the
+# off state is hysteretic. The junction is in the voltage state there anyway.
+# Latching depends on whether it is still hysteretic when the gate turns back
+# on and $I_\text{c}$ climbs past the signal current. $I_\text{c} R_\text{n}$ is
+# fixed, so $\beta_\text{c} \propto 1/I_\text{c}$ along the swing: at the
+# crossing it is at most about 0.45, and at the on bias about 0.26. The source
+# and load resistances damp the junction further. The section on ground
+# branches below tests this in the transient.
 #
-# The margin at the Dirac point is thin, about 5 % with the series gate
-# capacitance and none with the bound, and it belongs to the device alone. Pads,
-# leads and a conducting substrate add capacitance at the picofarad scale,
-# which would push $\beta_\text{c}$ well above 1. Three mitigations follow from
-# the formula:
+# All of this covers the device and its drawn access leads only. Pads, wiring
+# and a conducting substrate add capacitance at the picofarad scale, which
+# would push $\beta_\text{c}$ well above 1. Three mitigations follow from the
+# formula:
 #
 # - **Shunt** the junction with a resistor below the limit printed above. It
 #   also shunts the off state, so it costs on/off contrast.
@@ -304,6 +344,7 @@ class Case(NamedTuple):
     gate_caps: bool  # include C_gd and C_gs
     shunt_cap: float = 0.0  # extra capacitance across the junction, F
     reset: float = 0.0  # duration of the signal reset after the on edge, s
+    ground_caps: bool = False  # include C_d0, C_s0 and C_g0 to the back gate
 
     @property
     def t_on(self) -> float:
@@ -343,6 +384,12 @@ def case_lines(k: int, case: Case) -> list[str]:
         ]
     if case.shunt_cap:
         lines.append(f"cx{k} (d{k} s{k}) capacitor c={case.shunt_cap!r}")
+    if case.ground_caps:
+        lines += [
+            f"cd0{k} (d{k} 0) capacitor c={C_D0!r}",
+            f"cs0{k} (s{k} 0) capacitor c={C_S0!r}",
+            f"cg0{k} (g{k} 0) capacitor c={C_G0!r}",
+        ]
     return lines
 
 
@@ -490,8 +537,8 @@ for case, m in zip(SWEEP, results, strict=True):
 # junction in the voltage state still passes current through $R_\text{n}$ and
 # its mean voltage $R_\text{n}\sqrt{I^2 - I_\text{c}^2}$ is only a fraction of
 # the drive. A larger load makes the drive more like a voltage source and the
-# contrast worse. Every case returns to its on level ("back"), so nothing
-# latches.
+# contrast worse. Every case returns to its on level ("back"), so none of
+# these circuits latches.
 #
 # The gate capacitance adds a feedthrough current of about
 # $C_\text{gs}\,\Delta V_\text{g}/\tau$ for as long as the edge lasts. With a
@@ -574,6 +621,50 @@ print(
 )
 
 # %% [markdown]
+# ## Ground branches
+#
+# The 1 ns cases with the gate capacitances run once more with $C_\text{d0}$,
+# $C_\text{s0}$ and $C_\text{g0}$ to ground added. The table lists
+# $\beta_\text{c}$ for the ground-branch bound $C_\text{j} + C_\text{gd} +
+# C_\text{d0}$ at the Dirac point, first with $R_\text{n}$ alone and then with
+# $R_\text{s} + R_\text{L}$ in parallel, and with $R_\text{n}$ alone at the gate
+# bias where $I_\text{c}$ equals the signal current.
+
+# %% tags=["hide-input"]
+GROUNDED = [Case(load, 1e-9, True, ground_caps=True) for load in (10.0, 50.0, 200.0)]
+grounded = [
+    metrics(c, *trace)
+    for c, trace in zip(GROUNDED, simulate(GROUNDED, STEP_FINE), strict=True)
+]
+r_at_on = ic_on * rn_on / I_ON  # R_n where I_c = I_on, from the fixed I_c R_n
+beta_crossing = float(stewart_mccumber(I_ON, r_at_on, C_GROUND_BOUND))
+print(
+    f"{'R_L':>5s} {'β_c off':>8s} {'damped':>7s} {'at I_on':>8s} "
+    f"{'I_on':>7s} {'I_off':>7s} {'back':>7s} {'latched':>8s}"
+)
+print(f"{'Ω':>5s} {'':>8s} {'':>7s} {'':>8s} {'nA':>7s} {'nA':>7s} {'nA':>7s} {'':>8s}")
+for case, m in zip(GROUNDED, grounded, strict=True):
+    r_damped = 1 / (1 / rn_off + 1 / (R_S + case.load))
+    latched = abs(m.i_back - m.i_on) >= TOL * abs(m.i_on - m.i_off)
+    print(
+        f"{case.load:5g} {float(stewart_mccumber(ic_off, rn_off, C_GROUND_BOUND)):8.2f} "
+        f"{float(stewart_mccumber(ic_off, r_damped, C_GROUND_BOUND)):7.2f} "
+        f"{beta_crossing:8.2f} {1e9 * m.i_on:7.1f} {1e9 * m.i_off:7.1f} "
+        f"{1e9 * m.i_back:7.1f} {'yes' if latched else 'no':>8s}"
+    )
+
+# %% [markdown]
+# With the ground branches, $\beta_\text{c}$ at the Dirac point exceeds 1 with
+# $R_\text{n}$ alone. With $R_\text{s} + R_\text{L}$ acting directly across the
+# junction it drops to 0.13–0.60, and at the crossing it stays below 0.5
+# even without them. Every case returns to its 500 nA on level. So the
+# simulated network does not latch: the device with its extracted gate and
+# ground capacitances, driven through these resistors. That does not extend to
+# the device in a package. Capacitance added across the junction raises
+# $\beta_\text{c}$ in proportion, and the next section shows what a large
+# amount does.
+
+# %% [markdown]
 # ## An overloaded branch: latching and reset
 #
 # To test the latch analysis, add a hypothetical $C_\text{x} = 10\,\text{pF}$
@@ -616,8 +707,8 @@ show_plot()
 # With an extra 10 pF across the junction, the branch stayed in the voltage
 # state after the gate returned to its on bias. The mean output after the pulse
 # was 407 nA, against 213 nA off and 500 nA on. A 2 ns signal reset restored
-# the 500 nA on level. In the runs with only the extracted gate capacitances,
-# the branch returned to its on level after the gate pulse.
+# the 500 nA on level. In the runs with only the extracted gate and ground
+# capacitances, the branch returned to its on level after the gate pulse.
 #
 # The capacitors are linear and the drive is noise-free, so the thermal
 # activation that rounds the switching and retrapping currents of a real
