@@ -76,7 +76,7 @@ from matplotlib import font_manager, pyplot as plt
 
 import qpdk.colormaps  # ruff: ignore[unused-import] - registers the style colormap
 from qpdk.config import PATH
-from qpdk.models.constants import e, h, π
+from qpdk.models.constants import e, ħ
 from qpdk.models.jofet import (
     JofetParameters,
     jofet_critical_current,
@@ -145,7 +145,8 @@ def show_plot() -> None:
 # {cite:t}`gamaethigeDeviceModelsJosephson2026`. Its width and length match
 # device TG#2 of {cite:t}`generalovWaferscaleCMOScompatibleGraphene2024`. The plot
 # overlays the finite-bias resistance digitized from Fig. 2(b) and the critical
-# current extracted from the differential-resistance map in Fig. 3(c).
+# current digitized from Fig. 3(c), which the authors extracted from the
+# differential-resistance map in Fig. 3(b).
 # The defaults of $\mu$, $R_\text{c}$, $n_\text{r}$, $V_\text{Dir}$ and $\alpha$
 # jointly fit these same points, using the model's intrinsic $I_\text{c}$ for
 # the extracted critical current. The CSV ships with the repository tests.
@@ -176,10 +177,10 @@ if data:
     )
 for ax in (ax_rn, ax_ic):
     ax.axvline(P.dirac_voltage, color="0.6", lw=0.8, ls="--")
-    ax.set_xlabel(r"Gate voltage $V_\mathrm{g}$ (V)")
+    ax.set_xlabel(r"Gate voltage $V_\text{g}$ (V)")
     ax.legend()
-ax_rn.set_ylabel(r"$R_\mathrm{n}$ (Ω)")
-ax_ic.set_ylabel(r"$I_\mathrm{c}$ (nA)")
+ax_rn.set_ylabel(r"$R_\text{n}$ (Ω)")
+ax_ic.set_ylabel(r"$I_\text{c}$ (nA)")
 fig.suptitle("JoFET normal resistance and critical current")
 show_plot()
 
@@ -222,7 +223,6 @@ print(
 # once.
 
 # %% tags=["hide-input"]
-ħ = h / (2 * π)
 G_MIN = 1e-15  # convergence conductance of jofet.va, S
 T_RISE, T_STOP, WINDOW = 2e-9, 14e-9, 10e-9
 DT, SAVE_EVERY = 0.25e-12, 20
@@ -296,7 +296,7 @@ except VacaskError as error:
     raise SystemExit(
         "VACASK is not installed; skipping the rest of this notebook."
     ) from None
-print(f"Using VACASK at {vacask.binary}")
+print(f"Using VACASK at {vacask.binary.name}")
 
 # %% tags=["hide-input"]
 lines = ["model isource isource", "model vsource vsource", "model jofet jofet"]
@@ -335,13 +335,17 @@ icrn = ic * rn
 fig, (ax_iv, ax_t) = plt.subplots(1, 2, figsize=(10, 3.8), layout="constrained")
 ratio = np.linspace(0, 3, 301)
 ax_iv.plot(
-    ratio, rsj_mean_voltage(ratio, 1.0, 1.0), "k:", zorder=3, label="RSJ, β_c → 0"
+    ratio,
+    rsj_mean_voltage(ratio, 1.0, 1.0),
+    "k:",
+    zorder=3,
+    label=r"RSJ, $\beta_\text{c} \to 0$",
 )
-ax_iv.plot(ratio, ratio, color="0.8", ls="--", label=r"$I R_\mathrm{n}$")
+ax_iv.plot(ratio, ratio, color="0.8", ls="--", label=r"$I R_\text{n}$")
 for vg_k in GATES:
     sel = gate == vg_k
     beta_k = float(jofet_stewart_mccumber(vg_k))
-    label = rf"$V_\mathrm{{g}}$ = {vg_k:g} V, β_c = {beta_k:.2f}"
+    label = rf"$V_\text{{g}}$ = {vg_k:g} V, $\beta_\text{{c}} = {beta_k:.2f}$"
     (line,) = ax_iv.plot(RATIOS, vbar_rk4[sel] / icrn[sel], label=f"RK4, {label}")
     ax_iv.plot(
         RATIOS,
@@ -351,8 +355,8 @@ for vg_k in GATES:
         color=line.get_color(),
         label=f"VACASK, {label}",
     )
-ax_iv.set_xlabel(r"Bias $I / I_\mathrm{c}$")
-ax_iv.set_ylabel(r"Mean voltage $\bar V / I_\mathrm{c} R_\mathrm{n}$")
+ax_iv.set_xlabel(r"Bias $I / I_\text{c}$")
+ax_iv.set_ylabel(r"Mean voltage $\bar V / I_\text{c} R_\text{n}$")
 ax_iv.legend(fontsize="small")
 
 k = int(np.flatnonzero((gate == P.dirac_voltage) & np.isclose(bias / ic, 1.1))[0])
@@ -363,8 +367,8 @@ ax_t.plot(
     1e9 * t_va[shown_va], 1e6 * tran[f"d{k}"].real[shown_va], "o", ms=3, label="VACASK"
 )
 ax_t.set_xlabel("Time (ns)")
-ax_t.set_ylabel(r"$V(d, s)$ (µV)")
-ax_t.set_title(r"$I = 1.1\,I_\mathrm{c}$ at $V_\mathrm{g} = V_\mathrm{Dir}$")
+ax_t.set_ylabel(r"$V(\text{d}, \text{s})$ (µV)")
+ax_t.set_title(r"$I = 1.1\,I_\text{c}$ at $V_\text{g} = V_\text{Dir}$")
 ax_t.legend(loc="upper right", framealpha=0.9)
 ax_t.set_ylim(top=1.3 * ax_t.get_ylim()[1])
 fig.suptitle("JoFET transient: JAX RK4 against VACASK")

@@ -73,9 +73,9 @@ accurate near the Dirac point, where :math:`R_\text{n}` is off by up to
 14 % and :math:`I_\text{c}` by up to 24 %. For
 :math:`V_\text{g} \ge -11\,\text{V}` the errors stay within 10 % for
 :math:`R_\text{n}` and 16 % for :math:`I_\text{c}`. The defaults give
-:math:`I_\text{c} R_\text{n} = 21.7\,\mu\text{V}`;
+:math:`I_\text{c} R_\text{n} = 21.7\,\text{µV}`;
 :cite:`generalovWaferscaleCMOScompatibleGraphene2024` reports about
-:math:`20\,\mu\text{V}` for TG#2. The comparison covers :math:`-14\,\text{V}` to
+:math:`20\,\text{µV}` for TG#2. The comparison covers :math:`-14\,\text{V}` to
 :math:`+10\,\text{V}` at millikelvin temperatures; outside that range the
 defaults are an extrapolation.
 
@@ -85,6 +85,7 @@ References:
     - :cite:`generalovWaferscaleCMOScompatibleGraphene2024`
 """
 
+from collections.abc import Sequence
 from typing import NamedTuple
 
 import jax
@@ -256,12 +257,14 @@ def jofet_stewart_mccumber(
     p = params
     rn = jofet_normal_resistance(gate_voltage, p)
     ic = jofet_critical_current(gate_voltage, p)
-    return 2 * e * ic * rn**2 * p.capacitance / ħ
+    return (2 * e / ħ) * ic * rn**2 * p.capacitance
 
 
 @jit(inline=True)
 def rsj_mean_voltage(
-    current: ArrayLike, critical_current: ArrayLike, normal_resistance: ArrayLike
+    current: ArrayLike,
+    critical_current: ArrayLike,
+    normal_resistance: ArrayLike | Sequence[float],
 ) -> jax.Array:
     r"""Time-averaged voltage of an overdamped resistively shunted junction.
 
@@ -294,4 +297,4 @@ def rsj_mean_voltage(
     # gradient finite at and below I = Ic.
     excess = (jnp.abs(i) - ic) * (jnp.abs(i) + ic)
     root = jnp.sqrt(jnp.where(running, excess, 1.0))
-    return jnp.where(running, jnp.sign(i) * normal_resistance * root, 0.0)
+    return jnp.where(running, jnp.sign(i) * jnp.asarray(normal_resistance) * root, 0.0)

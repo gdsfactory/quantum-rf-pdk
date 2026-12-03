@@ -137,10 +137,33 @@ def test_jit_vmap_and_grad() -> None:
     assert float(grads.alpha) > 0
 
 
+def test_float32_stewart_mccumber_with_small_capacitance() -> None:
+    """Both the value and its weighted gradient stay finite in float32."""
+
+    def beta(params: JofetParameters) -> jax.Array:
+        return jofet_stewart_mccumber(jnp.float32(P.dirac_voltage), params)
+
+    with jax.enable_x64(False):
+        params = P._replace(capacitance=1e-17)
+        assert_allclose(beta(params), 8.916e-5, rtol=1e-4)
+        derivative = jax.grad(lambda p: 1e5 * beta(p))(params).capacitance
+        assert_allclose(derivative, 8.916e17, rtol=1e-4)
+
+
+def test_rsj_broadcasts_resistance_sequences() -> None:
+    """List inputs are supported for the shunt resistance."""
+    assert_allclose(
+        rsj_mean_voltage(2e-6, 1e-6, [10.0, 20.0]),
+        jnp.sqrt(3.0) * 1e-6 * jnp.array([10.0, 20.0]),
+    )
+
+
 def test_verilog_a_defaults_match() -> None:
     """jofet.va and JofetParameters share their defaults."""
     text = (VACASK_MODELS_DIR / "jofet.va").read_text()
-    defaults = dict(re.findall(r"parameter real (\w+) = ([^ ;]+)", text))
+    defaults = dict(
+        re.findall(r"parameter real (\w+)\s*=\s*(.+?)(?:\s+from\b|;)", text)
+    )
     expected = {
         "lg": P.gate_length,
         "w": P.width,
@@ -155,7 +178,8 @@ def test_verilog_a_defaults_match() -> None:
     }
     for name, value in expected.items():
         assert_allclose(float(defaults[name]), value, rtol=0, err_msg=name)
-    assert defaults["delta"] == "90e-6"
+    assert defaults["delta"] == "90e-6 * `P_Q"
+    assert_allclose(float(defaults["gmin"]), 1e-15, rtol=0, atol=0)
     assert_allclose(90e-6 * e, P.induced_gap)
 
 
