@@ -161,7 +161,11 @@ print(
 # The sensitivity run uses the 25 nm meshes with 8 µm domain padding and
 # 2 µm far mesh at all three ground depths. The table below takes the
 # gate-to-reference and contact-to-reference terms from the graphene-excluded
-# row sums. It adds the excluded contact-to-contact mutual separately from the
+# row sums. This approximation keeps the ground branches fixed as the sheet
+# acquires charge. The ideal-channel solve joins the contacts and gives only
+# their combined ground branch. At zero silicon depth its gate-to-reference
+# term is about 7.2 fF, compared with 9.0 fF with graphene excluded.
+# The circuit adds the excluded contact-to-contact mutual separately from the
 # nominal 100 fF junction element. The slab depths are electrostatic controls.
 
 
@@ -337,7 +341,7 @@ except VacaskError as error:
     raise SystemExit(
         "VACASK is not installed; skipping the rest of this notebook."
     ) from None
-print(f"Using VACASK at {vacask.binary}")
+print(f"Using VACASK at {vacask.binary.name}")
 
 # %% tags=["hide-input"]
 I_ON = 0.5e-6
@@ -442,7 +446,7 @@ def simulate(cases: list[Case], max_step: float) -> list[tuple[np.ndarray, np.nd
 # settled by the end of the plateau. Because the average looks 1 ns ahead, it
 # can enter the band before the raw output does, so it measures the averaged
 # observable, not the raw response. The feedthrough is the
-# largest deviation of the raw output from its level before the edge, during
+# largest deviation on the native simulation samples from the pre-edge level, during
 # the off edge and the 0.5 ns after it. Without gate capacitance that
 # deviation is just the switching step, so the table leaves it out.
 
@@ -508,12 +512,12 @@ def metrics(case: Case, t: np.ndarray, i_load: np.ndarray) -> Metrics:
             return np.nan  # out of band at the last sample
         return (outside[-1] + 1) * DT_GRID
 
-    edge = (grid >= T_OFF) & (grid <= T_OFF + case.edge + 0.5e-9)
+    edge = (t >= T_OFF) & (t <= T_OFF + case.edge + 0.5e-9)
     return Metrics(
         i_on=i_on,
         i_off=i_off,
         i_back=i_back,
-        feedthrough=float(np.max(np.abs(i[edge] - i_on))),
+        feedthrough=float(np.max(np.abs(i_load[edge] - i_on))),
         settle_off=settle(T_OFF + case.edge, case.t_on, i_off),
         settle_on=settle(case.t_on + case.edge, case.t_end, i_back),
     )

@@ -255,7 +255,7 @@ def stewart_mccumber(
     Returns:
         Dimensionless :math:`\beta_\text{c}`, broadcast over the arguments.
     """
-    return 2 * e * jnp.asarray(critical_current) * resistance**2 * capacitance / ħ
+    return (2 * e / ħ) * jnp.asarray(critical_current) * resistance**2 * capacitance
 
 
 @jit(inline=True)
@@ -332,7 +332,7 @@ def jofet_gate_capacitance(
 
     Args:
         gate_voltage: Gate-source voltage :math:`V_\text{g}` in V.
-        geometric_capacitance: :math:`C_\text{geo}` in F.
+        geometric_capacitance: Nonnegative :math:`C_\text{geo}` in F.
         params: Model parameters.
 
     Returns:
@@ -341,7 +341,13 @@ def jofet_gate_capacitance(
     p = params
     n_tot = jofet_carrier_density(gate_voltage, p)
     c_q = graphene_quantum_capacitance(n_tot) * p.gate_length * p.width
-    return 1 / (1 / jnp.asarray(geometric_capacitance) + 1 / c_q)
+    c_geo = jnp.asarray(geometric_capacitance)
+    smaller = jnp.minimum(c_geo, c_q)
+    larger = jnp.maximum(c_geo, c_q)
+    ratio = jnp.where(
+        jnp.isinf(smaller), 1.0, smaller / jnp.where(larger > 0, larger, 1.0)
+    )
+    return jnp.where(c_geo >= 0, smaller / (1 + ratio), jnp.nan)
 
 
 @jit(inline=True)

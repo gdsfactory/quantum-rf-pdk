@@ -159,6 +159,23 @@ def test_gate_capacitance_series_limits(vg: float, c_geo: float) -> None:
     assert_allclose(jofet_gate_capacitance(vg, c_geo * 1e-9), c_geo * 1e-9, rtol=1e-6)
 
 
+def test_gate_capacitance_zero_and_infinite_geometry() -> None:
+    """Zero has unit slope and infinite geometry recovers the channel Cq."""
+
+    def c_g(c: float) -> jax.Array:
+        return jofet_gate_capacitance(0.0, c)
+
+    assert_allclose(c_g(0.0), 0.0)
+    assert_allclose(jax.grad(c_g)(0.0), 1.0)
+    c_q = (
+        graphene_quantum_capacitance(jofet_carrier_density(0.0, P))
+        * P.gate_length
+        * P.width
+    )
+    assert_allclose(c_g(jnp.inf), c_q)
+    assert jnp.isnan(c_g(-1e-15))
+
+
 def test_gate_capacitance_is_smallest_at_dirac_point() -> None:
     """The quantum capacitance, and so the gate loading, is lowest at V_Dir."""
     vg = jnp.linspace(-15.0, 10.0, 251)
