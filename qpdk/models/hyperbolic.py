@@ -33,6 +33,7 @@ from qpdk.hyperbolic import hyperbolic_tiling
 from qpdk.models.capacitor import plate_capacitor_capacitance_analytical
 from qpdk.models.constants import DEFAULT_FREQUENCY
 from qpdk.models.cpw import cpw_ep_r_from_cross_section, cpw_z0_from_cross_section
+from qpdk.models.jit import jit
 from qpdk.models.waveguides import straight, straight_shorted
 
 _BATCH_SIZE = 32  # frequencies solved at once by the lattice model
@@ -272,6 +273,41 @@ def hyperbolic_edge_resonator(
     return straight(f=f, length=length, cross_section=cross_section)
 
 
+@jit(static_argnames=("n_p",))
+def _probe_s_matrix(
+    omega: jax.Array,
+    line: jax.Array,
+    y_stub: jax.Array,
+    z0: jax.Array,
+    capacitances: jax.Array,
+    ends: np.ndarray,
+    stubs: np.ndarray,
+    n_p: int,
+) -> jax.Array:
+    """Probe S-matrix at every frequency, solved one batch at a time.
+
+    Jitted at module level so every call reuses one compiled scan.
+
+    Returns:
+        Probe S-matrix with shape ``(n_frequencies, n_p, n_p)``.
+    """
+
+    def solve_one(args: tuple[jax.Array, ...]) -> jax.Array:
+        """Probe S-matrix at one frequency; mapped so memory stays O(N²)."""
+        omega_k, line_k, y_stub_k, z0_k = args
+        y = 1j * omega_k * capacitances
+        for a in range(2):
+            for b in range(2):
+                y = y.at[ends[:, a], ends[:, b]].add(line_k[a, b])
+        y = y.at[stubs, stubs].add(y_stub_k)
+        y_ports = y[:n_p, :n_p] - y[:n_p, n_p:] @ jnp.linalg.solve(
+            y[n_p:, n_p:], y[n_p:, :n_p]
+        )
+        return _cayley(z0_k * y_ports)
+
+    return jax.lax.map(solve_one, (omega, line, y_stub, z0), batch_size=_BATCH_SIZE)
+
+
 def hyperbolic_lattice(
     *,
     f: sax.FloatArrayLike = DEFAULT_FREQUENCY,
@@ -429,22 +465,7 @@ def hyperbolic_lattice(
     s_stub = straight_shorted(f=f_arr, length=stub_length, cross_section=cross_section)
     y_stub = _cayley(s_stub["o1", "o1"][..., None, None])[..., 0, 0] / z0
 
-    def solve_one(args: tuple[jax.Array, ...]) -> jax.Array:
-        """Probe S-matrix at one frequency; mapped so memory stays O(N²)."""
-        omega_k, line_k, y_stub_k, z0_k = args
-        y = 1j * omega_k * c_nodes
-        for a in range(2):
-            for b in range(2):
-                y = y.at[ends[:, a], ends[:, b]].add(line_k[a, b])
-        y = y.at[stubs, stubs].add(y_stub_k)
-        y_ports = y[:n_p, :n_p] - y[:n_p, n_p:] @ jnp.linalg.solve(
-            y[n_p:, n_p:], y[n_p:, :n_p]
-        )
-        return _cayley(z0_k * y_ports)
-
-    s = jax.lax.map(
-        solve_one, (2 * jnp.pi * f_arr, line, y_stub, z0), batch_size=_BATCH_SIZE
-    )
+    s = _probe_s_matrix(2 * jnp.pi * f_arr, line, y_stub, z0, c_nodes, ends, stubs, n_p)
     t = straight(f=f_arr, length=lead_length, cross_section=cross_section)["o2", "o1"]
     s = s * (t**2)[:, None, None]
     s = s.reshape(*f_in.shape, len(probes), len(probes))
