@@ -20,7 +20,9 @@
 // periodic solution needs zero mean V(d, s): harmonic balance covers only
 // phase-locked states such as an AC drive below ic. The running state, with
 // nonzero mean V(d, s), needs tran.
-// qpdk.models.jofet implements the same gate dependence in JAX.
+// The defaults of mu, rc, nr, vdir and alpha are refit to digitized data of
+// device TG#2 (arXiv:2401.05089); see qpdk.models.jofet, which implements the
+// same gate dependence in JAX and shares these defaults.
 `include "constants.vams"
 `include "disciplines.vams"
 
@@ -32,12 +34,12 @@ module jofet(d, s, g);
     (* desc = "Channel width [m]", type = "instance" *) parameter real w = 20e-6 from (0:inf);
     (* desc = "Gate dielectric relative permittivity", type = "instance" *) parameter real eps_r = 7.0 from (0:inf);
     (* desc = "Gate dielectric thickness [m]", type = "instance" *) parameter real tox = 32e-9 from (0:inf);
-    (* desc = "Carrier mobility [m^2/(V s)]", type = "instance" *) parameter real mu = 904.24e-4 from (0:inf);
-    (* desc = "Contact resistance [Ohm]", type = "instance" *) parameter real rc = 18.60 from [0:inf);
-    (* desc = "Residual carrier density [1/m^2]", type = "instance" *) parameter real nr = 1.18e16 from (0:inf);
+    (* desc = "Carrier mobility [m^2/(V s)]", type = "instance" *) parameter real mu = 892e-4 from (0:inf);
+    (* desc = "Contact resistance [Ohm]", type = "instance" *) parameter real rc = 16.4 from [0:inf);
+    (* desc = "Residual carrier density [1/m^2]", type = "instance" *) parameter real nr = 1.03e16 from (0:inf);
     (* desc = "Induced superconducting gap [J]", type = "instance" *) parameter real delta = 90e-6 * `P_Q from (0:inf);
-    (* desc = "Scaling factor of the Ic Rn product", type = "instance" *) parameter real alpha = 0.26 from (0:inf);
-    (* desc = "Dirac-point gate voltage [V]", type = "instance" *) parameter real vdir = -12.0;
+    (* desc = "Scaling factor of the Ic Rn product", type = "instance" *) parameter real alpha = 0.241 from (0:inf);
+    (* desc = "Dirac-point gate voltage [V]", type = "instance" *) parameter real vdir = -12.5;
     (* desc = "Junction capacitance [F]", type = "instance" *) parameter real cj = 100e-15 from [0:inf);
     (* desc = "Convergence conductance [S]", type = "instance" *) parameter real gmin = 1e-15 from [0:inf);
     real phi0, n, rn, ic;
