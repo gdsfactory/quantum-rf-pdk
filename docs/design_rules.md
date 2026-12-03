@@ -119,18 +119,18 @@ not marked as coupling. Run it on a chip, where the coupling regions the cells e
 
 ## Graphene JoFET rules (proposed)
 
-The graphene JoFET cells need the rules below. They are proposals and the hosted deck does not run them yet.
-`tests/test_jofet_drc.py` holds a reference implementation and the synthetic cases that flip each verdict.
+The hosted deck does not yet run these proposed graphene JoFET rules. `tests/test_jofet_drc.py` implements the checks
+and tests layouts on both sides of the proposed limits.
 
-| Layer                     | Rule      | Check                                              | Default |
-| ------------------------- | --------- | -------------------------------------------------- | ------- |
-| {layer}`GRAPHENE`         | `GR.O.1`  | graphene runs at least this far under each contact | 0.5 µm  |
-|                           | `GR.E.1`  | contact extends past the graphene edge             | 0.25 µm |
-|                           | `GR.C.1`  | each mesa touches exactly two separate contacts    | two     |
-| {layer}`GRAPHENE_CONTACT` | `GRC.S.1` | contact spacing, except across a channel           | 1.0 µm  |
-| {layer}`TOP_GATE`         | `TG.O.1`  | gate runs at least this far over each contact      | 0.05 µm |
-|                           | `TG.E.1`  | gate extends past the graphene edge of the channel | 0.5 µm  |
-|                           | `TG.C.1`  | gate covers the whole channel                      | none    |
+| Layer                     | Rule      | Check                                              | Proposed limit |
+| ------------------------- | --------- | -------------------------------------------------- | -------------- |
+| {layer}`GRAPHENE`         | `GR.O.1`  | graphene runs at least this far under each contact | 0.5 µm         |
+|                           | `GR.E.1`  | contact extends past the graphene edge             | 0.25 µm        |
+|                           | `GR.C.1`  | each mesa touches exactly two separate contacts    | two            |
+| {layer}`GRAPHENE_CONTACT` | `GRC.S.1` | contact spacing, except across a channel           | 1.0 µm         |
+| {layer}`TOP_GATE`         | `TG.O.1`  | gate runs at least this far over each contact      | 0.05 µm        |
+|                           | `TG.E.1`  | gate extends past the graphene edge of the channel | 0.5 µm         |
+|                           | `TG.C.1`  | gate covers the whole channel                      | none           |
 
 The channel is the graphene not under a contact. It must lie between the facing edges of two contacts at most 2 µm
 apart; graphene anywhere else fails `GR.E.1`. There is no channel marker layer, and the gate oxide is a blanket ALD film
