@@ -372,11 +372,14 @@ def simulate(cases: list[Case], max_step: float) -> list[tuple[np.ndarray, np.nd
 
 
 # %% [markdown]
-# The settling time is measured on the output averaged over the 1 ns that
-# follow each instant, which removes the Josephson oscillation of the off state
+# The settling time is that of the output averaged over the 1 ns that follow
+# each instant, which removes the Josephson oscillation of the off state
 # without smearing the edge into later times. It is the time after the end of
-# an edge from which the average stays within 5 % of the swing
-# $|I_\text{on} - I_\text{off}|$ of its final level. The feedthrough is the
+# an edge from which this average stays within 5 % of the swing
+# $|I_\text{on} - I_\text{off}|$ of its final level, and NaN if it has not
+# settled by the end of the plateau. Because the average looks 1 ns ahead, it
+# can enter the band before the raw output does, so it measures the averaged
+# observable, not the raw response. The feedthrough is the
 # largest deviation of the raw output from its level before the edge, during
 # the off edge and the 0.5 ns after it. Without gate capacitance that
 # deviation is just the switching step, so the table leaves it out.
@@ -387,7 +390,10 @@ TAIL = 0.1e-9  # blanked after each edge in the plots, s
 
 
 class Metrics(NamedTuple):
-    """Levels, feedthrough and settling of one case."""
+    """Levels, feedthrough and settling of one case.
+
+    The settling times are of the forward 1 ns average, NaN if it never settles.
+    """
 
     i_on: float
     i_off: float
@@ -434,7 +440,11 @@ def metrics(case: Case, t: np.ndarray, i_load: np.ndarray) -> Metrics:
     def settle(t_edge_end: float, t_stop: float, final: float) -> float:
         sel = (grid >= t_edge_end) & (grid <= t_stop - WINDOW)
         outside = np.flatnonzero(np.abs(smooth[sel] - final) > TOL * swing)
-        return 0.0 if outside.size == 0 else (outside[-1] + 1) * DT_GRID
+        if outside.size == 0:
+            return 0.0
+        if outside[-1] == np.count_nonzero(sel) - 1:
+            return np.nan  # out of band at the last sample
+        return (outside[-1] + 1) * DT_GRID
 
     edge = (grid >= T_OFF) & (grid <= T_OFF + case.edge + 0.5e-9)
     return Metrics(
@@ -488,10 +498,12 @@ for case, m in zip(SWEEP, results, strict=True):
 # 0.1 ns edge it is about 3000 times the signal. A small load also collects
 # the current that $C_\text{gd}$ injects into the drain, which passes the
 # superconducting junction, so at $R_\text{L} = 10\,\Omega$ the spike exceeds
-# $C_\text{gs}\,\Delta V_\text{g}/\tau$. Once the edge ends the output settles
-# within a few tens of picoseconds, the time constants of $R_\text{n}$,
-# $C_\text{j}$ and the gate network. The switching time is therefore the edge
-# itself, and a slower edge trades speed for less feedthrough.
+# $C_\text{gs}\,\Delta V_\text{g}/\tau$. Once the edge ends, the 1 ns forward
+# average of the output is within the 5 % band after at most a few tens of
+# picoseconds. That is the settling of the averaged observable; the raw output
+# of the off state keeps its Josephson oscillation. On this measure the
+# switching time is the edge itself, and a slower edge trades speed for less
+# feedthrough.
 #
 # The left panel averages the output over the next 1 ns and leaves out the
 # windows that overlap an edge or the 0.1 ns after it, where the feedthrough
@@ -544,10 +556,10 @@ level_diff = max(
     / abs(a.i_on - a.i_off)
     for a, b in zip(results, coarse, strict=True)
 )
-settle_diff = max(
-    max(abs(a.settle_off - b.settle_off), abs(a.settle_on - b.settle_on))
+settle_diff = np.max([  # NaN if either run never settles
+    [abs(a.settle_off - b.settle_off), abs(a.settle_on - b.settle_on)]
     for a, b in zip(results, coarse, strict=True)
-)
+])
 feed_diff = max(
     abs(a.feedthrough - b.feedthrough) / a.feedthrough
     for a, b, c in zip(results, coarse, SWEEP, strict=True)
