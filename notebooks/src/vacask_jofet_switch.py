@@ -504,12 +504,12 @@ fig, (ax_load, ax_edge) = plt.subplots(1, 2, figsize=(10, 3.8), layout="constrai
 for case, (t, i_load) in zip(SWEEP, runs[STEP_FINE], strict=True):
     if not case.gate_caps:
         continue
-    if np.isclose(case.edge, 1e-9):
+    if np.isclose(case.edge, 1e-9, atol=0):
         grid, smooth = plateau_average(case, t, i_load)
         ax_load.plot(
-            1e9 * grid, 1e9 * smooth, label=rf"$R_\mathrm{{L}}$ = {case.load:g} Ω"
+            1e9 * grid, 1e9 * smooth, label=rf"$R_\mathrm{{L}} = {case.load:g}\,\Omega$"
         )
-    if np.isclose(case.load, 50.0):
+    if np.isclose(case.load, 50.0, atol=0):
         shown = (t > T_OFF - 0.5e-9) & (t < T_OFF + case.edge + 0.5e-9)
         ax_edge.plot(
             1e9 * (t[shown] - T_OFF),
@@ -525,7 +525,7 @@ ax_load.legend()
 ax_edge.set_xscale("symlog", linthresh=0.1)
 ax_edge.set_xlabel(r"Time after the off edge starts (ns)")
 ax_edge.set_ylabel(r"$I_\mathrm{L}$ (µA)")
-ax_edge.set_title(r"Feedthrough, $R_\mathrm{L}$ = 50 Ω")
+ax_edge.set_title(r"Feedthrough, $R_\mathrm{L} = 50\,\Omega$")
 ax_edge.legend()
 fig.suptitle("JoFET switch branch with the extracted gate capacitance")
 show_plot()
@@ -596,7 +596,7 @@ for case, (t, i_load), label in zip(
 ax.axvspan(1e9 * T_OFF, 1e9 * LATCH[0].t_on, color="0.9", label="gate off")
 ax.set_xlabel("Time (ns)")
 ax.set_ylabel(r"$I_\mathrm{L}$, next 1 ns average (nA)")
-ax.set_title(r"Extra 10 pF across the junction, $R_\mathrm{L}$ = 50 Ω")
+ax.set_title(r"Extra 10 pF across the junction, $R_\mathrm{L} = 50\,\Omega$")
 ax.legend()
 show_plot()
 
