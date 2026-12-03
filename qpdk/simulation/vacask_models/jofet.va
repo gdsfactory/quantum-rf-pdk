@@ -1,7 +1,8 @@
 // Graphene Josephson field-effect transistor (JoFET) for VACASK.
 //
-// Gate-tunable RCSJ junction between drain d and source s. The gate g sets the
-// graphene carrier density through the oxide capacitance and draws no current.
+// Gate-tunable RCSJ junction between drain d and source s. The gate g is a
+// voltage control: V(g, s) sets the graphene carrier density and the gate draws
+// no current, so gate overlap capacitances belong in the schematic.
 // The equations are those of the compact model of Gamaethige et al., "Device
 // Models for Josephson Field-Effect Transistors and for Superconducting
 // Integrated Circuits", IEEE J. Electron Devices Soc. (2026),
