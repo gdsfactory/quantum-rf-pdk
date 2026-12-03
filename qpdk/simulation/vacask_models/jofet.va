@@ -16,7 +16,10 @@
 //
 // As in josephson_junction.va, the internal node ph carries the phase as a
 // voltage (1 V = 1 rad) and solves V(d, s) = phi0/(2 pi) d(phase)/dt, which
-// keeps the model usable in op, ac and harmonic balance as well as tran.
+// keeps the model usable in op, ac and tran. The phase is not wrapped, so a
+// periodic solution needs zero mean V(d, s): harmonic balance covers only
+// phase-locked states such as an AC drive below ic. The running state, with
+// nonzero mean V(d, s), needs tran.
 // qpdk.models.jofet implements the same gate dependence in JAX.
 `include "constants.vams"
 `include "disciplines.vams"

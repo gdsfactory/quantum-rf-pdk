@@ -623,6 +623,55 @@ def test_jofet_small_signal_vs_gate() -> None:
 
 
 @pytest.mark.vacask
+def test_jofet_harmonic_balance_phase_locked() -> None:
+    """HB matches the transient steady state for an AC drive below Ic.
+
+    The phase is not wrapped, so HB only covers states with zero mean
+    V(d, s). A 5 GHz drive of 0.5 Ic with no DC bias keeps the junction in
+    the zero-voltage state.
+    """
+    freq, periods, nharm = 5e9, 20, 9
+    ampl = 0.5 * float(jofet_critical_current(0.0))
+    circuit = f"""
+        model isource isource
+        model vsource vsource
+        model jofet jofet
+        iin (0 d) isource dc=0 type="sine" sinedc=0 ampl={ampl!r} freq={freq!r}
+        vg (g 0) vsource dc=0
+        x1 (d 0 g) jofet
+    """
+    vacask = Vacask.find()
+    hb = vacask.run(
+        Netlist(
+            "JoFET HB",
+            loads=["jofet.va"],
+            circuit=circuit,
+            control=f"{OPTIONS}\nanalysis hb1 hb freq=[{freq!r}] nharm={nharm}",
+        )
+    )["hb1"]
+    step = 1 / (400 * freq)
+    tran = vacask.run(
+        Netlist(
+            "JoFET HB reference",
+            loads=["jofet.va"],
+            circuit=circuit,
+            control=f"""
+                {OPTIONS}
+                analysis tran1 tran stop={periods / freq!r} step={step!r} \\
+                    maxstep={step!r} icmode="op"
+            """,
+        )
+    )["tran1"]
+    # Fourier components of the last five periods, single-sided like HB.
+    t = np.linspace((periods - 5) / freq, periods / freq, 2000, endpoint=False)
+    v = np.interp(t, tran["time"].real, tran["d"].real)
+    spectrum = 2 * np.fft.rfft(v)[[5, 15]] / t.size
+    np.testing.assert_allclose(hb["frequency"].real[[1, 3]], [freq, 3 * freq])
+    np.testing.assert_allclose(np.abs(hb["d"][[1, 3]]), np.abs(spectrum), rtol=1e-3)
+    np.testing.assert_allclose(hb["d"][0], 0, atol=1e-12)
+
+
+@pytest.mark.vacask
 @pytest.mark.parametrize("matched", [False, True])
 def test_vector_fit_subckt_matches_model(matched: bool) -> None:
     """VACASK's S-parameters of the emitted subcircuit equal the fit's own."""
