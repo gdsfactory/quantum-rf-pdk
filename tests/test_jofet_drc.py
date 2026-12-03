@@ -60,18 +60,17 @@ def jofet_drc(
     """
     graphene, contact, gate = graphene.merged(), contact.merged(), gate.merged()
     channel = graphene - contact
-    gap = contact.space_check(
+    gap = contact.isolated_check(
         _dbu(CHANNEL_MAX) + 1, False, kdb.Metrics.Projection
     ).polygons(0)
-    side = channel.edges() - contact.edges()
     # Waive a spacing pair only when both edges border the channel, so that
     # foreign metal near the channel is still checked.
     channel_edges = contact.edges() & channel.edges()
     spacing = kdb.EdgePairs()
     for pair in contact.space_check(_dbu(GRC_S_1)).each():
-        if any(
-            (kdb.Edges(e) & channel_edges).is_empty() for e in (pair.first, pair.second)
-        ):
+        first = kdb.Edges(pair.first) & channel_edges
+        second = kdb.Edges(pair.second) & channel_edges
+        if channel.interacting(first).interacting(second).is_empty():
             spacing.insert(pair)
     bypass = kdb.Region()
     for mesa in graphene.each():
@@ -81,12 +80,18 @@ def jofet_drc(
     # the graphene, or borders the channel, without overlap is flagged too.
     no_graphene = contact.interacting(graphene).not_overlapping(graphene)
     gate_overlap = kdb.Region()
+    gate_enclosure = kdb.Region()
     for polygon in channel.each_merged():
         active_channel = kdb.Region(polygon)
         adjacent = contact.interacting(active_channel)
         driven = gate.overlapping(active_channel)
         gate_overlap += (driven & adjacent).width_check(_dbu(TG_O_1)).polygons(1)
         gate_overlap += adjacent.not_overlapping(driven)
+        sides = active_channel.edges() - contact.edges()
+        gate_enclosure += sides.enclosed_check(driven.edges(), _dbu(TG_E_1)).polygons(1)
+        gate_enclosure += (sides - sides.inside_part(driven)).extended(
+            0, 0, 1, 1, False
+        )
     markers = {
         "GR.O.1": (graphene & contact).width_check(_dbu(GR_O_1)).polygons(1)
         + no_graphene,
@@ -95,7 +100,7 @@ def jofet_drc(
         "GR.C.1": bypass,
         "GRC.S.1": spacing.polygons(1),
         "TG.O.1": gate_overlap,
-        "TG.E.1": side.enclosed_check(gate.edges(), _dbu(TG_E_1)).polygons(1),
+        "TG.E.1": gate_enclosure,
         "TG.C.1": channel - gate,
     }
     return {rule: region for rule, region in markers.items() if not region.is_empty()}
@@ -174,7 +179,7 @@ def test_gr_c_1_flags_a_strap_across_the_channel() -> None:
     graphene, contact, gate = _layers(jofet())
     strap = _box(-1.0, 10.5, 1.0, 11.5)
 
-    assert set(jofet_drc(graphene, contact + strap, gate)) == {"GR.C.1"}
+    assert set(jofet_drc(graphene, contact + strap, gate)) == {"GR.C.1", "GR.E.1"}
 
 
 def test_gr_c_1_flags_a_missing_contact() -> None:
@@ -187,6 +192,7 @@ def test_gr_c_1_flags_a_missing_contact() -> None:
         "GR.C.1",
         "GR.E.1",
         "TG.C.1",
+        "TG.E.1",
     }
 
 
@@ -197,7 +203,7 @@ def test_gr_e_1_flags_graphene_past_the_contact() -> None:
     markers = jofet_drc(graphene, contact - cut, gate)
 
     # The exposed strip is also graphene outside the gate.
-    assert set(markers) == {"GR.E.1", "TG.C.1"}
+    assert set(markers) == {"GR.E.1", "TG.C.1", "TG.E.1"}
     assert markers["GR.E.1"].bbox().top == _dbu(10.0)
 
 
@@ -283,3 +289,18 @@ def test_grc_s_1_spacing_to_a_lead_above_the_channel(gap: float, flagged: bool) 
     assert set(markers) == ({"GRC.S.1"} if flagged else set())
     if flagged:
         assert markers["GRC.S.1"].bbox().top == _dbu(top + gap) + 1
+
+
+@pytest.mark.parametrize("gate_half_width", [0, 9])
+def test_gate_enclosure_detects_uncovered_channel_sides(gate_half_width: int) -> None:
+    """A missing gate or a gate ending inside the channel fails enclosure."""
+    graphene, contact, _ = _layers(jofet())
+    gate = _box(-0.275, -gate_half_width, 0.275, gate_half_width)
+    assert {"TG.E.1", "TG.C.1"} <= jofet_drc(graphene, contact, gate).keys()
+
+
+def test_one_contact_cannot_define_a_channel_gap() -> None:
+    """A notch between two arms of one conductor is not a channel."""
+    graphene, contact, gate = _layers(jofet())
+    contact += _box(-3.175, 10.25, 3.175, 11.5)
+    assert {"GR.E.1", "GR.C.1"} <= jofet_drc(graphene, contact, gate).keys()
