@@ -549,12 +549,16 @@ need.
   realized length and cross-section in the SAX and VACASK line models. Checks resonance,
   gain, higher-mode conversion and rational-fit error. A Manley-Rowe photon balance over
   all sidebands shows where the gain missing from single-mode theory goes.
+- :doc:`notebooks/vacask_jofet` - Compares the gate-tunable resistance and critical
+  current of a graphene JoFET compact model with digitized device data. A VACASK
+  transient of the Verilog-A model matches an independent JAX Runge-Kutta integration
+  over a current-voltage sweep.
 
-The pages retain saved executions for documentation builds. The JPA companions need the
-external `VACASK <https://codeberg.org/arpadbuermen/VACASK>`_ simulator, which runs as a
-separate program on the Verilog-A junction and SQUID models shipped with qpdk. qpdk does
-not import or link VACASK, which keeps it outside the AGPL's combined work rule under
-the maintainer's reading in `VACASK issue #161
+The pages retain saved executions for documentation builds. The VACASK notebooks need
+the external `VACASK <https://codeberg.org/arpadbuermen/VACASK>`_ simulator, which runs
+as a separate program on the Verilog-A junction, SQUID and JoFET models shipped with
+qpdk. qpdk does not import or link VACASK, which keeps it outside the AGPL's combined
+work rule under the maintainer's reading in `VACASK issue #161
 <https://codeberg.org/arpadbuermen/VACASK/issues/161>`_.
 
 **********************
@@ -817,6 +821,10 @@ Every notebook at a glance; the **Extras** column links back to :ref:`notebook-e
     - - :doc:`notebooks/vacask_cpw_parametric_amplifier`
       - CPW JPA model qualification
       - VACASK (external program), SAX
+      - ``models``
+    - - :doc:`notebooks/vacask_jofet`
+      - JoFET compact model transient
+      - VACASK (external program), JAX
       - ``models``
     - - :doc:`notebooks/matlab_integration`
       - External integration
