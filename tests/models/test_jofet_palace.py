@@ -16,16 +16,16 @@ LAYOUTS = ("intrinsic", "access")
 NOMINAL = {
     # (C_dg, C_sg, C_ds, C_geo) in F at the default channel
     "intrinsic": (
-        7.826838218123e-15,
-        7.830407434886e-15,
-        6.087577164572e-17,
-        2.623288651356e-14,
+        7.621333836639e-15,
+        7.620454719776e-15,
+        6.110516856919e-17,
+        2.585113072414e-14,
     ),
     "access": (
-        7.828278419478e-15,
-        7.827710435474e-15,
-        6.930475678365e-17,
-        2.623552703993e-14,
+        7.622032231432e-15,
+        7.622452845045e-15,
+        6.947228209252e-17,
+        2.585309840445e-14,
     ),
 }
 
@@ -59,7 +59,10 @@ def test_shipped_grid_and_provenance(datasets: dict[str, Dataset], name: str) ->
         assert bool(jnp.all((residual >= 0) & (residual <= 1e-9)))
 
 
-def test_shipped_convergence_evidence(datasets: dict[str, Dataset]) -> None:
+@pytest.mark.parametrize("layout", LAYOUTS)
+def test_shipped_convergence_evidence(
+    datasets: dict[str, Dataset], layout: str
+) -> None:
     """Recompute the mesh study from the embedded matrices."""
     convergence = datasets["dataset"].metadata.provenance["validation"]["convergence"]
     assert (
@@ -67,10 +70,15 @@ def test_shipped_convergence_evidence(datasets: dict[str, Dataset]) -> None:
         == convergence
     )
     assert convergence["convergence_passed"]
+    cases = (
+        convergence["cases"]
+        if layout == "intrinsic"
+        else convergence["additional_layouts"][layout]
+    )
     profiles = {
         case: {
             name: jnp.asarray(result["maxwell_capacitance_f"])
-            for name, result in convergence["cases"][case]["profiles"].items()
+            for name, result in cases[case]["profiles"].items()
         }
         for case in ("excluded", "channel")
     }
@@ -90,13 +98,15 @@ def test_shipped_convergence_evidence(datasets: dict[str, Dataset]) -> None:
     selected, fine = reduce("selected"), reduce("fine")
     for name, limit in convergence["relative_tolerances"].items():
         change = abs(fine[name] / selected[name] - 1)
-        np.testing.assert_allclose(change, convergence["relative_changes"][name])
+        if layout == "intrinsic":
+            np.testing.assert_allclose(change, convergence["relative_changes"][name])
         assert change <= limit
-    # The selected profile is the shipped dataset, solved again
-    shipped = jofet_capacitances(dataset=datasets["dataset"])
-    np.testing.assert_allclose(
-        shipped, [selected["C_dg"], selected["C_sg"], selected["C_ds"]], rtol=1e-6
-    )
+    for case, dataset in (
+        ("excluded", datasets["dataset"]),
+        ("channel", datasets["channel_dataset"]),
+    ):
+        shipped = dataset.grid("maxwell_capacitance", layout=layout).values[0, 0]
+        np.testing.assert_allclose(shipped, profiles[case]["selected"], rtol=1e-10)
 
 
 @pytest.mark.parametrize("layout", LAYOUTS)

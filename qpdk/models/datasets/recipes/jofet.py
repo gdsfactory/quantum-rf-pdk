@@ -83,7 +83,7 @@ GRID = {
 }
 """Channel axes in µm; the default :func:`~qpdk.cells.jofet` point."""
 VARIANTS = {"layout": ["intrinsic", "access"]}
-SETTINGS = Settings(near_mesh=0.05, far_mesh=4.0, domain_pad=4.0, order=2)
+SETTINGS = Settings(near_mesh=0.025, far_mesh=4.0, domain_pad=4.0, order=2)
 TERMINALS = ("d", "s", "g")
 CHANNEL_TERMINALS = ("channel", "g")
 PLATE_MARGIN = 2.0
@@ -312,9 +312,9 @@ CHANNEL_RECIPE = replace(
     | {"graphene": "Planar PEC sheet over the drawn channel, joined to both contacts"},
 )
 
-CONVERGENCE = {"coarse": 0.1, "selected": SETTINGS.near_mesh, "fine": 0.035}
+CONVERGENCE = {"coarse": 0.035, "selected": SETTINGS.near_mesh, "fine": 0.0175}
 """Near-device mesh size in µm per profile of the intrinsic-layout study."""
-CONVERGENCE_TOLERANCES = {"C_dg": 0.05, "C_sg": 0.05, "C_ds": 0.2, "C_geo": 0.05}
+CONVERGENCE_TOLERANCES = {"C_dg": 0.02, "C_sg": 0.02, "C_ds": 0.05, "C_geo": 0.02}
 """Largest relative change from ``selected`` to ``fine``; set before the study ran."""
 
 
@@ -457,7 +457,9 @@ def convergence(
     for location in embed or ():
         data = Dataset(location)
         provenance = data.metadata.provenance
-        validation = provenance.get("validation", {}) | {"convergence": report}
+        validation = provenance.get("validation", {})
+        convergence_report = validation.get("convergence", {}) | report
+        validation = validation | {"convergence": convergence_report}
         metadata = data.metadata.model_copy(
             update={"provenance": provenance | {"validation": validation}}
         )

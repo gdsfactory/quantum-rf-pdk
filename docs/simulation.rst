@@ -417,31 +417,35 @@ JoFET validation
 
 The bundled ``jofet_palace`` and ``jofet_channel_palace`` datasets hold the default
 :func:`~qpdk.cells.jofet` and :func:`~qpdk.cells.jofet_gate_access` channels, 0.35 µm by
-20 µm. For the intrinsic layout, :math:`C_\text{dg} = 7.83\,\text{fF}`,
-:math:`C_\text{sg} = 7.83\,\text{fF}` and :math:`C_\text{ds} = 0.061\,\text{fF}`. The
-gate-to-signal mutual sum rises from 15.66 fF with graphene excluded to 26.23 fF with
-the ideal channel. The difference is the 10.58 fF sheet share. The access leads have
-little effect on the two gate-to-signal mutual terms, but they increase the
-gate-to-reference capacitance. With the signal terminals grounded, the access layout has
-a gate input capacitance of 24.68 fF with graphene excluded and 33.44 fF with the ideal
-channel.
+20 µm. At the selected 25 nm near-device mesh, the intrinsic layout has 7.62 fF of
+gate-to-contact mutual capacitance on each side and 0.061 fF directly between source and
+drain. Joining the contacts through an ideal channel raises the gate-to-signal mutual
+sum from 15.24 to 25.85 fF. The access leads have little effect on that mutual sum. They
+increase the gate-to-reference capacitance, so with the signal terminals grounded the
+access layout has a gate input capacitance of 24.26 fF with graphene excluded and 33.04
+fF with the ideal channel.
 
-A mesh study on the intrinsic layout re-solved both cases at 0.1 µm and 0.035 µm
-near-device meshes. From the shipped 0.05 µm mesh to the finer one, :math:`C_\text{dg}`
-and :math:`C_\text{sg}` moved by 1.7% and :math:`C_\text{geo}` by 0.93%, inside the 5%
-tolerances set before the study ran. Fitting the three meshes gives an observed order of
-about 0.7 and Richardson estimates of 7.25 fF for :math:`C_\text{dg}` and 25.1 fF for
-:math:`C_\text{geo}`. The shipped values are about 8% and 5% above those estimates. The
-shipped and extrapolated sheet shares both round to 10.6 fF. The study kept the 4 µm
-lateral and vertical padding fixed, with natural outer boundary conditions. Both
-datasets include the report under ``provenance.validation.convergence``.
+Palace re-solved both layouts at 35, 25 and 17.5 nm, with 4 µm domain padding and
+natural outer boundary conditions. The mesh comparison uses the full Maxwell matrices
+and tracks the gate-to-signal mutuals, total gate input capacitance and source-drain
+coupling. From 25 to 17.5 nm, the gate capacitances change by at most 0.6% and the
+source-drain term by less than 0.0002 fF. The home PC and Triton reproduced the same 25
+nm access result. At 25 nm, increasing the access layout padding from 4 to 12 µm at the
+same 4 µm far mesh shifts the gate input terms by less than 0.01 fF and the source-drain
+term by about 0.003 fF. The linear residual was at most :math:`10^{-9}` in all reported
+solves. Both datasets carry the mesh report and the independent runs under
+``provenance.validation``.
 
-The shipped model places an ideal grounded PEC plate directly below the 90 nm oxide. The
-weakly doped Si substrate in the reference process shows freeze-out at cryogenic
-temperatures :cite:`generalovWaferscaleCMOScompatibleGraphene2024`. To test sensitivity
-to that assumption, pass ``--silicon-depth`` to the recipe's ``convergence`` subcommand.
-This inserts dielectric silicon between the oxide and the reference plate. Use the same
-layout and domain padding for the comparison with zero silicon depth.
+The shipped model puts a grounded PEC plate directly below the 90 nm oxide. The weakly
+doped Si substrate in the reference process shows cryogenic freeze-out
+:cite:`generalovWaferscaleCMOScompatibleGraphene2024`. At the same 25 nm mesh and 8 µm
+padding, adding 2 µm of dielectric silicon below the oxide lowers the access gate input
+capacitance from 24.26 to 18.51 fF with graphene excluded and from 33.05 to 27.90 fF
+with the ideal channel. The direct source-drain term rises from 0.068 to 0.665 fF. With
+10 µm of silicon, the two gate input terms are 17.93 and 27.33 fF, and the source-drain
+term reaches 1.429 fF. Both silicon runs agree within 1% on these three quantities
+between the 35 and 25 nm meshes. The slab thickness is a control parameter for testing
+sensitivity to the ground boundary.
 
 The gatemon test chip
 =====================
