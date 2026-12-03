@@ -143,12 +143,12 @@ def show_plot() -> None:
 #
 # The geometry, gate stack and induced gap are the 350 nm device of
 # {cite:t}`gamaethigeDeviceModelsJosephson2026`. Its width and length match
-# device TG#2 of {cite:t}`generalovWaferscaleCMOScompatibleGraphene2024`, so the
-# plot overlays values digitized from that paper's figures. The defaults of
-# $\mu$, $R_\text{c}$, $n_\text{r}$, $V_\text{Dir}$ and $\alpha$ are a joint
-# least-squares fit to these data. The digitized data
-# are approximate, and the measured $I_\text{c}$ is a switching current. They
-# ship with the repository tests, so the overlay appears only in a checkout.
+# device TG#2 of {cite:t}`generalovWaferscaleCMOScompatibleGraphene2024`. The plot
+# overlays the finite-bias resistance digitized from Fig. 2(b) and the critical
+# current extracted from the differential-resistance map in Fig. 3(c).
+# The defaults of $\mu$, $R_\text{c}$, $n_\text{r}$, $V_\text{Dir}$ and $\alpha$
+# jointly fit these same points, using the model's intrinsic $I_\text{c}$ for
+# the extracted critical current. The CSV ships with the repository tests.
 
 # %% tags=["hide-input", "jofet-gate"]
 P = JofetParameters()
@@ -192,7 +192,7 @@ print(
 # %% [markdown]
 # The model is symmetric about the Dirac point $V_\text{Dir}$ (dashed). The
 # device is not: the fit puts $V_\text{Dir}$ at the resistance peak, but the
-# critical-current minimum sits 0.5 V lower. The RMS error over the whole range
+# critical-current minimum sits 0.5 V lower. The in-sample RMS relative error
 # is 5.4 % for the resistance and 7.0 % for the critical current; the largest
 # errors, 14 % and 24 %, are near the Dirac point. With the default $C_\text{j} = 100\,\text{fF}$,
 # the Stewart-McCumber parameter
