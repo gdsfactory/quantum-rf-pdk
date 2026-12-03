@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import copy
 import json
 import xml.etree.ElementTree as ET  # ruff: ignore[suspicious-xml-etree-import]
 from contextlib import suppress
@@ -12,11 +13,15 @@ from typing import TYPE_CHECKING
 
 import gdsfactory as gf
 import pytest
+import yaml
 from conftest import import_gfp_module
 
 from qpdk import PDK
+from qpdk.cells.jofet import jofet
+from qpdk.tech import LAYER
 
 if TYPE_CHECKING:
+    from collections.abc import Callable, Iterator
     from types import ModuleType
 
     import kfactory as kf
@@ -158,3 +163,121 @@ def test_lvs_rejects_broken_layout_fallback(
 
     assert items
     assert "o4" in descriptions
+
+
+@gf.cell
+def jofet_lead(
+    width: float, length: float = 20.0, layer: str = "GRAPHENE_CONTACT"
+) -> gf.Component:
+    """Straight lead with an electrical port at each end."""
+    c = gf.Component()
+    c.add_polygon(
+        [(0, -width / 2), (length, -width / 2), (length, width / 2), (0, width / 2)],
+        layer=getattr(LAYER, layer),
+    )
+    for name, x, orientation in (("e1", 0, 180), ("e2", length, 0)):
+        c.add_port(
+            name,
+            center=(x, 0),
+            width=width,
+            orientation=orientation,
+            layer=getattr(LAYER, layer),
+            port_type="electrical",
+        )
+    return c
+
+
+def _jofet_schematic() -> dict:
+    """JoFET with a lead on each terminal, as wide as the terminal port."""
+    ports = jofet().ports
+    return {
+        "instances": {
+            "J1": {"component": "jofet"},
+            "lead_s": {
+                "component": "jofet_lead",
+                "settings": {"width": ports["s"].width},
+            },
+            "lead_d": {
+                "component": "jofet_lead",
+                "settings": {"width": ports["d"].width},
+            },
+            "lead_g": {
+                "component": "jofet_lead",
+                "settings": {"width": ports["g"].width, "layer": "TOP_GATE"},
+            },
+        },
+        "placements": {"J1": {"x": 0, "y": 0}},
+        "connections": {"lead_s,e2": "J1,s", "lead_d,e1": "J1,d", "lead_g,e1": "J1,g"},
+        "ports": {"S": "lead_s,e1", "D": "lead_d,e2", "G": "lead_g,e2"},
+    }
+
+
+def _gate_open(netlist: dict) -> None:
+    del netlist["connections"]["lead_g,e1"]
+    netlist["placements"]["lead_g"] = {"x": 0, "y": 30}
+
+
+def _pin_swap(netlist: dict) -> None:
+    """Swap the top-level drain and gate pins, as a wrong pad assignment would."""
+    netlist["ports"]["D"], netlist["ports"]["G"] = "lead_g,e2", "lead_d,e2"
+
+
+@pytest.fixture
+def jofet_pdk() -> Iterator[None]:
+    """Activate QPDK with a lead cell to wire the JoFET terminals out.
+
+    The copy keeps the ``qpdk`` name, so activation has to be forced.
+    """
+    gf.Pdk(
+        name="qpdk",
+        cells={**PDK.cells, "jofet_lead": jofet_lead},
+        layers=PDK.layers,
+        cross_sections=PDK.cross_sections,
+        layer_views=PDK.layer_views,
+        connectivity=PDK.connectivity,
+        models=PDK.models,
+    ).activate(force=True)
+    yield
+    PDK.activate(force=True)
+
+
+@pytest.mark.usefixtures("jofet_pdk")
+@pytest.mark.parametrize(
+    ("edit", "categories"),
+    [
+        (None, set()),
+        (_gate_open, {"LVS.open", "LVS.net.missing_in_layout"}),
+        (_pin_swap, {"LVS.port.mismatch"}),
+    ],
+    ids=["clean", "gate_open", "pin_swap"],
+)
+def test_lvs_jofet_terminals(
+    gfp_check: ModuleType,
+    tmp_path: Path,
+    edit: Callable[[dict], None] | None,
+    categories: set[str],
+) -> None:
+    """Match a JoFET wired to its leads, and catch a dropped or swapped terminal.
+
+    The JoFET is a black box to LVS, so these cases check its ports and the
+    nets they land on. Shorts and bypasses drawn inside the device are DRC's
+    job (``GR.C.1`` in ``tests/test_jofet_drc.py``).
+    """
+    netlist = _jofet_schematic()
+    schematic = tmp_path / "jofet_lvs.pic.yml"
+    schematic.write_text(yaml.safe_dump(netlist))
+    layout = copy.deepcopy(netlist)
+    if edit:
+        edit(layout)
+    layout_yml = tmp_path / "jofet_layout.pic.yml"
+    layout_yml.write_text(yaml.safe_dump(layout))
+    gds_path = tmp_path / f"jofet_{edit.__name__.strip('_') if edit else 'clean'}.gds"
+    gf.read.from_yaml(layout_yml, name=gds_path.stem).write_gds(gds_path)
+
+    xml = gfp_check.check_lvs(
+        str(gds_path), str(schematic), "qpdk", project_root=str(tmp_path)
+    )
+    root = ET.fromstring(xml)  # ruff: ignore[suspicious-xml-element-tree-usage]
+
+    assert root.tag == "report-database"
+    assert {item.findtext("category") for item in root.iter("item")} == categories

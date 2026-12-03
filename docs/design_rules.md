@@ -117,6 +117,45 @@ The `all_cells` run of the `default` profile is not clean today, and the hits ar
 The `design` profile on `all_cells` also reports `RF.C.1` hits in `coupler_ring`, `tee` and `unimon` variants that are
 not marked as coupling. Run it on a chip, where the coupling regions the cells emit are present.
 
+## Graphene JoFET rules (proposed)
+
+The graphene JoFET cells need the rules below. They are proposals and the hosted deck does not run them yet.
+`tests/test_jofet_drc.py` holds a reference implementation and the synthetic cases that flip each verdict.
+
+| Layer                     | Rule      | Check                                              | Default |
+| ------------------------- | --------- | -------------------------------------------------- | ------- |
+| {layer}`GRAPHENE`         | `GR.O.1`  | graphene runs at least this far under each contact | 0.5 µm  |
+|                           | `GR.E.1`  | contact extends past the graphene edge             | 0.25 µm |
+|                           | `GR.C.1`  | each mesa touches exactly two separate contacts    | two     |
+| {layer}`GRAPHENE_CONTACT` | `GRC.S.1` | contact spacing, except across a channel           | 1.0 µm  |
+| {layer}`TOP_GATE`         | `TG.O.1`  | gate runs at least this far over each contact      | 0.05 µm |
+|                           | `TG.E.1`  | gate extends past the graphene edge of the channel | 0.5 µm  |
+|                           | `TG.C.1`  | gate covers the whole channel                      | none    |
+
+The channel is the graphene not under a contact. It must lie between the facing edges of two contacts at most 2 µm
+apart; graphene anywhere else fails `GR.E.1`. There is no channel marker layer, and the gate oxide is a blanket ALD film
+with no mask, so no rule checks it. `GR.O.1` and `TG.O.1` also fail when the overlap is missing, not only when it is
+short. The overlap and enclosure limits are half of what `jofet` draws by default, and `TG.E.1` and `GRC.S.1` are round
+values below the defaults. None comes from the process paper, so confirm them with the fab.
+
+Limits of the proposal:
+
+- The overlap rules are width checks, so a graphene ribbon or a gate lead narrower than the limit fails wherever it
+  crosses a contact.
+- `GRC.S.1` waives a spacing when both edges border the channel. Contact metal that juts into the channel borders it, so
+  the waiver passes it, and no rule sets a minimum channel length.
+- `GR.E.1` checks the graphene edge only under the contacts. Graphene that leaves the channel in y but stays within the
+  height of the contacts passes.
+- `GR.C.1` assumes every mesa is a transistor. Test structures with one contact or more than two, such as a
+  transfer-length ladder, need a waiver.
+- The reference checks assume the device is placed at a multiple of 90°. Other angles snap the edges off-grid and
+  trigger false `TG.E.1` and `GRC.S.1` markers.
+
+`GR.C.1` catches a contact strap across the channel and a missing contact. LVS does not: it treats `jofet` as a black
+box and checks the ports and the nets they land on, so it catches a dropped or swapped terminal but not a short drawn
+inside the device. LVS also extracts shorts only on layers in the PDK connectivity. `TOP_GATE` is in it, so a gate-metal
+short between leads is reported, but `GRAPHENE_CONTACT` is not, so a contact-metal short between leads is not.
+
 ## Changing a rule
 
 Rule implementations live in the hosted deck, not in this repository. Open an issue with the rule, the value you need
