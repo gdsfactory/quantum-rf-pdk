@@ -19,9 +19,9 @@ width runs along y and the gate leaves towards +y. All lengths are in µm and
 every dimension must be a positive multiple of 2 nm, so that the
 centred geometry stays on the 1 nm grid.
 
-``GRAPHENE`` never conducts in the layout. Source and drain are separate
-``GRAPHENE_CONTACT`` polygons and the gate is on ``TOP_GATE`` with no via to
-them. The bias-dependent weak link belongs in the circuit model.
+``GRAPHENE`` marks the channel mesa. The layout keeps the two
+``GRAPHENE_CONTACT`` polygons separate and isolates ``TOP_GATE`` from both.
+The circuit model supplies the bias-dependent weak link.
 
 References:
     - :cite:`generalovWaferscaleCMOScompatibleGraphene2024`
