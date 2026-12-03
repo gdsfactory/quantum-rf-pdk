@@ -1,14 +1,14 @@
 r"""Palace capacitances of the graphene JoFET.
 
-Two electrostatic datasets from ``qpdk/models/datasets/recipes/jofet.py`` bound
-how the graphene sheet takes part in gate loading:
+Two electrostatic datasets from ``qpdk/models/datasets/recipes/jofet.py``
+give the gate coupling at the graphene-excluded and ideal-channel limits:
 
 - ``jofet_palace`` leaves the graphene out. Its Maxwell matrix over ``d``,
   ``s`` and ``g`` gives the gate-to-contact capacitances
   :math:`C_\text{dg}`, :math:`C_\text{sg}` and the contact-to-contact
   :math:`C_\text{ds}`. Their gate sum
-  :math:`C_\text{metal} = C_\text{dg} + C_\text{sg}` is the lower bound on gate
-  loading.
+  :math:`C_\text{metal} = C_\text{dg} + C_\text{sg}` is the gate-to-signal
+  mutual capacitance in this case.
 - ``jofet_channel_palace`` replaces the graphene with an ideal conductor joined
   to both contacts. The gate-to-channel capacitance is the geometric limit
   :math:`C_\text{geo}`.
@@ -21,10 +21,11 @@ the sheet share :math:`C_\text{sheet} = C_\text{geo} - C_\text{metal}` only,
     C_\text{g} = C_\text{metal}
         + \left(\frac{1}{C_\text{sheet}} + \frac{1}{C_\text{q}}\right)^{-1},
 
-with the sheet term split equally between drain and source (Meyer). Ground is
-the doped-silicon back gate. The geometric :math:`C_\text{ds}` is the contacts alone; the
-junction capacitance of the channel is a separate circuit input and is not
-added here.
+with the sheet term split equally between drain and source (Meyer). Use
+:func:`jofet_gate_ground_capacitances` for the separate gate-to-reference
+branches at the two limits. The reference is an ideal grounded back-gate
+plate. The geometric :math:`C_\text{ds}` accounts for the contacts. Add the
+junction capacitance separately in the circuit.
 """
 
 from functools import cache
@@ -41,6 +42,7 @@ __all__ = [
     "JOFET_DATASET",
     "jofet_capacitances",
     "jofet_gate_capacitances",
+    "jofet_gate_ground_capacitances",
 ]
 
 JOFET_DATASET = "jofet_palace"
@@ -83,6 +85,19 @@ def _lookup(
     return _cached_lookup(dataset, layout, terminals)
 
 
+def _maxwell(
+    dataset: Dataset | Path | str,
+    layout: str,
+    dataset_name: str,
+    channel_length: ArrayLike,
+    channel_width: ArrayLike,
+) -> jax.Array:
+    """Look up a validated Maxwell matrix at the supplied dimensions."""
+    with jax.ensure_compile_time_eval():
+        lookup = _lookup(dataset, layout, _TERMINALS[dataset_name])
+    return lookup(channel_length=channel_length, channel_width=channel_width)
+
+
 def jofet_capacitances(
     *,
     channel_length: ArrayLike = 0.35,
@@ -94,9 +109,9 @@ def jofet_capacitances(
 
     From the Maxwell matrix :math:`C` over drain, source and gate:
     :math:`C_\text{dg} = -C_{dg}`, :math:`C_\text{sg} = -C_{sg}` and
-    :math:`C_\text{ds} = -C_{ds}`. The graphene is left out, so the gate
-    terms are the contact-metal share of gate loading only; see
-    :func:`jofet_gate_capacitances` for the channel.
+    :math:`C_\text{ds} = -C_{ds}`. The gate terms give the mutual coupling
+    to the contact metal. See :func:`jofet_gate_capacitances` for the
+    sheet contribution.
 
     The stored grid holds the default :func:`~qpdk.cells.jofet` channel only;
     other dimensions return NaN. Supports JIT, vmap and grad.
@@ -104,17 +119,49 @@ def jofet_capacitances(
     Args:
         channel_length: Source-drain gap in µm.
         channel_width: Channel width in µm.
-        layout: ``"intrinsic"`` for :func:`~qpdk.cells.jofet` or ``"access"``
-            for :func:`~qpdk.cells.jofet_gate_access`; static under JIT.
+        layout: ``"intrinsic"`` or ``"access"``; static under JIT.
         dataset: Dataset or path with terminals ``d``, ``s``, ``g``.
 
     Returns:
         ``(C_dg, C_sg, C_ds)`` in F, each with the broadcast input shape.
     """
-    with jax.ensure_compile_time_eval():
-        lookup = _lookup(dataset, layout, _TERMINALS[JOFET_DATASET])
-    c = lookup(channel_length=channel_length, channel_width=channel_width)
+    c = _maxwell(dataset, layout, JOFET_DATASET, channel_length, channel_width)
     return -c[..., 0, 2], -c[..., 1, 2], -c[..., 0, 1]
+
+
+def jofet_gate_ground_capacitances(
+    *,
+    channel_length: ArrayLike = 0.35,
+    channel_width: ArrayLike = 20.0,
+    layout: str = "intrinsic",
+    dataset: Dataset | Path | str = JOFET_DATASET,
+    channel_dataset: Dataset | Path | str = JOFET_CHANNEL_DATASET,
+) -> tuple[jax.Array, jax.Array]:
+    r"""Return the gate-to-reference branches at the two sheet limits, in F.
+
+    Each value is the gate row sum of its Maxwell matrix. With drain and
+    source held at reference voltage, add the corresponding gate-to-signal
+    mutual sum from :func:`jofet_gate_capacitances` to obtain the input
+    capacitance, equal to the Maxwell diagonal :math:`C_{gg}`. The finite
+    quantum-capacitance reduction models only the gate-to-signal mutual
+    branches.
+
+    Args:
+        channel_length: Source-drain gap in µm.
+        channel_width: Channel width in µm.
+        layout: ``"intrinsic"`` or ``"access"``; static under JIT.
+        dataset: Graphene-excluded dataset, terminals ``d``, ``s``, ``g``.
+        channel_dataset: Ideal-channel dataset, terminals ``channel``, ``g``.
+
+    Returns:
+        Gate-to-reference capacitance for the graphene-excluded and ideal-channel
+        cases, in that order. Each value has the broadcast input shape.
+    """
+    excluded = _maxwell(dataset, layout, JOFET_DATASET, channel_length, channel_width)
+    channel = _maxwell(
+        channel_dataset, layout, JOFET_CHANNEL_DATASET, channel_length, channel_width
+    )
+    return excluded[..., -1, :].sum(axis=-1), channel[..., -1, :].sum(axis=-1)
 
 
 def jofet_gate_capacitances(
@@ -126,7 +173,7 @@ def jofet_gate_capacitances(
     dataset: Dataset | Path | str = JOFET_DATASET,
     channel_dataset: Dataset | Path | str = JOFET_CHANNEL_DATASET,
 ) -> tuple[jax.Array, jax.Array]:
-    r"""Return the gate loading split onto drain and source, in F.
+    r"""Return the gate-to-drain and gate-to-source mutual capacitances, in F.
 
     .. math::
 
@@ -137,31 +184,31 @@ def jofet_gate_capacitances(
 
     with :math:`C_\text{metal} = C_\text{dg} + C_\text{sg}` from the
     graphene-excluded dataset and :math:`C_\text{geo}` from the ideal-channel
-    dataset. ``quantum_capacitance=inf`` gives the ideal-channel limit and
-    ``0`` the graphene-excluded lower bound. For graphene,
+    dataset. The mutual sum equals :math:`C_\text{geo}` at ``+inf`` and
+    :math:`C_\text{metal}` at ``0``. At the ideal-channel limit the contacts
+    share one terminal, so the split is a circuit approximation. Use
+    :func:`jofet_gate_ground_capacitances` for the separate gate-to-reference
+    terms at these limits. For graphene,
     :math:`C_\text{q} = c_\text{q} L W` with the per-area
     :math:`c_\text{q} = 2 e^2 |E_\text{F}| / (\pi \hbar^2 v_\text{F}^2)`,
     the degenerate (:math:`|E_\text{F}| \gg k_\text{B} T`) limit, which
     depends on the gate bias. It ignores the residual-carrier floor of real
     sheets, so :math:`E_\text{F} \to 0` understates :math:`C_\text{q}`.
 
-    Both limits are exact; between them the reduction is approximate. The sheet
+    At finite quantum capacitance the reduction is approximate. The sheet
     share :math:`C_\text{geo} - C_\text{metal}` takes :math:`C_\text{metal}`
     from a solve without the sheet, which does not screen the gate-to-contact
     field, and the series form :math:`S` neglects the sheet's own coupling to
-    the back gate. For the default channel the shipped sheet share, 10.6 fF,
-    is below the roughly 11 fF of a fringe-free plate under the stem: part of
-    the contact fringe field that a real sheet would carry is booked to
-    :math:`C_\text{metal}` instead, so for finite :math:`C_\text{q}` the
-    result leans towards the metal-only bound, by an amount of order 1 fF.
-    The sheet term is split equally between drain and source,
+    the back gate. The sheet term is split equally between drain and source,
     the Meyer model of a channel in its linear regime.
     Supports JIT, vmap and grad in ``quantum_capacitance``; dimensions off
-    the stored grid return NaN.
+    the stored grid return NaN, as do negative or NaN quantum capacitances
+    and datasets with a negative sheet share beyond roundoff. A zero sheet
+    share gives zero series contribution, including at :math:`C_\text{q} = 0`.
 
     Args:
         quantum_capacitance: Total sheet quantum capacitance :math:`C_\text{q}`
-            in F.
+            in F, non-negative or ``+inf``.
         channel_length: Source-drain gap in µm.
         channel_width: Channel width in µm.
         layout: ``"intrinsic"`` or ``"access"``; static under JIT.
@@ -177,16 +224,20 @@ def jofet_gate_capacitances(
         layout=layout,
         dataset=dataset,
     )
-    with jax.ensure_compile_time_eval():
-        lookup = _lookup(channel_dataset, layout, _TERMINALS[JOFET_CHANNEL_DATASET])
-    c_geo = -lookup(channel_length=channel_length, channel_width=channel_width)[
-        ..., 0, 1
-    ]
-    c_sheet = c_geo - (c_dg + c_sg)
+    channel = _maxwell(
+        channel_dataset, layout, JOFET_CHANNEL_DATASET, channel_length, channel_width
+    )
+    c_geo = -channel[..., 0, 1]
+    c_metal = c_dg + c_sg
+    c_sheet = c_geo - c_metal
+    roundoff = 4 * jnp.finfo(c_sheet.dtype).eps * jnp.maximum(c_geo, c_metal)
     c_q = jnp.asarray(quantum_capacitance, dtype=float)
-    # (1/C_sheet + 1/C_q)^-1, finite at C_q = 0 and C_q = inf. The inf
-    # branch is masked before the division so its gradient stays finite too.
-    ideal = jnp.isinf(c_q)
-    finite = jnp.where(ideal, 1.0, c_q)
-    series = jnp.where(ideal, c_sheet, c_sheet * finite / (c_sheet + finite))
+    valid = (c_q >= 0) & (c_sheet >= -roundoff)
+    c_sheet = jnp.where(valid & (c_sheet > 0), c_sheet, 0.0)
+    ideal = jnp.isposinf(c_q)
+    finite = jnp.where(valid & ~ideal, c_q, 0.0)
+    denominator = c_sheet + finite
+    denominator = jnp.where(denominator > 0, denominator, 1.0)
+    series = jnp.where(ideal, c_sheet, c_sheet * (finite / denominator))
+    series = jnp.where(valid, series, jnp.nan)
     return c_dg + series / 2, c_sg + series / 2

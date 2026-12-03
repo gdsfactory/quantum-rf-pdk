@@ -20,21 +20,23 @@ Two datasets bound how the graphene sheet takes part:
     Terminals ``d``, ``s`` and ``g``. The graphene is left out, so the gate
     sees only the contact metal. This gives :math:`C_\text{dg}`,
     :math:`C_\text{sg}`, the contact-to-contact :math:`C_\text{ds}` and the
-    lower bound on gate loading, :math:`C_\text{metal} = C_\text{dg} +
+    gate-to-signal mutual sum, :math:`C_\text{metal} = C_\text{dg} +
     C_\text{sg}`.
 ``jofet_channel_palace`` (ideal channel)
     Terminals ``channel`` and ``g``. The graphene is a zero-thickness PEC sheet
     over the drawn channel, joined to both contacts. This gives the geometric
     gate capacitance :math:`C_\text{geo}` to the channel and contacts together.
 
-The real sheet sits between these limits: its finite quantum capacitance
-:math:`C_\text{q}` acts in series with the sheet share
+The compact reduction interpolates the mutual terms using the series
+combination of the quantum capacitance :math:`C_\text{q}` and the sheet share
 :math:`C_\text{sheet} = C_\text{geo} - C_\text{metal}` only. The ideal sheet
 ends at the contact edges, where the contacts take over; graphene under the
 contacts is screened by them and is not drawn.
 
-Ground is the doped silicon wafer below the thermal oxide, drawn as a PEC plate
-under the whole domain. The outer domain walls are not grounded: they carry
+The reference case puts an ideal grounded PEC plate directly below the thermal
+oxide. The dielectric-silicon control moves the plate below a silicon slab.
+This tests sensitivity to the ground assumption; it does not model the
+temperature-dependent conductivity of the wafer. The outer domain walls carry
 the natural (zero normal field) condition, so the result depends weakly on the
 ``domain_pad`` clearance. The films are planar, as in the layer stack: a blanket
 65 nm :math:`\text{Al}_2\text{O}_3` level, with the gate on top and its stem
@@ -188,8 +190,21 @@ def geometry(
     processes: int,
     *,
     channel: bool = False,
+    silicon_depth: float = 0.0,
 ) -> Geometry:
-    """Stack the contacts, gate and back gate in the JoFET films."""
+    """Stack the contacts, gate and back gate in the JoFET films.
+
+    A positive ``silicon_depth`` inserts that many micrometres of dielectric
+    silicon between the oxide and the grounded plate.
+
+    Returns:
+        The extraction geometry and its mesh callback.
+
+    Raises:
+        ValueError: If the silicon depth is invalid or the ideal sheet misses a contact.
+    """
+    if not 0 <= silicon_depth < float("inf"):
+        raise ValueError("silicon_depth must be finite and non-negative")
     parts = layout(point)
     levels = _levels()
     contact = levels["GrapheneContact"]
@@ -198,7 +213,8 @@ def geometry(
     oxide = levels["Oxide"]
     gate_oxide = levels["GateOxide"]
     dbu = gf.kcl.dbu
-    plate = (_plate(parts, dbu), oxide[0] - PLATE_THICKNESS, oxide[0])
+    ground_z = oxide[0] - silicon_depth
+    plate = (_plate(parts, dbu), ground_z - PLATE_THICKNESS, ground_z)
     if channel:
         if parts["sheet"].interacting(parts["d"]).interacting(parts["s"]).is_empty():
             raise ValueError("The graphene does not reach both contacts")
@@ -224,20 +240,31 @@ def geometry(
         }
         terminals = TERMINALS
         joined = {"stem": "g"}
+    dielectrics = [
+        {"name": "oxide", "zmin": oxide[0], "zmax": oxide[1], "material": "sio2"},
+        {
+            "name": "gate_oxide",
+            "zmin": gate_oxide[0],
+            "zmax": gate_oxide[1],
+            "material": "al2o3",
+        },
+    ]
+    if silicon_depth:
+        dielectrics.insert(
+            0,
+            {
+                "name": "silicon",
+                "zmin": ground_z,
+                "zmax": oxide[0],
+                "material": "silicon",
+            },
+        )
     result = stack_geometry(
         electrodes,
         terminals=terminals,
         settings=settings,
         processes=processes,
-        dielectrics=[
-            {"name": "oxide", "zmin": oxide[0], "zmax": oxide[1], "material": "sio2"},
-            {
-                "name": "gate_oxide",
-                "zmin": gate_oxide[0],
-                "zmax": gate_oxide[1],
-                "material": "al2o3",
-            },
-        ],
+        dielectrics=dielectrics,
     )
     result.mesh_inputs["stack"]["materials"] |= {
         "sio2": {"permittivity": material_properties["SiO2"]["relative_permittivity"]},
@@ -246,7 +273,11 @@ def geometry(
         },
     }
     result.mesh = _with_joined(result.mesh, joined)
-    result.mesh_inputs |= {"channel": channel, "joined_layers": joined}
+    result.mesh_inputs |= {
+        "channel": channel,
+        "joined_layers": joined,
+        "silicon_depth_um": silicon_depth,
+    }
     return result
 
 
@@ -254,7 +285,7 @@ PROVENANCE = {
     "recipe_version": 1,
     "issue": 1230,
     "stack": "get_jofet_layer_stack(): 90 nm SiO2 on the back gate, 35 nm contacts, blanket 65 nm Al2O3 (eps_r 7), 55 nm top gate with its stem down to 32 nm over the channel",
-    "back_gate": f"PEC plate under the oxide, {PLATE_MARGIN:g} um beyond the device; the reference ground. Outer domain walls are natural (Neumann) boundaries, not ground",
+    "back_gate": f"Ideal grounded PEC plate directly below the oxide, {PLATE_MARGIN:g} um beyond the device. Outer walls have natural (Neumann) boundary conditions",
     "gate": "TopGate and TopGateChannel are one terminal",
     "reduction": "C_dg = -C[d, g], C_sg = -C[s, g], C_ds = -C[d, s] (Maxwell). C_metal = C_dg + C_sg; C_sheet = C_geo - C_metal with C_geo = -C[channel, g] from jofet_channel_palace; C_gd = C_dg + S/2 and C_gs = C_sg + S/2 with S = (1/C_sheet + 1/C_q)^-1; the sheet-to-back-gate coupling is neglected in S",
     "excluded_environment": "No package, chip ground plane, wiring beyond the drawn access leads or substrate below the back-gate plate. C_ds is the contact geometry only and does not include the junction capacitance",
@@ -269,7 +300,7 @@ RECIPE = Recipe(
     description="JoFET drain, source and top gate over a back-gate plate, graphene excluded.",
     reference_ground="back_gate",
     variants=VARIANTS,
-    provenance=PROVENANCE | {"graphene": "Excluded; lower bound on gate loading"},
+    provenance=PROVENANCE | {"graphene": "Excluded; gate-to-signal mutual baseline"},
 )
 CHANNEL_RECIPE = replace(
     RECIPE,
@@ -306,18 +337,45 @@ def convergence(
     sif: Path | None = None,
     processes: Annotated[int, typer.Option(min=1)] = 4,
     container_binary: str = "palace-x86_64.bin",
+    layout_variant: Annotated[str, typer.Option("--layout")] = "intrinsic",
+    silicon_depth: Annotated[float, typer.Option(min=0)] = 0.0,
+    domain_pad: float = SETTINGS.domain_pad,
+    far_mesh: float = SETTINGS.far_mesh,
+    near_mesh: Annotated[list[float] | None, typer.Option()] = None,
 ) -> None:
-    """Solve the intrinsic default point per CONVERGENCE profile and both cases.
+    """Solve the default channel on three meshes for both electrostatic endpoints.
 
     Writes ``report.json`` to ``output``. With ``--embed``, also stores the
     report under ``provenance.validation.convergence`` of each given dataset.
+    Repeat ``--near-mesh`` three times to set coarse, selected and fine sizes.
+
+    Raises:
+        ValueError: If the meshes are unordered or the layout or depth is invalid.
     """
+    if layout_variant not in VARIANTS["layout"]:
+        raise ValueError(f"Unknown layout {layout_variant!r}")
+    if not 0 <= silicon_depth < float("inf"):
+        raise ValueError("silicon_depth must be finite and non-negative")
+    mesh_sizes = near_mesh or list(CONVERGENCE.values())
+    if len(mesh_sizes) != 3 or not 0 < mesh_sizes[2] < mesh_sizes[1] < mesh_sizes[0]:
+        raise ValueError("Provide three near meshes in decreasing size order")
+    profiles = dict(zip(CONVERGENCE, mesh_sizes, strict=True))
+    selected_settings = replace(
+        SETTINGS,
+        near_mesh=profiles["selected"],
+        domain_pad=domain_pad,
+        far_mesh=far_mesh,
+    )
+    if embed and (
+        layout_variant != "intrinsic" or silicon_depth or selected_settings != SETTINGS
+    ):
+        raise ValueError("Embedding requires the shipped intrinsic layout and settings")
     point = {axis: [values[0]] for axis, values in GRID.items()}
     cases: dict[str, dict] = {}
     for recipe, case in ((RECIPE, "excluded"), (CHANNEL_RECIPE, "channel")):
         cases[case] = {"terminals": list(recipe.terminals), "profiles": {}}
-        for profile, near in CONVERGENCE.items():
-            settings = replace(SETTINGS, near_mesh=near)
+        for profile, near in profiles.items():
+            settings = replace(selected_settings, near_mesh=near)
             logger.info(f"{case} {profile}: settings={settings}")
             if dry_run:
                 continue
@@ -325,7 +383,22 @@ def convergence(
                 replace(
                     recipe,
                     name=f"{recipe.name}_{profile}",
-                    variants={"layout": ["intrinsic"]},
+                    variants={"layout": [layout_variant]},
+                    geometry=partial(
+                        geometry, channel=case == "channel", silicon_depth=silicon_depth
+                    ),
+                    provenance=recipe.provenance
+                    | {
+                        "silicon_depth_um": silicon_depth,
+                        **(
+                            {
+                                "back_gate": f"PEC reference plate {silicon_depth:g} um below the oxide, "
+                                "separated by dielectric silicon; natural outer boundaries"
+                            }
+                            if silicon_depth
+                            else {}
+                        ),
+                    },
                 ),
                 grid=point,
                 output=output / case / profile,
@@ -338,7 +411,7 @@ def convergence(
             )
             # One point: index the two single-value channel axes
             row = {
-                name: data.grid(name, layout="intrinsic").values[0, 0]
+                name: data.grid(name, layout=layout_variant).values[0, 0]
                 for name in ("maxwell_capacitance", "solver_relative_residual")
             }
             cases[case]["profiles"][profile] = {
@@ -353,19 +426,20 @@ def convergence(
             cases["excluded"]["profiles"][profile]["maxwell_capacitance_f"],
             cases["channel"]["profiles"][profile]["maxwell_capacitance_f"],
         )
-        for profile in CONVERGENCE
+        for profile in profiles
     }
     changes = {
         name: abs(values["fine"][name] / values["selected"][name] - 1)
         for name in CONVERGENCE_TOLERANCES
     }
     report = {
-        "scope": "intrinsic layout, default channel; order, domain and far mesh fixed",
+        "scope": f"{layout_variant} layout, default channel; order, domain and far mesh fixed",
+        "silicon_depth_um": silicon_depth,
         "profiles": {
-            profile: {"near_mesh": near} for profile, near in CONVERGENCE.items()
+            profile: {"near_mesh": near} for profile, near in profiles.items()
         },
         "selected_profile": "selected",
-        "settings": asdict(SETTINGS),
+        "settings": asdict(selected_settings),
         "cases": cases,
         "capacitances_f": values,
         "relative_changes": changes,

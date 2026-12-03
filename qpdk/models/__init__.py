@@ -27,6 +27,7 @@ from qpdk.models.inductor import (
 from qpdk.models.jofet_capacitance import (
     jofet_capacitances,
     jofet_gate_capacitances,
+    jofet_gate_ground_capacitances,
 )
 from qpdk.models.junction import (
     josephson_junction,
@@ -294,6 +295,7 @@ __all__ = [
     "interdigital_capacitor",
     "jofet_capacitances",
     "jofet_gate_capacitances",
+    "jofet_gate_ground_capacitances",
     "josephson_junction",
     "josephson_junction_array",
     "launcher",

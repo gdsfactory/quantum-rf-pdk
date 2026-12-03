@@ -17,7 +17,11 @@ from qpdk.models.datasets import (
     sweep,
 )
 from qpdk.models.datasets.generate import write
-from qpdk.models.jofet_capacitance import jofet_capacitances, jofet_gate_capacitances
+from qpdk.models.jofet_capacitance import (
+    jofet_capacitances,
+    jofet_gate_capacitances,
+    jofet_gate_ground_capacitances,
+)
 
 GRID = {"channel_length": [0.2, 0.5], "channel_width": [10.0, 30.0]}
 VARIANTS = {"layout": ["intrinsic", "access"]}
@@ -126,6 +130,78 @@ def test_gate_limits(datasets: dict[str, Dataset]) -> None:
         channel_dataset=datasets["channel_dataset"],
     )
     np.testing.assert_allclose(empty, [c_dg, c_sg], rtol=1e-6)
+
+
+@pytest.mark.parametrize("layout", VARIANTS["layout"])
+def test_grounded_gate_input_at_sheet_limits(
+    datasets: dict[str, Dataset], layout: str
+) -> None:
+    empty, ideal = jax.jit(
+        lambda width: jofet_gate_ground_capacitances(
+            channel_length=POINT["channel_length"],
+            channel_width=width,
+            layout=layout,
+            **datasets,
+        )
+    )(POINT["channel_width"])
+    excluded_matrix = excluded(**POINT, layout=layout)
+    channel_matrix = channel(**POINT, layout=layout)
+    np.testing.assert_allclose(
+        [empty, ideal], [excluded_matrix[-1].sum(), channel_matrix[-1].sum()], rtol=1e-6
+    )
+    for c_q, c_ground, matrix in (
+        (0.0, empty, excluded_matrix),
+        (jnp.inf, ideal, channel_matrix),
+    ):
+        c_gd, c_gs = jofet_gate_capacitances(
+            quantum_capacitance=c_q, **POINT, layout=layout, **datasets
+        )
+        np.testing.assert_allclose(c_gd + c_gs + c_ground, matrix[-1, -1], rtol=1e-6)
+
+
+def test_invalid_quantum_capacitance_is_nan(datasets: dict[str, Dataset]) -> None:
+    evaluate = jax.jit(
+        lambda c_q: jofet_gate_capacitances(
+            quantum_capacitance=c_q,
+            **POINT,
+            dataset=datasets["dataset"],
+            channel_dataset=datasets["channel_dataset"],
+        )
+    )
+    c_gd, c_gs = evaluate(jnp.array([-jnp.inf, -20.7e-15, jnp.nan, 0.0, jnp.inf]))
+    for values in (c_gd, c_gs):
+        assert bool(jnp.all(jnp.isnan(values[:3])))
+        assert bool(jnp.all(jnp.isfinite(values[3:])))
+
+
+@pytest.mark.parametrize("factor", [1.0, 0.75], ids=["zero_share", "negative_share"])
+def test_sheet_share_limits(
+    tmp_path: Path, datasets: dict[str, Dataset], factor: float
+) -> None:
+    def channel_matrix(
+        channel_length: float, channel_width: float, layout: str
+    ) -> np.ndarray:
+        matrix = excluded(channel_length, channel_width, layout)
+        mutual = factor * -matrix[-1, :-1].sum()
+        return np.array([[25e-15 + mutual, -mutual], [-mutual, 30e-15 + mutual]])
+
+    data = build(tmp_path, "test_sheet_share", ("channel", "g"), channel_matrix)
+    c_q = jnp.array([0.0, 10e-15, jnp.inf])
+    values = jax.jit(
+        lambda q: jofet_gate_capacitances(
+            quantum_capacitance=q,
+            **POINT,
+            dataset=datasets["dataset"],
+            channel_dataset=data,
+        )
+    )(c_q)
+    if factor < 1.0:
+        assert bool(jnp.all(jnp.isnan(jnp.asarray(values))))
+    else:
+        c_dg, c_sg = -excluded(**POINT, layout="intrinsic")[:2, 2]
+        np.testing.assert_allclose(
+            values, np.broadcast_to([[c_dg], [c_sg]], (2, 3)), rtol=1e-6, atol=0.0
+        )
 
 
 @settings(deadline=None, max_examples=25)

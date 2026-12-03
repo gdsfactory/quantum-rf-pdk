@@ -299,15 +299,23 @@ in ``qpdk/models/datasets/recipes/``.
       - :math:`C_\text{dg}`, :math:`C_\text{sg}`, :math:`C_\text{ds}` in F, graphene
         excluded
       - ``channel_length``, ``channel_width``; ``layout`` is ``intrinsic`` or ``access``
-      - Default channel only. Ground is the doped-silicon back gate. :math:`C_\text{ds}`
-        is the contact metal alone; the junction capacitance is a separate input
+      - Default channel only. The reference is an ideal grounded back-gate plate.
+        :math:`C_\text{ds}` is the contact contribution. Add the junction capacitance
+        separately
     - - ``jofet_gate_capacitances(quantum_capacitance=inf)``
       - ``jofet_palace``, ``jofet_channel_palace``
-      - Gate loading :math:`C_\text{gd}`, :math:`C_\text{gs}` in F: each contact's own
-        term plus half the sheet term
+      - Gate-to-drain and gate-to-source mutual terms :math:`C_\text{gd}` and
+        :math:`C_\text{gs}` in F
       - same as above, plus ``quantum_capacitance`` in F
-      - :math:`C_\text{q}` in series with the sheet share only; ``inf`` is the ideal
-        channel and ``0`` the graphene-excluded lower bound
+      - :math:`C_\text{q}` is in series with the sheet share. The mutual sum matches the
+        ideal-channel value at ``+inf`` and the graphene-excluded value at ``0``
+    - - ``jofet_gate_ground_capacitances()``
+      - ``jofet_palace``, ``jofet_channel_palace``
+      - Gate-to-reference branches in F for the graphene-excluded and ideal-channel
+        cases
+      - ``channel_length``, ``channel_width``, ``layout``
+      - With drain and source grounded, add each branch to the corresponding mutual sum
+        to recover the Maxwell diagonal :math:`C_{gg}`
     - - ``flipmon_readout_coupon_model()``
       - ``flipmon_readout_coupon_palace``
       - Ports ``island_a``, ``island_b``, ``readout``, ``feedline``, ``top_pad``
@@ -410,22 +418,30 @@ JoFET validation
 The bundled ``jofet_palace`` and ``jofet_channel_palace`` datasets hold the default
 :func:`~qpdk.cells.jofet` and :func:`~qpdk.cells.jofet_gate_access` channels, 0.35 µm by
 20 µm. For the intrinsic layout, :math:`C_\text{dg} = 7.83\,\text{fF}`,
-:math:`C_\text{sg} = 7.83\,\text{fF}` and :math:`C_\text{ds} = 0.061\,\text{fF}`, so the
-contact metal alone loads the gate with :math:`C_\text{metal} = 15.66\,\text{fF}`. The
-ideal channel raises that to :math:`C_\text{geo} = 26.23\,\text{fF}`, a sheet share of
-10.58 fF. In the access layout the gate terms differ by under 0.1%, while
-:math:`C_\text{ds}` rises to 0.069 fF.
+:math:`C_\text{sg} = 7.83\,\text{fF}` and :math:`C_\text{ds} = 0.061\,\text{fF}`. The
+gate-to-signal mutual sum rises from 15.66 fF with graphene excluded to 26.23 fF with
+the ideal channel. The difference is the 10.58 fF sheet share. The access leads have
+little effect on the two gate-to-signal mutual terms, but they increase the
+gate-to-reference capacitance. With the signal terminals grounded, the access layout has
+a gate input capacitance of 24.68 fF with graphene excluded and 33.44 fF with the ideal
+channel.
 
 A mesh study on the intrinsic layout re-solved both cases at 0.1 µm and 0.035 µm
 near-device meshes. From the shipped 0.05 µm mesh to the finer one, :math:`C_\text{dg}`
 and :math:`C_\text{sg}` moved by 1.7% and :math:`C_\text{geo}` by 0.93%, inside the 5%
-tolerances set before the study ran. That gate bounds drift, not error: the three meshes
-converge at an observed order of about 0.7, as expected at the metal edges, and a
-Richardson extrapolation puts the shipped :math:`C_\text{dg}` and :math:`C_\text{geo}`
-about 8% and 5% above their mesh limits of 7.25 fF and 25.1 fF. The sheet share, about
-10.6 fF, is the same in both. The outer domain walls are natural boundaries, not ground,
-so the values depend weakly on the 4 µm padding. The report sits in both datasets under
-``provenance.validation.convergence``.
+tolerances set before the study ran. Fitting the three meshes gives an observed order of
+about 0.7 and Richardson estimates of 7.25 fF for :math:`C_\text{dg}` and 25.1 fF for
+:math:`C_\text{geo}`. The shipped values are about 8% and 5% above those estimates. The
+shipped and extrapolated sheet shares both round to 10.6 fF. The study kept the 4 µm
+lateral and vertical padding fixed, with natural outer boundary conditions. Both
+datasets include the report under ``provenance.validation.convergence``.
+
+The shipped model places an ideal grounded PEC plate directly below the 90 nm oxide. The
+weakly doped Si substrate in the reference process shows freeze-out at cryogenic
+temperatures :cite:`generalovWaferscaleCMOScompatibleGraphene2024`. To test sensitivity
+to that assumption, pass ``--silicon-depth`` to the recipe's ``convergence`` subcommand.
+This inserts dielectric silicon between the oxide and the reference plate. Use the same
+layout and domain padding for the comparison with zero silicon depth.
 
 The gatemon test chip
 =====================

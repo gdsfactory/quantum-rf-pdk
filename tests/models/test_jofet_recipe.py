@@ -62,6 +62,50 @@ def test_terminals(module: dict, name: str, layout: str) -> None:
         }
 
 
+@pytest.mark.parametrize("channel", [False, True], ids=["excluded", "ideal_channel"])
+def test_silicon_control_moves_ground_below_substrate(
+    module: dict, channel: bool
+) -> None:
+    point = {**POINT, "layout": "access"}
+    settings = module["SETTINGS"]
+    geometry = module["geometry"]
+    baseline = geometry(point, settings, 1, channel=channel)
+    zero = geometry(point, settings, 1, channel=channel, silicon_depth=0.0)
+    assert zero.mesh_inputs == baseline.mesh_inputs
+    reference = baseline.mesh_inputs["stack"]
+    reference_oxide = next(d for d in reference["dielectrics"] if d["name"] == "oxide")
+    assert all(d["name"] != "silicon" for d in reference["dielectrics"])
+    assert reference["layers"]["backgate"]["zmax"] == pytest.approx(
+        reference_oxide["zmin"]
+    )
+
+    depth = 2.0
+    control = geometry(point, settings, 1, channel=channel, silicon_depth=depth)
+    assert control.terminal_ports == baseline.terminal_ports
+    assert control.mesh_inputs["silicon_depth_um"] == depth
+    stack = control.mesh_inputs["stack"]
+    silicon = next(d for d in stack["dielectrics"] if d["name"] == "silicon")
+    ground = stack["layers"]["backgate"]
+    assert silicon["material"] == "silicon"
+    assert stack["materials"]["silicon"]["permittivity"] == pytest.approx(
+        settings.permittivity
+    )
+    assert silicon["zmax"] == pytest.approx(reference_oxide["zmin"])
+    assert silicon["zmax"] - silicon["zmin"] == pytest.approx(depth)
+    assert ground["zmax"] == pytest.approx(silicon["zmin"])
+    assert ground["thickness"] == pytest.approx(
+        reference["layers"]["backgate"]["thickness"]
+    )
+
+
+@pytest.mark.parametrize("depth", [-0.1, float("inf"), float("nan")])
+def test_rejects_invalid_silicon_depth(module: dict, depth: float) -> None:
+    with pytest.raises(ValueError, match="silicon_depth"):
+        module["geometry"](
+            {**POINT, "layout": "intrinsic"}, module["SETTINGS"], 1, silicon_depth=depth
+        )
+
+
 def test_rejects_nonpositive(module: dict) -> None:
     recipe = module["RECIPE"]
     with pytest.raises(ValueError, match="positive"):
