@@ -192,10 +192,10 @@ print(
 # device is not: its resistance peak sits 0.5 V and its critical-current
 # minimum 1 V below $V_\text{Dir}$. Between −11 V and 0 V the model resistance
 # runs 9 % to 24 % above the data, and near −13 V the model critical current is
-# up to about 70 % too high. The Stewart-McCumber parameter
-# $\beta_\text{c} = 2 e I_\text{c} R_\text{n}^2 C_\text{j} / \hbar$ stays below
-# 0.9 with the default $C_\text{j} = 100\,\text{fF}$, so hysteresis is small
-# but not absent near the Dirac point
+# up to about 70 % too high. With the default $C_\text{j} = 100\,\text{fF}$,
+# the Stewart-McCumber parameter
+# $\beta_\text{c} = 2 e I_\text{c} R_\text{n}^2 C_\text{j} / \hbar$ peaks near
+# the Dirac point and stays below 0.9 over the plotted gate range
 # {cite:p}`stewartCurrentVoltageCharacteristicsJosephson1968,McCumber1968`.
 
 # %% [markdown]
