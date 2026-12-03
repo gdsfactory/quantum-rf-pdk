@@ -298,13 +298,14 @@ fig.suptitle("JoFET model fitted to TG#2, with held-out points")
 show_plot()
 
 # %% [markdown]
-# The fit moves $V_\text{Dir}$ below the default towards the measured
-# resistance peak and lowers $R_\text{c}$, $\mu$ and $\alpha$. It cuts the
-# error on the interpolation points to well under half, but above
-# $2\,\text{V}$ it is worse than the defaults: the symmetric model cannot follow the
-# asymmetric hole side near the Dirac point and the electron-side tail at
-# the same time, and a fit restricted to one side buys accuracy there at the
-# cost of the other. Fit over the gate range the circuit will use, and judge
+# The defaults are already a least-squares fit to every point, so this fit,
+# restricted to $V_\text{g} \le 2\,\text{V}$, has little left to gain. It
+# lowers $R_\text{c}$, $\mu$ and $\alpha$ and raises $n_\text{r}$. On the
+# interpolation points it cuts the $I_\text{c}$ error by about a fifth and
+# leaves the $R_\text{n}$ error about the same, but above $2\,\text{V}$ both
+# errors grow: the symmetric model cannot follow the asymmetric hole side
+# near the Dirac point and the electron-side tail at the same time, and a fit
+# restricted to one side buys accuracy there at the cost of the other. Fit over the gate range the circuit will use, and judge
 # the fit on held-out points rather than on the fit residual.
 
 # %% [markdown]
