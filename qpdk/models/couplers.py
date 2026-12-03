@@ -163,6 +163,10 @@ class _GroundStripLookup:
                 lo, hi = lo - tolerance, hi + tolerance
             inside &= (value >= lo) & (value <= hi)
         grounded = jnp.where(inside[..., None, None], grounded, jnp.nan)
+        # A concrete positive strip uses only the grounded branch, so the etched
+        # interpolation, which costs as much again, does not have to run.
+        if strip.ndim == 0 and not isinstance(strip, jax.core.Tracer) and strip > 0:
+            return grounded
         etched = self._etched(width=width, cpw_gap=cpw_gap, gap=gap)
         return jnp.where((strip <= 0)[..., None, None], etched, grounded)
 
