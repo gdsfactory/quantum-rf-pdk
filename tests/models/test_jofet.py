@@ -13,14 +13,17 @@ from hypothesis import given, settings
 from numpy.testing import assert_allclose
 from scipy.stats import spearmanr
 
-from qpdk.models.constants import e
+from qpdk.models.constants import e, h, ħ
 from qpdk.models.jofet import (
     JofetParameters,
+    graphene_quantum_capacitance,
     jofet_carrier_density,
     jofet_critical_current,
+    jofet_gate_capacitance,
     jofet_normal_resistance,
     jofet_stewart_mccumber,
     rsj_mean_voltage,
+    stewart_mccumber,
 )
 from qpdk.simulation.vacask import VACASK_MODELS_DIR
 
@@ -122,6 +125,66 @@ def test_rsj_gradient_is_finite() -> None:
     )
     assert bool(jnp.all(jnp.isfinite(grad)))
     assert_allclose(grad[:3], 0)
+
+
+def test_quantum_capacitance_hand_value() -> None:
+    """C_q at the residual density, worked out by hand, and its sqrt(n) scaling."""
+    c_q = graphene_quantum_capacitance(P.residual_density)
+    assert_allclose(c_q * P.gate_length * P.width, 208.9e-15, rtol=1e-3)
+    assert_allclose(graphene_quantum_capacitance(4 * P.residual_density), 2 * c_q)
+
+
+def test_quantum_capacitance_matches_density_of_states() -> None:
+    """C_q = e² D(E_F) with the Dirac density of states D = 2 E_F / (π (ħ v_F)²)."""
+    n, v_f = 1e16, 1e6
+    e_f = ħ * v_f * np.sqrt(np.pi * n)
+    assert_allclose(
+        graphene_quantum_capacitance(n, v_f),
+        e**2 * 2 * e_f / (np.pi * (ħ * v_f) ** 2),
+        rtol=1e-12,
+    )
+
+
+@settings(deadline=None)
+@given(vg=GATE, c_geo=st.floats(min_value=1e-16, max_value=1e-12))
+def test_gate_capacitance_series_limits(vg: float, c_geo: float) -> None:
+    """The series C is below both parts and tends to each when the other is large."""
+    c_q = graphene_quantum_capacitance(jofet_carrier_density(vg)) * (
+        P.gate_length * P.width
+    )
+    c_g = float(jofet_gate_capacitance(vg, c_geo))
+    assert c_g < min(c_geo, float(c_q))
+    assert_allclose(c_g, c_geo * c_q / (c_geo + c_q), rtol=1e-12)
+    assert_allclose(jofet_gate_capacitance(vg, 1e-3), c_q, rtol=1e-6)
+    assert_allclose(jofet_gate_capacitance(vg, c_geo * 1e-9), c_geo * 1e-9, rtol=1e-6)
+
+
+def test_gate_capacitance_is_smallest_at_dirac_point() -> None:
+    """The quantum capacitance, and so the gate loading, is lowest at V_Dir."""
+    vg = jnp.linspace(-15.0, 10.0, 251)
+    c_g = jofet_gate_capacitance(vg, 10e-15)
+    assert_allclose(vg[jnp.argmin(c_g)], P.dirac_voltage, atol=0.1)
+
+
+@settings(deadline=None)
+@given(
+    ic=st.floats(min_value=1e-9, max_value=1e-3),
+    r=st.floats(min_value=0.1, max_value=1e4),
+    c=st.floats(min_value=1e-16, max_value=1e-10),
+)
+def test_stewart_mccumber_scaling(ic: float, r: float, c: float) -> None:
+    """β_c = 2π Ic R² C / Φ0: linear in Ic and C, quadratic in R."""
+    beta = float(stewart_mccumber(ic, r, c))
+    assert_allclose(beta, 2 * np.pi * ic * r**2 * c / (h / (2 * e)), rtol=1e-12)
+    assert_allclose(stewart_mccumber(ic, 2 * r, c), 4 * beta, rtol=1e-12)
+    assert_allclose(stewart_mccumber(2 * ic, r, 3 * c), 6 * beta, rtol=1e-12)
+
+
+def test_stewart_mccumber_unity_at_plasma_damping() -> None:
+    """β_c = 1 exactly when R C equals 1 / ω_p, the junction plasma frequency."""
+    ic, c = 1e-6, 100e-15
+    omega_p = np.sqrt(2 * e * ic / (ħ * c))
+    assert_allclose(stewart_mccumber(ic, 1 / (omega_p * c), c), 1.0, rtol=1e-12)
 
 
 def test_jit_vmap_and_grad() -> None:
