@@ -25,6 +25,7 @@ from qpdk.models.jofet import (
     JofetParameters,
     jofet_critical_current,
     jofet_normal_resistance,
+    rsj_mean_voltage,
 )
 from qpdk.models.waveguides import straight
 from qpdk.simulation.vacask import (
@@ -620,6 +621,51 @@ def test_jofet_small_signal_vs_gate() -> None:
         )
         np.testing.assert_allclose(group["d"], 1 / admittance, rtol=1e-5)
         np.testing.assert_allclose(group["vg:flow(br)"], 0, atol=1e-12)
+
+
+@pytest.mark.vacask
+def test_jofet_transient_matches_rsj_limit() -> None:
+    """With cj = 0 the running-state mean voltage is Rn sqrt(I^2 - Ic^2).
+
+    The bias ramps up over 0.5 ns and then holds. Without capacitance the
+    phase grows monotonically, so the mean voltage follows from the time the
+    phase takes to advance by a whole number of 2 pi slips.
+    """
+    ratios, rise, stop, step = [1.5, 3.0], 0.5e-9, 3.5e-9, 0.1e-12
+    ic = float(jofet_critical_current(0.0))
+    rn = float(jofet_normal_resistance(0.0))
+    lines = ["model isource isource", "model vsource vsource", "model jofet jofet"]
+    lines.append("vg (g 0) vsource dc=0")
+    for k, ratio in enumerate(ratios):
+        wave = format_value([0, 0, rise, ratio * ic, stop, ratio * ic])
+        lines += [
+            f'ib{k} (0 d{k}) isource type="pwl" wave={wave}',
+            f"x{k} (d{k} 0 g) jofet cj=0",
+        ]
+    netlist = Netlist(
+        "JoFET RSJ limit",
+        loads=["jofet.va"],
+        circuit="\n".join(lines),
+        control=f"""
+            {OPTIONS}
+            analysis tran1 tran stop={stop!r} step={step!r} maxstep={step!r} \\
+                icmode="op"
+        """,
+    )
+    tran = Vacask.find().run(netlist)["tran1"]
+    time = tran["time"].real
+    settled = time > 1e-9
+    for k, ratio in enumerate(ratios):
+        phase = tran[f"x{k}:ph"].real[settled]
+        slips = np.floor((phase[-1] - phase[0]) / (2 * np.pi))
+        assert slips >= 20
+        start, end = np.interp(
+            [phase[0], phase[0] + 2 * np.pi * slips], phase, time[settled]
+        )
+        mean_voltage = PHI_0 * slips / (end - start)
+        np.testing.assert_allclose(
+            mean_voltage, float(rsj_mean_voltage(ratio * ic, ic, rn)), rtol=1e-4
+        )
 
 
 @pytest.mark.vacask
