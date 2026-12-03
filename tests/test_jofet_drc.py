@@ -80,7 +80,10 @@ def jofet_drc(
     # A width check sees only overlap that exists, so a contact that touches
     # the graphene, or borders the channel, without overlap is flagged too.
     no_graphene = contact.interacting(graphene).not_overlapping(graphene)
-    no_gate = contact.interacting(channel).not_overlapping(gate)
+    # Gate overlap counts only from the gate that covers the channel, so that
+    # a floating gate island on a contact cannot satisfy it.
+    driven = gate.interacting(channel)
+    no_gate = contact.interacting(channel).not_overlapping(driven)
     markers = {
         "GR.O.1": (graphene & contact).width_check(_dbu(GR_O_1)).polygons(1)
         + no_graphene,
@@ -88,7 +91,7 @@ def jofet_drc(
         + (channel - gap),
         "GR.C.1": bypass,
         "GRC.S.1": spacing.polygons(1),
-        "TG.O.1": (gate & contact).width_check(_dbu(TG_O_1)).polygons(1) + no_gate,
+        "TG.O.1": (driven & contact).width_check(_dbu(TG_O_1)).polygons(1) + no_gate,
         "TG.E.1": side.enclosed_check(gate.edges(), _dbu(TG_E_1)).polygons(1),
         "TG.C.1": channel - gate,
     }
@@ -205,6 +208,22 @@ def test_overlap_rules_flag_missing_overlap() -> None:
 
     gate_to_edge = gate - _box(x, -12.0, 1.0, 12.0)
     assert set(jofet_drc(graphene, contact, gate_to_edge)) == {"TG.O.1"}
+
+
+def test_tg_o_1_ignores_a_floating_gate_island() -> None:
+    """Gate metal not connected to the channel gate gives no overlap.
+
+    The gate is trimmed back off the drain, which fails on its own, and a
+    separate gate rectangle sits on the drain instead.
+    """
+    graphene, contact, gate = _layers(jofet())
+    trimmed = gate - _box(0.175, -12.0, 1.0, 12.0)
+    island = _box(0.8, -2.0, 1.1, 2.0)
+
+    assert set(jofet_drc(graphene, contact, trimmed)) == {"TG.O.1"}
+    markers = jofet_drc(graphene, contact, trimmed + island)
+    assert set(markers) == {"TG.O.1"}
+    assert markers["TG.O.1"].bbox().left == _dbu(0.175)
 
 
 def test_grc_s_1_checks_metal_next_to_the_channel() -> None:

@@ -135,7 +135,8 @@ The graphene JoFET cells need the rules below. They are proposals and the hosted
 The channel is the graphene not under a contact. It must lie between the facing edges of two contacts at most 2 µm
 apart; graphene anywhere else fails `GR.E.1`. There is no channel marker layer, and the gate oxide is a blanket ALD film
 with no mask, so no rule checks it. `GR.O.1` and `TG.O.1` also fail when the overlap is missing, not only when it is
-short. The overlap and enclosure limits are half of what `jofet` draws by default, and `TG.E.1` and `GRC.S.1` are round
+short. `TG.O.1` counts only the gate that covers the channel, so a floating gate island on a contact does not satisfy
+it. The overlap and enclosure limits are half of what `jofet` draws by default, and `TG.E.1` and `GRC.S.1` are round
 values below the defaults. None comes from the process paper, so confirm them with the fab.
 
 Limits of the proposal:
