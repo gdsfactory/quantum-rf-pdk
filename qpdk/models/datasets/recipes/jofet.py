@@ -1,0 +1,401 @@
+# /// script
+# requires-python = "~=3.12.0"
+# dependencies = [
+#   "qpdk[models] @ git+https://github.com/gdsfactory/quantum-rf-pdk.git@e0d35cc1054876cfc0c3758c54c4c258e0958543",
+#   "typer>=0.24,<1",
+#   "gsim[meshwell] @ git+https://github.com/nikosavola/gsim.git@946c3973b6311f0a4a3cf3bd601336ad7a186dfb",
+# ]
+# ///
+r"""Gate, source and drain capacitances of the graphene JoFET.
+
+A Palace electrostatic solve of :func:`~qpdk.cells.jofet` (``intrinsic``) or
+:func:`~qpdk.cells.jofet_gate_access` (``access``), with the films of
+:func:`~qpdk.tech.get_jofet_layer_stack`. The device is tens of micrometres
+across, far below the on-chip wavelength, so it couples as a lumped
+capacitance network.
+
+Two datasets bound how the graphene sheet takes part:
+
+``jofet_palace`` (graphene excluded)
+    Terminals ``d``, ``s`` and ``g``. The graphene is left out, so the gate
+    sees only the contact metal. This gives :math:`C_\text{dg}`,
+    :math:`C_\text{sg}`, the contact-to-contact :math:`C_\text{ds}` and the
+    lower bound on gate loading, :math:`C_\text{metal} = C_\text{dg} +
+    C_\text{sg}`.
+``jofet_channel_palace`` (ideal channel)
+    Terminals ``channel`` and ``g``. The graphene is a zero-thickness PEC sheet
+    over the drawn channel, joined to both contacts. This gives the geometric
+    gate capacitance :math:`C_\text{geo}` to the channel and contacts together.
+
+The real sheet sits between these limits: its finite quantum capacitance
+:math:`C_\text{q}` acts in series with the sheet share
+:math:`C_\text{sheet} = C_\text{geo} - C_\text{metal}` only. The ideal sheet
+ends at the contact edges, where the contacts take over; graphene under the
+contacts is screened by them and is not drawn.
+
+Ground is the doped silicon wafer below the thermal oxide, drawn as a PEC plate
+under the whole domain. The outer domain walls are not grounded: they carry
+the natural (zero normal field) condition, so the result depends weakly on the
+``domain_pad`` clearance. The films are planar, as in the layer stack: a blanket
+65 nm :math:`\text{Al}_2\text{O}_3` level, with the gate on top and its stem
+down to 32 nm over the channel. The gate is two conductor layers on one
+terminal. No other conductor, package or substrate below the plate is
+included, so this is a device-level result, not a chip-level one.
+
+Preview with ``uv run --script qpdk/models/datasets/recipes/jofet.py --dry-run``
+and add ``channel`` as the first argument for the ideal-channel dataset. The
+``convergence`` subcommand runs the mesh study and, with ``--embed``, stores its
+report in the generated datasets.
+Generate disjoint grids with ``--shard``/``--shards`` and merge with repeated
+``--merge-shards`` arguments only after every shard succeeds.
+"""
+
+import json
+import sys
+from collections.abc import Callable
+from dataclasses import asdict, replace
+from functools import partial
+from pathlib import Path
+from typing import Annotated, Any
+
+import gdsfactory as gf
+import typer
+from _experiment import (
+    Geometry,
+    Recipe,
+    Settings,
+    generate,
+    run_cli,
+    stack_geometry,
+)
+
+from qpdk import PDK, logger
+from qpdk.cells import jofet, jofet_gate_access
+from qpdk.models.datasets import Dataset
+from qpdk.models.datasets.generate import write
+from qpdk.tech import LAYER, get_jofet_layer_stack, material_properties
+
+GRID = {
+    "channel_length": [0.35],
+    "channel_width": [20.0],
+}
+"""Channel axes in µm; the default :func:`~qpdk.cells.jofet` point."""
+VARIANTS = {"layout": ["intrinsic", "access"]}
+SETTINGS = Settings(near_mesh=0.05, far_mesh=4.0, domain_pad=4.0, order=2)
+TERMINALS = ("d", "s", "g")
+CHANNEL_TERMINALS = ("channel", "g")
+PLATE_MARGIN = 2.0
+"""Back-gate plate extent beyond the device, in µm."""
+PLATE_THICKNESS = 0.05
+"""Back-gate plate thickness below the oxide, in µm."""
+SHEET_THICKNESS = 0.002
+"""Nominal ideal-channel thickness in µm; gsim meshes it as a planar sheet."""
+
+
+def _levels() -> dict[str, tuple[float, float]]:
+    """Return ``(zmin, zmax)`` of the JoFET stack levels, in µm."""
+    stack = get_jofet_layer_stack()
+    return {
+        name: (level.zmin, level.zmin + level.thickness)
+        for name, level in stack.layers.items()
+        if name != "Substrate"
+    }
+
+
+def layout(point: dict[str, float | str]) -> dict[str, gf.kdb.Region]:
+    """Build the cell and return its contact, gate, stem and channel regions.
+
+    Returns:
+        Regions ``d``, ``s``, ``gate``, ``stem`` and ``sheet``.
+
+    Raises:
+        ValueError: If a dimension is not positive, the layout is unknown or
+            the contacts do not split into source and drain.
+    """
+    length, width = point["channel_length"], point["channel_width"]
+    if min(length, width) <= 0:
+        raise ValueError("Channel length and width must be positive")
+    PDK.activate()
+    if point["layout"] == "intrinsic":
+        cell = jofet(channel_length=length, channel_width=width)
+    elif point["layout"] == "access":
+        cell = jofet_gate_access(channel_length=length, channel_width=width)
+    else:
+        raise ValueError(f"Unknown layout {point['layout']!r}")
+    dbu = cell.kcl.dbu
+    contacts = cell.get_region(LAYER.GRAPHENE_CONTACT).merged()
+    if contacts.count() != 2:
+        raise ValueError("Expected separate source and drain contacts")
+    d, s = (
+        gf.kdb.Region(polygon)
+        for polygon in sorted(contacts.each(), key=lambda p: -p.bbox().center().x)
+    )
+    gate = cell.get_region(LAYER.TOP_GATE).merged()
+    levels = _levels()
+    # TopGateChannel: TOP_GATE outside the contacts grown by the ALD film
+    t_ald = levels["GateOxide"][1] - levels["GrapheneContact"][1]
+    stem = (gate - contacts.sized(round(t_ald / dbu))).merged()
+    # Graphene under the contacts is screened by them and is not drawn, so
+    # the contact shells stay closed where the sheet meets them
+    sheet = (cell.get_region(LAYER.GRAPHENE) - contacts).merged()
+    return {"d": d, "s": s, "gate": gate, "stem": stem, "sheet": sheet}
+
+
+def _plate(regions: dict[str, gf.kdb.Region], dbu: float) -> gf.kdb.Region:
+    """Return the back-gate plate covering every region plus PLATE_MARGIN."""
+    box = gf.kdb.Region()
+    for region in regions.values():
+        box += region
+    return gf.kdb.Region(box.bbox().enlarged(round(PLATE_MARGIN / dbu)))
+
+
+def _with_joined(
+    mesh: Callable[[Any], None], joined: dict[str, str]
+) -> Callable[[Any], None]:
+    """Move the surfaces of each extra conductor layer onto its terminal.
+
+    gsim gives one terminal one layer. A conductor drawn in two touching layers
+    gets the second layer's surface groups renamed after meshing, so the
+    config generator assigns them to the first layer's terminal instead of
+    grounding them.
+
+    Returns:
+        The mesh callable with the renaming applied after meshing.
+    """
+
+    def wrapped(sim: Any) -> None:
+        mesh(sim)
+        groups = sim._last_mesh_result.groups
+        shells = groups["conductor_surfaces"]
+        planar = groups.get("pec_surfaces", {})
+        for extra, terminal in joined.items():
+            keys = [key for key in shells if key.rsplit("_", 1)[0] == extra]
+            if not keys and extra not in planar:
+                raise RuntimeError(f"gsim made no surface groups for {extra!r}")
+            for key in keys:
+                # Matched by the prefix before the last "_": "g_stemxy" -> "g"
+                shells[f"{terminal}_{key.replace('_', '')}"] = shells.pop(key)
+            if extra in planar:
+                # A planar (zero-thickness) layer is keyed by its bare name
+                shells[f"{terminal}_{extra}"] = planar.pop(extra)
+
+    return wrapped
+
+
+def geometry(
+    point: dict[str, float | str],
+    settings: Settings,
+    processes: int,
+    *,
+    channel: bool = False,
+) -> Geometry:
+    """Stack the contacts, gate and back gate in the JoFET films."""
+    parts = layout(point)
+    levels = _levels()
+    contact = levels["GrapheneContact"]
+    top = levels["TopGate"]
+    stem = levels["TopGateChannel"]
+    oxide = levels["Oxide"]
+    gate_oxide = levels["GateOxide"]
+    dbu = gf.kcl.dbu
+    plate = (_plate(parts, dbu), oxide[0] - PLATE_THICKNESS, oxide[0])
+    if channel:
+        if parts["sheet"].interacting(parts["d"]).interacting(parts["s"]).is_empty():
+            raise ValueError("The graphene does not reach both contacts")
+        electrodes = {
+            "channel": (parts["d"] + parts["s"], *contact),
+            "g": (parts["gate"], *top),
+            "stem": (parts["stem"], *stem),
+            # Thinner than gsim's 20 nm volume limit, so it is drawn as a
+            # planar PEC surface at its bottom: the graphene plane, on the
+            # contacts' bottom faces
+            "sheet": (parts["sheet"], contact[0], contact[0] + SHEET_THICKNESS),
+            "backgate": plate,
+        }
+        terminals = CHANNEL_TERMINALS
+        joined = {"stem": "g", "sheet": "channel"}
+    else:
+        electrodes = {
+            "d": (parts["d"], *contact),
+            "s": (parts["s"], *contact),
+            "g": (parts["gate"], *top),
+            "stem": (parts["stem"], *stem),
+            "backgate": plate,
+        }
+        terminals = TERMINALS
+        joined = {"stem": "g"}
+    result = stack_geometry(
+        electrodes,
+        terminals=terminals,
+        settings=settings,
+        processes=processes,
+        dielectrics=[
+            {"name": "oxide", "zmin": oxide[0], "zmax": oxide[1], "material": "sio2"},
+            {
+                "name": "gate_oxide",
+                "zmin": gate_oxide[0],
+                "zmax": gate_oxide[1],
+                "material": "al2o3",
+            },
+        ],
+    )
+    result.mesh_inputs["stack"]["materials"] |= {
+        "sio2": {"permittivity": material_properties["SiO2"]["relative_permittivity"]},
+        "al2o3": {
+            "permittivity": material_properties["Al2O3"]["relative_permittivity"]
+        },
+    }
+    result.mesh = _with_joined(result.mesh, joined)
+    result.mesh_inputs |= {"channel": channel, "joined_layers": joined}
+    return result
+
+
+PROVENANCE = {
+    "recipe_version": 1,
+    "issue": 1230,
+    "stack": "get_jofet_layer_stack(): 90 nm SiO2 on the back gate, 35 nm contacts, blanket 65 nm Al2O3 (eps_r 7), 55 nm top gate with its stem down to 32 nm over the channel",
+    "back_gate": f"PEC plate under the oxide, {PLATE_MARGIN:g} um beyond the device; the reference ground. Outer domain walls are natural (Neumann) boundaries, not ground",
+    "gate": "TopGate and TopGateChannel are one terminal",
+    "reduction": "C_dg = -C[d, g], C_sg = -C[s, g], C_ds = -C[d, s] (Maxwell). C_metal = C_dg + C_sg; C_sheet = C_geo - C_metal with C_geo = -C[channel, g] from jofet_channel_palace; C_gd = C_dg + S/2 and C_gs = C_sg + S/2 with S = (1/C_sheet + 1/C_q)^-1; the sheet-to-back-gate coupling is neglected in S",
+    "excluded_environment": "No package, chip ground plane, wiring beyond the drawn access leads or substrate below the back-gate plate. C_ds is the contact geometry only and does not include the junction capacitance",
+}
+RECIPE = Recipe(
+    name="jofet_palace",
+    script=Path(__file__),
+    grid=GRID,
+    terminals=TERMINALS,
+    geometry=geometry,
+    settings=SETTINGS,
+    description="JoFET drain, source and top gate over a back-gate plate, graphene excluded.",
+    reference_ground="back_gate",
+    variants=VARIANTS,
+    provenance=PROVENANCE | {"graphene": "Excluded; lower bound on gate loading"},
+)
+CHANNEL_RECIPE = replace(
+    RECIPE,
+    name="jofet_channel_palace",
+    terminals=CHANNEL_TERMINALS,
+    geometry=partial(geometry, channel=True),
+    description="JoFET top gate over an ideal conducting channel joined to both contacts.",
+    provenance=PROVENANCE
+    | {"graphene": "Planar PEC sheet over the drawn channel, joined to both contacts"},
+)
+
+CONVERGENCE = {"coarse": 0.1, "selected": SETTINGS.near_mesh, "fine": 0.035}
+"""Near-device mesh size in µm per profile of the intrinsic-layout study."""
+CONVERGENCE_TOLERANCES = {"C_dg": 0.05, "C_sg": 0.05, "C_ds": 0.2, "C_geo": 0.05}
+"""Largest relative change from ``selected`` to ``fine``; set before the study ran."""
+
+
+def reduce(excluded: Any, channel: Any) -> dict[str, float]:
+    """Return C_dg, C_sg, C_ds and C_geo from the two Maxwell matrices, in F."""
+    return {
+        "C_dg": -float(excluded[0][2]),
+        "C_sg": -float(excluded[1][2]),
+        "C_ds": -float(excluded[0][1]),
+        "C_geo": -float(channel[0][1]),
+    }
+
+
+def convergence(
+    dry_run: bool = False,
+    embed: Annotated[list[Path] | None, typer.Option()] = None,
+    output: Path = Path("build/datasets/jofet_convergence"),
+    workdir: Path = Path("build/palace/jofet_convergence"),
+    executable: Path | None = None,
+    sif: Path | None = None,
+    processes: Annotated[int, typer.Option(min=1)] = 4,
+    container_binary: str = "palace-x86_64.bin",
+) -> None:
+    """Solve the intrinsic default point per CONVERGENCE profile and both cases.
+
+    Writes ``report.json`` to ``output``. With ``--embed``, also stores the
+    report under ``provenance.validation.convergence`` of each given dataset.
+    """
+    point = {axis: [values[0]] for axis, values in GRID.items()}
+    cases: dict[str, dict] = {}
+    for recipe, case in ((RECIPE, "excluded"), (CHANNEL_RECIPE, "channel")):
+        cases[case] = {"terminals": list(recipe.terminals), "profiles": {}}
+        for profile, near in CONVERGENCE.items():
+            settings = replace(SETTINGS, near_mesh=near)
+            logger.info(f"{case} {profile}: settings={settings}")
+            if dry_run:
+                continue
+            data = generate(
+                replace(
+                    recipe,
+                    name=f"{recipe.name}_{profile}",
+                    variants={"layout": ["intrinsic"]},
+                ),
+                grid=point,
+                output=output / case / profile,
+                workdir=workdir / case / profile,
+                executable=executable,
+                sif=sif,
+                processes=processes,
+                container_binary=container_binary,
+                settings=settings,
+            )
+            # One point: index the two single-value channel axes
+            row = {
+                name: data.grid(name, layout="intrinsic").values[0, 0]
+                for name in ("maxwell_capacitance", "solver_relative_residual")
+            }
+            cases[case]["profiles"][profile] = {
+                "settings": asdict(settings),
+                "maxwell_capacitance_f": row["maxwell_capacitance"].tolist(),
+                "solver_relative_residual": float(row["solver_relative_residual"]),
+            }
+    if dry_run:
+        return
+    values = {
+        profile: reduce(
+            cases["excluded"]["profiles"][profile]["maxwell_capacitance_f"],
+            cases["channel"]["profiles"][profile]["maxwell_capacitance_f"],
+        )
+        for profile in CONVERGENCE
+    }
+    changes = {
+        name: abs(values["fine"][name] / values["selected"][name] - 1)
+        for name in CONVERGENCE_TOLERANCES
+    }
+    report = {
+        "scope": "intrinsic layout, default channel; order, domain and far mesh fixed",
+        "profiles": {
+            profile: {"near_mesh": near} for profile, near in CONVERGENCE.items()
+        },
+        "selected_profile": "selected",
+        "settings": asdict(SETTINGS),
+        "cases": cases,
+        "capacitances_f": values,
+        "relative_changes": changes,
+        "relative_tolerances": CONVERGENCE_TOLERANCES,
+        "convergence_passed": all(
+            changes[name] <= limit for name, limit in CONVERGENCE_TOLERANCES.items()
+        ),
+    }
+    output.mkdir(parents=True, exist_ok=True)
+    (output / "report.json").write_text(json.dumps(report, indent=2))
+    for name, value in values["selected"].items():
+        typer.echo(
+            f"{name}: {value * 1e15:.4f} fF, fine/selected - 1 = {changes[name]:+.2%}"
+        )
+    for location in embed or ():
+        data = Dataset(location)
+        provenance = data.metadata.provenance
+        validation = provenance.get("validation", {}) | {"convergence": report}
+        metadata = data.metadata.model_copy(
+            update={"provenance": provenance | {"validation": validation}}
+        )
+        write(location, metadata, data.scan().collect())
+
+
+if __name__ == "__main__":
+    if sys.argv[1:2] == ["convergence"]:
+        del sys.argv[1]
+        typer.run(convergence)
+    elif sys.argv[1:2] == ["channel"]:
+        del sys.argv[1]
+        run_cli(CHANNEL_RECIPE)
+    else:
+        run_cli(RECIPE)

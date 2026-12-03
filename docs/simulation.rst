@@ -294,6 +294,20 @@ in ``qpdk/models/datasets/recipes/``.
       - Electrostatic solve, since :math:`E_\text{J}` is gate-tuned rather than set by
         the geometry. ``readout`` is open, so do not add its self-capacitance to a
         distributed resonator
+    - - ``jofet_capacitances(layout="intrinsic")``
+      - ``jofet_palace``
+      - :math:`C_\text{dg}`, :math:`C_\text{sg}`, :math:`C_\text{ds}` in F, graphene
+        excluded
+      - ``channel_length``, ``channel_width``; ``layout`` is ``intrinsic`` or ``access``
+      - Default channel only. Ground is the doped-silicon back gate. :math:`C_\text{ds}`
+        is the contact metal alone; the junction capacitance is a separate input
+    - - ``jofet_gate_capacitances(quantum_capacitance=inf)``
+      - ``jofet_palace``, ``jofet_channel_palace``
+      - Gate loading :math:`C_\text{gd}`, :math:`C_\text{gs}` in F: each contact's own
+        term plus half the sheet term
+      - same as above, plus ``quantum_capacitance`` in F
+      - :math:`C_\text{q}` in series with the sheet share only; ``inf`` is the ideal
+        channel and ``0`` the graphene-excluded lower bound
     - - ``flipmon_readout_coupon_model()``
       - ``flipmon_readout_coupon_palace``
       - Ports ``island_a``, ``island_b``, ``readout``, ``feedline``, ``top_pad``
@@ -389,6 +403,29 @@ Both reports sit in each Parquet part's ``qpdk.dataset`` metadata under
 The verification report hashes the result rows independently of the metadata. Its source
 provenance retains the original solver-file hashes, while Git LFS identifies the
 published Parquet file including the embedded reports.
+
+JoFET validation
+================
+
+The bundled ``jofet_palace`` and ``jofet_channel_palace`` datasets hold the default
+:func:`~qpdk.cells.jofet` and :func:`~qpdk.cells.jofet_gate_access` channels, 0.35 µm by
+20 µm. For the intrinsic layout, :math:`C_\text{dg} = 7.83\,\text{fF}`,
+:math:`C_\text{sg} = 7.83\,\text{fF}` and :math:`C_\text{ds} = 0.061\,\text{fF}`, so the
+contact metal alone loads the gate with :math:`C_\text{metal} = 15.66\,\text{fF}`. The
+ideal channel raises that to :math:`C_\text{geo} = 26.23\,\text{fF}`, a sheet share of
+10.58 fF. In the access layout the gate terms differ by under 0.1%, while
+:math:`C_\text{ds}` rises to 0.069 fF.
+
+A mesh study on the intrinsic layout re-solved both cases at 0.1 µm and 0.035 µm
+near-device meshes. From the shipped 0.05 µm mesh to the finer one, :math:`C_\text{dg}`
+and :math:`C_\text{sg}` moved by 1.7% and :math:`C_\text{geo}` by 0.93%, inside the 5%
+tolerances set before the study ran. That gate bounds drift, not error: the three meshes
+converge at an observed order of about 0.7, as expected at the metal edges, and a
+Richardson extrapolation puts the shipped :math:`C_\text{dg}` and :math:`C_\text{geo}`
+about 8% and 5% above their mesh limits of 7.25 fF and 25.1 fF. The sheet share, about
+10.6 fF, is the same in both. The outer domain walls are natural boundaries, not ground,
+so the values depend weakly on the 4 µm padding. The report sits in both datasets under
+``provenance.validation.convergence``.
 
 The gatemon test chip
 =====================
