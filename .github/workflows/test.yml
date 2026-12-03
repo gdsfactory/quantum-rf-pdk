@@ -439,8 +439,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes software-properties-common
           sudo add-apt-repository --yes ppa:elmer-csc-ubuntu/elmer-csc-ppa
-          sudo apt-get update
-          sudo apt-get install --yes elmerfem-csc libglu1-mesa
+          # The PPA has no mirror to fail over to, so retry its transient 503s
+          sudo apt-get -o Acquire::Retries=5 update
+          sudo apt-get -o Acquire::Retries=5 install --yes elmerfem-csc libglu1-mesa
           command -v ElmerGrid
           command -v ElmerSolver
           dpkg-query -W --showformat='${Package} ${Version}\n' elmerfem-csc
