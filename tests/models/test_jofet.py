@@ -30,16 +30,16 @@ GATE = st.floats(min_value=-30.0, max_value=30.0)
 
 
 def test_hand_computed_values() -> None:
-    """Values worked out by hand from the published equations and defaults."""
-    vg = jnp.array([-15.0, -12.0, -6.0, 0.0, 5.0, 10.0])
+    """Values worked out by hand from the published equations and the defaults."""
+    vg = jnp.array([-15.0, -12.5, -6.0, 0.0, 5.0, 10.0])
     assert_allclose(
         jofet_normal_resistance(vg),
-        [50.27, 120.97, 35.04, 26.90, 24.47, 23.14],
+        [54.75, 135.28, 31.85, 24.48, 22.18, 20.90],
         rtol=5e-4,
     )
     assert_allclose(
         jofet_critical_current(vg),
-        [465.5e-9, 193.4e-9, 667.9e-9, 869.9e-9, 956.3e-9, 1011.3e-9],
+        [396.2e-9, 160.3e-9, 681.0e-9, 885.9e-9, 977.9e-9, 1037.9e-9],
         rtol=5e-4,
     )
 
@@ -174,17 +174,21 @@ def test_trend_matches_digitized_device_data() -> None:
     """The defaults follow device TG#2 of arXiv:2401.05089 (approximate data).
 
     The data are digitized from published figures, and Ic there is a switching
-    current read on a ~12.5 nA grid, so only the trend and a loose level are
-    checked. The model is least accurate near and below the Dirac point.
+    current read on a ~12.5 nA grid. The defaults are a least-squares fit to
+    these data, so the check covers the trend, the RMS relative error over the
+    whole range and the worst point away from the Dirac point, where the
+    symmetric model is least accurate.
     """
-    for quantity, model, tolerance in [
-        ("Rn_ohm", jofet_normal_resistance, 0.25),
-        ("Ic_A", jofet_critical_current, 0.10),
+    for quantity, model, rms_max, tolerance in [
+        ("Rn_ohm", jofet_normal_resistance, 0.06, 0.10),
+        ("Ic_A", jofet_critical_current, 0.08, 0.16),
     ]:
         vg, measured = _digitized(quantity)
         assert vg.size == 97
         predicted = np.asarray(model(vg), dtype=np.float64)
         rho = spearmanr(predicted.tolist(), measured.tolist()).statistic
         assert rho > 0.98, quantity
+        rms = float(np.sqrt(np.mean((predicted / measured - 1) ** 2)))
+        assert rms < rms_max, quantity
         away = vg >= -11.0
         assert_allclose(predicted[away], measured[away], rtol=tolerance)

@@ -46,23 +46,34 @@ depend on the gate. In VACASK the junction is a resistively and capacitively
 shunted junction (RCSJ) with these :math:`R_\text{n}` and :math:`I_\text{c}`
 and a capacitance :math:`C_\text{j}`.
 
-**Validity** — The defaults are the 350 nm device of
-:cite:`gamaethigeDeviceModelsJosephson2026` (Sec. III) and match
-:math:`W` and :math:`L_\text{g}` of device TG#2 of
-:cite:`generalovWaferscaleCMOScompatibleGraphene2024`. The published fit
-covers a short diffusive junction and focuses on the electron branch,
-:math:`V_\text{g} > V_\text{Dir}`. The model is electron-hole symmetric
+**Validity** — The geometry, gate stack and induced gap are those of the
+350 nm device of :cite:`gamaethigeDeviceModelsJosephson2026` (Sec. III) and
+match :math:`W` and :math:`L_\text{g}` of device TG#2 of
+:cite:`generalovWaferscaleCMOScompatibleGraphene2024`. The five fit
+parameters :math:`\mu`, :math:`R_\text{c}`, :math:`n_\text{r}`,
+:math:`V_\text{Dir}` and :math:`\alpha` are a joint least-squares fit of the
+relative error of :math:`R_\text{n}` and :math:`I_\text{c}` to digitized TG#2
+data from :math:`-14\,\text{V}` to :math:`+10\,\text{V}`; the published fit
+(:math:`\mu = 904.24\,\text{cm}^2/(\text{V s})`,
+:math:`R_\text{c} = 18.60\,\Omega`,
+:math:`n_\text{r} = 1.18 \times 10^{12}\,\text{cm}^{-2}`,
+:math:`V_\text{Dir} = -12\,\text{V}`, :math:`\alpha = 0.26`) focuses on the
+electron branch. The refit puts :math:`V_\text{Dir}` at the measured
+resistance peak and lowers the RMS error from 12.5 % to 5.4 % for
+:math:`R_\text{n}` and from 13.9 % to 7.0 % for :math:`I_\text{c}`.
+The model covers a short diffusive junction, is electron-hole symmetric
 about :math:`V_\text{Dir}` and has no temperature dependence. The gate is a
 voltage control with zero gate current: :math:`V_\text{g}` sets the carrier
 density, and a gate pulse draws no displacement current. As in Sec. IV.C of
 :cite:`gamaethigeDeviceModelsJosephson2026`, the gate overlap capacitances
-belong at schematic level, as separate capacitors. Measured devices are not exactly symmetric: in digitized data of TG#2 the
-minimum of :math:`I_\text{c}` lies about :math:`1\,\text{V}` below the
-default :math:`V_\text{Dir}`, so the model is least accurate on the hole side
-near the Dirac point, where it over-predicts :math:`I_\text{c}` by up to
-about 70 % at :math:`-13\,\text{V}`. Between :math:`-11\,\text{V}` and
-:math:`0\,\text{V}` it over-predicts :math:`R_\text{n}` by 9 % to 24 %.
-The defaults give :math:`I_\text{c} R_\text{n} = 23.4\,\mu\text{V}`;
+belong at schematic level, as separate capacitors. Measured devices are not
+exactly symmetric: the measured :math:`I_\text{c}` minimum lies about
+:math:`0.5\,\text{V}` below the resistance peak, so the model is least
+accurate near the Dirac point, where :math:`R_\text{n}` is off by up to
+14 % and :math:`I_\text{c}` by up to 24 %. For
+:math:`V_\text{g} \ge -11\,\text{V}` the errors stay within 10 % for
+:math:`R_\text{n}` and 16 % for :math:`I_\text{c}`. The defaults give
+:math:`I_\text{c} R_\text{n} = 21.7\,\mu\text{V}`;
 :cite:`generalovWaferscaleCMOScompatibleGraphene2024` reports about
 :math:`20\,\mu\text{V}` for TG#2. The comparison covers :math:`-14\,\text{V}` to
 :math:`+10\,\text{V}` at millikelvin temperatures; outside that range the
@@ -96,9 +107,13 @@ __all__ = [
 class JofetParameters(NamedTuple):
     r"""Parameters of the graphene JoFET compact model, in SI units.
 
-    The defaults are the 350 nm device of
+    The geometry, gate stack and induced gap are the 350 nm device of
     :cite:`gamaethigeDeviceModelsJosephson2026`, as published in
-    :cite:`gamaethigeVeriloGACodeJosephson2026`. The tuple is a JAX pytree,
+    :cite:`gamaethigeVeriloGACodeJosephson2026`. :math:`\mu`,
+    :math:`R_\text{c}`, :math:`n_\text{r}`, :math:`V_\text{Dir}` and
+    :math:`\alpha` are refit to device TG#2 of
+    :cite:`generalovWaferscaleCMOScompatibleGraphene2024` (see the module
+    docstring). The tuple is a JAX pytree,
     so it can be traced, differentiated and passed through :func:`jax.jit`.
 
     Attributes:
@@ -123,12 +138,12 @@ class JofetParameters(NamedTuple):
     width: float = 20e-6
     epsilon_r: float = 7.0
     oxide_thickness: float = 32e-9
-    mobility: float = 904.24e-4
-    contact_resistance: float = 18.60
-    residual_density: float = 1.18e16
+    mobility: float = 892e-4
+    contact_resistance: float = 16.4
+    residual_density: float = 1.03e16
     induced_gap: float = 90e-6 * e
-    alpha: float = 0.26
-    dirac_voltage: float = -12.0
+    alpha: float = 0.241
+    dirac_voltage: float = -12.5
     capacitance: float = 100e-15
 
 
@@ -200,7 +215,7 @@ def jofet_critical_current(
         I_\text{c} = \frac{\alpha \Delta_\text{ind}}{e R_\text{n}}
 
     The :math:`I_\text{c} R_\text{n}` product :math:`\alpha
-    \Delta_\text{ind} / e` (23.4 µV for the defaults) does not depend on the
+    \Delta_\text{ind} / e` (21.7 µV for the defaults) does not depend on the
     gate. See :cite:`gamaethigeDeviceModelsJosephson2026`.
 
     Args:
@@ -227,7 +242,7 @@ def jofet_stewart_mccumber(
     Hysteresis in the RCSJ current-voltage curve sets in near
     :math:`\beta_\text{c} \approx 1` and is small below it
     :cite:`stewartCurrentVoltageCharacteristicsJosephson1968,McCumber1968`.
-    The defaults give :math:`\beta_\text{c} \approx 0.17` to :math:`0.86`
+    The defaults give :math:`\beta_\text{c} \approx 0.14` to :math:`0.89`
     between :math:`-15\,\text{V}` and :math:`+10\,\text{V}`, the largest
     value at the Dirac point.
 

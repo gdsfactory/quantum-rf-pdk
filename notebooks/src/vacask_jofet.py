@@ -141,10 +141,12 @@ def show_plot() -> None:
 # I_\text{c} = \frac{\alpha \Delta_\text{ind}}{e R_\text{n}}.
 # ```
 #
-# The defaults are the 350 nm device of
+# The geometry, gate stack and induced gap are the 350 nm device of
 # {cite:t}`gamaethigeDeviceModelsJosephson2026`. Its width and length match
 # device TG#2 of {cite:t}`generalovWaferscaleCMOScompatibleGraphene2024`, so the
-# plot overlays values digitized from that paper's figures. The digitized data
+# plot overlays values digitized from that paper's figures. The defaults of
+# $\mu$, $R_\text{c}$, $n_\text{r}$, $V_\text{Dir}$ and $\alpha$ are a joint
+# least-squares fit to these data. The digitized data
 # are approximate, and the measured $I_\text{c}$ is a switching current. They
 # ship with the repository tests, so the overlay appears only in a checkout.
 
@@ -189,10 +191,10 @@ print(
 
 # %% [markdown]
 # The model is symmetric about the Dirac point $V_\text{Dir}$ (dashed). The
-# device is not: its resistance peak sits 0.5 V and its critical-current
-# minimum 1 V below $V_\text{Dir}$. Between −11 V and 0 V the model resistance
-# runs 9 % to 24 % above the data, and near −13 V the model critical current is
-# up to about 70 % too high. With the default $C_\text{j} = 100\,\text{fF}$,
+# device is not: the fit puts $V_\text{Dir}$ at the resistance peak, but the
+# critical-current minimum sits 0.5 V lower. The RMS error over the whole range
+# is 5.4 % for the resistance and 7.0 % for the critical current; the largest
+# errors, 14 % and 24 %, are near the Dirac point. With the default $C_\text{j} = 100\,\text{fF}$,
 # the Stewart-McCumber parameter
 # $\beta_\text{c} = 2 e I_\text{c} R_\text{n}^2 C_\text{j} / \hbar$ peaks near
 # the Dirac point and stays below 0.9 over the plotted gate range
@@ -213,7 +215,7 @@ print(
 # starting from $\varphi = V = 0$. A DC voltmeter sees the mean voltage
 # $\bar V = \hbar \Delta\varphi / (2 e T_\text{w})$ over the last
 # $T_\text{w} = 10\,\text{ns}$. Two gate voltages give two values of
-# $\beta_\text{c}$: $0.19$ at 0 V and $0.86$ at the Dirac point.
+# $\beta_\text{c}$: $0.16$ at 0 V and $0.89$ at the Dirac point.
 #
 # The reference is a fixed-step fourth-order Runge-Kutta integration written
 # here in JAX. It shares no code with VACASK, and `vmap` runs every bias at
@@ -378,8 +380,8 @@ print(
 
 # %% [markdown]
 # At the two fixed gate biases, the VACASK transient and the notebook's RK4
-# integration differed by at most $2.9 \times 10^{-5}\,I_\text{c} R_\text{n}$
-# in mean voltage and 0.043 rad in phase over 14 ns. The comparison covers
+# integration differed by at most $5.3 \times 10^{-5}\,I_\text{c} R_\text{n}$
+# in mean voltage and 0.042 rad in phase over 14 ns. The comparison covers
 # current ramps at fixed gate bias. Slow-ramp switching and retrapping,
 # temperature and noise remain outside its scope.
 #
