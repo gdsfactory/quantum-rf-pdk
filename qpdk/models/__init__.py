@@ -24,6 +24,14 @@ from qpdk.models.inductor import (
     meander_inductor_ground_capacitance,
     meander_inductor_inductance_analytical,
 )
+from qpdk.models.jofet import (
+    JofetParameters,
+    jofet_carrier_density,
+    jofet_critical_current,
+    jofet_normal_resistance,
+    jofet_stewart_mccumber,
+    rsj_mean_voltage,
+)
 from qpdk.models.junction import (
     josephson_junction,
     josephson_junction_array,
@@ -203,6 +211,7 @@ from qpdk.models.waveguides import (
 
 __all__ = [
     "DEFAULT_FREQUENCY",
+    "JofetParameters",
     "abcd_to_sdict",
     "admittance",
     "airbridge",
@@ -288,6 +297,10 @@ __all__ = [
     "indium_bump",
     "inductor",
     "interdigital_capacitor",
+    "jofet_carrier_density",
+    "jofet_critical_current",
+    "jofet_normal_resistance",
+    "jofet_stewart_mccumber",
     "josephson_junction",
     "josephson_junction_array",
     "launcher",
@@ -325,6 +338,7 @@ __all__ = [
     "resonator_meander",
     "resonator_quarter_wave",
     "resonator_quarter_wave_neck",
+    "rsj_mean_voltage",
     "series_impedance",
     "short",
     "short_2_port",
@@ -362,7 +376,7 @@ __all__ = [
 # always yields objects, so the string fallbacks below collapse to identity tests.
 def _is_sax_model(obj: object) -> bool:
     """Check if an object is a SAX model function."""
-    if not callable(obj):
+    if not callable(obj) or isinstance(obj, type):
         return False
 
     # Skip functions that return jax.Array or tuple (these are Hamiltonian models)

@@ -21,6 +21,11 @@ import numpy as np
 import pytest
 
 from qpdk import PDK
+from qpdk.models.jofet import (
+    JofetParameters,
+    jofet_critical_current,
+    jofet_normal_resistance,
+)
 from qpdk.models.waveguides import straight
 from qpdk.simulation.vacask import (
     VACASK_MODELS_DIR,
@@ -245,7 +250,7 @@ def test_netlist_copies_qpdk_models_only(tmp_path: Path) -> None:
     }
 
 
-@pytest.mark.parametrize("name", ["josephson_junction.va", "squid.va"])
+@pytest.mark.parametrize("name", ["josephson_junction.va", "squid.va", "jofet.va"])
 def test_models_ship_as_package_data(name: str) -> None:
     assert "module" in (VACASK_MODELS_DIR / name).read_text()
 
@@ -575,6 +580,46 @@ def test_squid_inductance_vs_flux() -> None:
         expected = PHI_0 / (2 * np.pi * ic * np.cos(np.pi * phi))
         np.testing.assert_allclose(inductance.real, expected, rtol=1e-6)
         np.testing.assert_allclose(inductance.imag, 0, atol=1e-6 * abs(expected))
+
+
+@pytest.mark.vacask
+def test_jofet_small_signal_vs_gate() -> None:
+    """The JoFET at zero bias is L_J = Phi_0/(2 pi Ic) parallel to Rn and Cj.
+
+    Ic and Rn follow the gate as in :mod:`qpdk.models.jofet`, and the gate
+    draws no current.
+    """
+    gate = [-15.0, -12.0, -6.0, 0.0, 10.0]
+    netlist = Netlist(
+        "JoFET small-signal impedance vs gate",
+        loads=["jofet.va"],
+        circuit="""
+            model isource isource
+            model vsource vsource
+            model jofet jofet
+            iin (0 d) isource dc=0 mag=1
+            vg (g 0) vsource dc=0
+            x1 (d 0 g) jofet
+        """,
+        control=f"""
+            {OPTIONS}
+            sweep gate instance="vg" parameter="dc" values={format_value(gate)}
+            analysis ac1 ac values=[1G, 5G]
+        """,
+    )
+    groups = Vacask.find().run(netlist)["ac1"].split("gate")
+    np.testing.assert_allclose([g["gate"][0].real for g in groups], gate)
+    for group, vg in zip(groups, gate, strict=True):
+        omega = 2 * np.pi * group["frequency"].real
+        ic = float(jofet_critical_current(vg))
+        rn = float(jofet_normal_resistance(vg))
+        admittance = (
+            2 * np.pi * ic / (1j * omega * PHI_0)
+            + 1 / rn
+            + 1j * omega * JofetParameters().capacitance
+        )
+        np.testing.assert_allclose(group["d"], 1 / admittance, rtol=1e-5)
+        np.testing.assert_allclose(group["vg:flow(br)"], 0, atol=1e-12)
 
 
 @pytest.mark.vacask

@@ -1,0 +1,49 @@
+// Graphene Josephson field-effect transistor (JoFET) for VACASK.
+//
+// Gate-tunable RCSJ junction between drain d and source s. The gate g sets the
+// graphene carrier density through the oxide capacitance and draws no current.
+// The equations are those of the compact model of Gamaethige et al., "Device
+// Models for Josephson Field-Effect Transistors and for Superconducting
+// Integrated Circuits", IEEE J. Electron Devices Soc. (2026),
+// doi:10.1109/JEDS.2026.3705996, whose Verilog-A code is published at
+// doi:10.5281/zenodo.19068550. This file is an independent implementation:
+//
+//   n_tot = sqrt(nr^2 + (eps_r eps0 / (tox q) (V(g, s) - vdir))^2)
+//   rn    = rc + lg / (w q mu n_tot)
+//   ic    = alpha delta / (q rn)
+//   I(d, s) = ic sin(phase) + V(d, s) / rn + cj dV(d, s)/dt + gmin V(d, s)
+//
+// As in josephson_junction.va, the internal node ph carries the phase as a
+// voltage (1 V = 1 rad) and solves V(d, s) = phi0/(2 pi) d(phase)/dt, which
+// keeps the model usable in op, ac and harmonic balance as well as tran.
+// qpdk.models.jofet implements the same gate dependence in JAX.
+`include "constants.vams"
+`include "disciplines.vams"
+
+module jofet(d, s, g);
+    inout d, s, g;
+    electrical d, s, g;
+    electrical ph;
+    (* desc = "Channel length [m]", type = "instance" *) parameter real lg = 350e-9 from (0:inf);
+    (* desc = "Channel width [m]", type = "instance" *) parameter real w = 20e-6 from (0:inf);
+    (* desc = "Gate dielectric relative permittivity", type = "instance" *) parameter real eps_r = 7.0 from (0:inf);
+    (* desc = "Gate dielectric thickness [m]", type = "instance" *) parameter real tox = 32e-9 from (0:inf);
+    (* desc = "Carrier mobility [m^2/(V s)]", type = "instance" *) parameter real mu = 904.24e-4 from (0:inf);
+    (* desc = "Contact resistance [Ohm]", type = "instance" *) parameter real rc = 18.60 from [0:inf);
+    (* desc = "Residual carrier density [1/m^2]", type = "instance" *) parameter real nr = 1.18e16 from (0:inf);
+    (* desc = "Induced superconducting gap [J]", type = "instance" *) parameter real delta = 90e-6 * `P_Q from (0:inf);
+    (* desc = "Scaling factor of the Ic Rn product", type = "instance" *) parameter real alpha = 0.26 from (0:inf);
+    (* desc = "Dirac-point gate voltage [V]", type = "instance" *) parameter real vdir = -12.0;
+    (* desc = "Junction capacitance [F]", type = "instance" *) parameter real cj = 100e-15 from [0:inf);
+    (* desc = "Convergence conductance [S]", type = "instance" *) parameter real gmin = 1e-15 from [0:inf);
+    real phi0, n, rn, ic;
+    analog begin
+        phi0 = `P_H / (2 * `P_Q);
+        n = eps_r * `P_EPS0 / (tox * `P_Q) * (V(g, s) - vdir);
+        rn = rc + lg / (w * `P_Q * mu * sqrt(nr * nr + n * n));
+        ic = alpha * delta / (`P_Q * rn);
+        I(ph) <+ V(d, s);
+        I(ph) <+ ddt(-phi0 / (2 * `M_PI) * V(ph));
+        I(d, s) <+ ic * sin(V(ph)) + V(d, s) / rn + ddt(cj * V(d, s)) + gmin * V(d, s);
+    end
+endmodule

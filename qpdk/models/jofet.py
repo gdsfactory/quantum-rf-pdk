@@ -1,0 +1,278 @@
+r"""Graphene Josephson field-effect transistor (JoFET) compact model.
+
+A JoFET is a superconductor-graphene-superconductor junction whose weak link
+is gated, so the gate voltage :math:`V_\text{g}` tunes the carrier density of
+the graphene channel and with it the normal-state resistance
+:math:`R_\text{n}` and the critical current :math:`I_\text{c}`. This module
+implements the analytic gate dependence of the compact model of
+:cite:`gamaethigeDeviceModelsJosephson2026`, whose Verilog-A code is
+published as :cite:`gamaethigeVeriloGACodeJosephson2026`.
+:file:`qpdk/simulation/vacask_models/jofet.va` implements the same equations
+for transient simulation in VACASK.
+
+**Carrier density** — The gate oxide with relative permittivity
+:math:`\varepsilon_\text{r}` and thickness :math:`t` induces the sheet
+density
+
+.. math::
+
+    n = \frac{\varepsilon_\text{r} \varepsilon_0}{t\, e}
+        (V_\text{g} - V_\text{Dir}),
+    \qquad
+    n_\text{tot} = \sqrt{n_\text{r}^2 + n^2},
+
+where :math:`V_\text{Dir}` is the Dirac-point voltage and the residual density
+:math:`n_\text{r}` (electron-hole puddles) keeps :math:`n_\text{tot}` finite
+at the Dirac point.
+
+**Normal-state resistance** — A Drude channel of length :math:`L_\text{g}`
+and width :math:`W` with mobility :math:`\mu`, in series with the contact
+resistance :math:`R_\text{c}`:
+
+.. math::
+
+    R_\text{n} = R_\text{c} + \frac{L_\text{g}}{W e \mu\, n_\text{tot}}.
+
+**Critical current** — The product :math:`I_\text{c} R_\text{n}` is fixed by
+the induced gap :math:`\Delta_\text{ind}` and a scaling factor
+:math:`\alpha`, so
+
+.. math::
+
+    I_\text{c} = \frac{\alpha \Delta_\text{ind}}{e R_\text{n}}
+
+and :math:`I_\text{c} R_\text{n} = \alpha \Delta_\text{ind} / e` does not
+depend on the gate. In VACASK the junction is a resistively and capacitively
+shunted junction (RCSJ) with these :math:`R_\text{n}` and :math:`I_\text{c}`
+and a capacitance :math:`C_\text{j}`.
+
+**Validity** — The defaults are the 350 nm device of
+:cite:`gamaethigeDeviceModelsJosephson2026` (Sec. III) and match
+:math:`W` and :math:`L_\text{g}` of device TG#2 of
+:cite:`generalovWaferscaleCMOScompatibleGraphene2024`. The model is
+electron-hole symmetric about :math:`V_\text{Dir}`, has no temperature
+dependence, and treats the gate as an ideal capacitor that draws no current.
+Measured devices are not exactly symmetric: in digitized data of TG#2 the
+minimum of :math:`I_\text{c}` lies about :math:`1\,\text{V}` below the
+default :math:`V_\text{Dir}`, so the model is least accurate on the hole side
+near the Dirac point, where it over-predicts :math:`I_\text{c}` by up to
+about 70 % at :math:`-13\,\text{V}`. Between :math:`-11\,\text{V}` and
+:math:`0\,\text{V}` it over-predicts :math:`R_\text{n}` by 9 % to 24 %.
+The defaults give :math:`I_\text{c} R_\text{n} = 23.4\,\mu\text{V}`;
+:cite:`generalovWaferscaleCMOScompatibleGraphene2024` reports about
+:math:`20\,\mu\text{V}` for TG#2. The comparison covers :math:`-14\,\text{V}` to
+:math:`+10\,\text{V}` at millikelvin temperatures; outside that range the
+defaults are an extrapolation.
+
+References:
+    - :cite:`gamaethigeDeviceModelsJosephson2026`
+    - :cite:`gamaethigeVeriloGACodeJosephson2026`
+    - :cite:`generalovWaferscaleCMOScompatibleGraphene2024`
+"""
+
+from typing import NamedTuple
+
+import jax
+import jax.numpy as jnp
+from jax.typing import ArrayLike
+
+from qpdk.models.constants import e, ħ, ε_0
+from qpdk.models.jit import jit
+
+__all__ = [
+    "JofetParameters",
+    "jofet_carrier_density",
+    "jofet_critical_current",
+    "jofet_normal_resistance",
+    "jofet_stewart_mccumber",
+    "rsj_mean_voltage",
+]
+
+
+class JofetParameters(NamedTuple):
+    r"""Parameters of the graphene JoFET compact model, in SI units.
+
+    The defaults are the 350 nm device of
+    :cite:`gamaethigeDeviceModelsJosephson2026`, as published in
+    :cite:`gamaethigeVeriloGACodeJosephson2026`. The tuple is a JAX pytree,
+    so it can be traced, differentiated and passed through :func:`jax.jit`.
+
+    Attributes:
+        gate_length: Channel length :math:`L_\text{g}` between the leads in m.
+        width: Channel width :math:`W` in m.
+        epsilon_r: Relative permittivity :math:`\varepsilon_\text{r}` of the
+            gate dielectric.
+        oxide_thickness: Gate dielectric thickness :math:`t` in m.
+        mobility: Carrier mobility :math:`\mu` in m²/(V s).
+        contact_resistance: Series contact resistance :math:`R_\text{c}` in Ω.
+        residual_density: Residual carrier density :math:`n_\text{r}` in m⁻².
+        induced_gap: Induced superconducting gap :math:`\Delta_\text{ind}`
+            in J.
+        alpha: Scaling factor :math:`\alpha` of the
+            :math:`I_\text{c} R_\text{n}` product.
+        dirac_voltage: Dirac-point gate voltage :math:`V_\text{Dir}` in V,
+            relative to the source.
+        capacitance: Junction capacitance :math:`C_\text{j}` in F.
+    """
+
+    gate_length: float = 350e-9
+    width: float = 20e-6
+    epsilon_r: float = 7.0
+    oxide_thickness: float = 32e-9
+    mobility: float = 904.24e-4
+    contact_resistance: float = 18.60
+    residual_density: float = 1.18e16
+    induced_gap: float = 90e-6 * e
+    alpha: float = 0.26
+    dirac_voltage: float = -12.0
+    capacitance: float = 100e-15
+
+
+@jit(inline=True)
+def jofet_carrier_density(
+    gate_voltage: ArrayLike, params: JofetParameters = JofetParameters()
+) -> jax.Array:
+    r"""Total sheet carrier density :math:`n_\text{tot}` of the channel.
+
+    .. math::
+
+        n_\text{tot} = \sqrt{n_\text{r}^2
+            + \left(\frac{\varepsilon_\text{r} \varepsilon_0}{t\, e}
+            (V_\text{g} - V_\text{Dir})\right)^2}
+
+    See :cite:`gamaethigeDeviceModelsJosephson2026`.
+
+    Args:
+        gate_voltage: Gate-source voltage :math:`V_\text{g}` in V.
+        params: Model parameters.
+
+    Returns:
+        Carrier density in m⁻², same shape as ``gate_voltage``.
+    """
+    p = params
+    n = (
+        p.epsilon_r
+        * ε_0
+        / (p.oxide_thickness * e)
+        * (jnp.asarray(gate_voltage) - p.dirac_voltage)
+    )
+    return jnp.hypot(p.residual_density, n)
+
+
+@jit(inline=True)
+def jofet_normal_resistance(
+    gate_voltage: ArrayLike, params: JofetParameters = JofetParameters()
+) -> jax.Array:
+    r"""Normal-state resistance :math:`R_\text{n}` of the JoFET.
+
+    .. math::
+
+        R_\text{n} = R_\text{c} + \frac{L_\text{g}}{W e \mu\, n_\text{tot}}
+
+    The maximum is at the Dirac point, and :math:`R_\text{n} \to R_\text{c}`
+    at large :math:`|V_\text{g} - V_\text{Dir}|`. See
+    :cite:`gamaethigeDeviceModelsJosephson2026`.
+
+    Args:
+        gate_voltage: Gate-source voltage :math:`V_\text{g}` in V.
+        params: Model parameters.
+
+    Returns:
+        Resistance in Ω, same shape as ``gate_voltage``.
+    """
+    p = params
+    n_tot = jofet_carrier_density(gate_voltage, p)
+    return p.contact_resistance + p.gate_length / (p.width * e * p.mobility * n_tot)
+
+
+@jit(inline=True)
+def jofet_critical_current(
+    gate_voltage: ArrayLike, params: JofetParameters = JofetParameters()
+) -> jax.Array:
+    r"""Critical current :math:`I_\text{c}` of the JoFET.
+
+    .. math::
+
+        I_\text{c} = \frac{\alpha \Delta_\text{ind}}{e R_\text{n}}
+
+    The :math:`I_\text{c} R_\text{n}` product :math:`\alpha
+    \Delta_\text{ind} / e` (23.4 µV for the defaults) does not depend on the
+    gate. See :cite:`gamaethigeDeviceModelsJosephson2026`.
+
+    Args:
+        gate_voltage: Gate-source voltage :math:`V_\text{g}` in V.
+        params: Model parameters.
+
+    Returns:
+        Critical current in A, same shape as ``gate_voltage``.
+    """
+    p = params
+    return p.alpha * p.induced_gap / (e * jofet_normal_resistance(gate_voltage, p))
+
+
+@jit(inline=True)
+def jofet_stewart_mccumber(
+    gate_voltage: ArrayLike, params: JofetParameters = JofetParameters()
+) -> jax.Array:
+    r"""Stewart-McCumber parameter :math:`\beta_\text{c}` of the JoFET.
+
+    .. math::
+
+        \beta_\text{c} = \frac{2 e I_\text{c} R_\text{n}^2 C_\text{j}}{\hbar}
+
+    Hysteresis in the RCSJ current-voltage curve sets in near
+    :math:`\beta_\text{c} \approx 1` and is small below it
+    :cite:`stewartCurrentVoltageCharacteristicsJosephson1968,McCumber1968`.
+    The defaults give :math:`\beta_\text{c} \approx 0.17` to :math:`0.86`
+    between :math:`-15\,\text{V}` and :math:`+10\,\text{V}`, the largest
+    value at the Dirac point.
+
+    Args:
+        gate_voltage: Gate-source voltage :math:`V_\text{g}` in V.
+        params: Model parameters.
+
+    Returns:
+        Dimensionless :math:`\beta_\text{c}`, same shape as ``gate_voltage``.
+    """
+    p = params
+    rn = jofet_normal_resistance(gate_voltage, p)
+    ic = jofet_critical_current(gate_voltage, p)
+    return 2 * e * ic * rn**2 * p.capacitance / ħ
+
+
+@jit(inline=True)
+def rsj_mean_voltage(
+    current: ArrayLike, critical_current: ArrayLike, normal_resistance: ArrayLike
+) -> jax.Array:
+    r"""Time-averaged voltage of an overdamped resistively shunted junction.
+
+    For a DC bias current :math:`I` the RSJ model
+    (:math:`\beta_\text{c} \to 0`) gives
+    :cite:`stewartCurrentVoltageCharacteristicsJosephson1968`
+
+    .. math::
+
+        \bar V = \operatorname{sign}(I)\, R_\text{n}
+            \sqrt{I^2 - I_\text{c}^2}
+            \quad \text{for } |I| > I_\text{c},
+
+    and :math:`\bar V = 0` otherwise. A finite capacitance raises the
+    voltage towards :math:`I R_\text{n}`, so for :math:`0 < \beta_\text{c}
+    \lesssim 1` this is a lower bound on :math:`|\bar V|`.
+
+    Args:
+        current: Bias current :math:`I` in A.
+        critical_current: Critical current :math:`I_\text{c}` in A.
+        normal_resistance: Shunt resistance :math:`R_\text{n}` in Ω.
+
+    Returns:
+        Mean voltage in V, broadcast over the arguments.
+    """
+    i = jnp.asarray(current)
+    ic = jnp.abs(jnp.asarray(critical_current))
+    running = jnp.abs(i) > ic
+    # Factored so that |I| = Ic gives exactly zero; the double where keeps the
+    # gradient finite at and below I = Ic.
+    excess = (jnp.abs(i) - ic) * (jnp.abs(i) + ic)
+    root = jnp.sqrt(jnp.where(running, excess, 1.0))
+    return jnp.where(running, jnp.sign(i) * normal_resistance * root, 0.0)
