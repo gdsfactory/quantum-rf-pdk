@@ -32,6 +32,13 @@ from qpdk.models.jofet import (
     jofet_stewart_mccumber,
     rsj_mean_voltage,
 )
+from qpdk.models.jofet_measurement import (
+    GatePulseMetrics,
+    gate_pulse_metrics,
+    resistive_slope,
+    retrapping_current,
+    switching_current,
+)
 from qpdk.models.junction import (
     josephson_junction,
     josephson_junction_array,
@@ -211,6 +218,7 @@ from qpdk.models.waveguides import (
 
 __all__ = [
     "DEFAULT_FREQUENCY",
+    "GatePulseMetrics",
     "JofetParameters",
     "abcd_to_sdict",
     "admittance",
@@ -276,6 +284,7 @@ __all__ = [
     "fluxonium_with_bbox",
     "fluxonium_with_resonator",
     "gamma_0_load",
+    "gate_pulse_metrics",
     "gatemon",
     "gatemon_capacitances",
     "gatemon_coupler",
@@ -329,6 +338,7 @@ __all__ = [
     "quarter_wave_resonator_coupled",
     "qubit_with_resonator",
     "rectangle",
+    "resistive_slope",
     "resonator",
     "resonator_coupled",
     "resonator_frequency",
@@ -338,6 +348,7 @@ __all__ = [
     "resonator_meander",
     "resonator_quarter_wave",
     "resonator_quarter_wave_neck",
+    "retrapping_current",
     "rsj_mean_voltage",
     "series_impedance",
     "short",
@@ -352,6 +363,7 @@ __all__ = [
     "straight_microstrip",
     "straight_open",
     "straight_shorted",
+    "switching_current",
     "taper_cross_section",
     "tee",
     "thin_strip_magnetic_field",

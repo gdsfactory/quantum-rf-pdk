@@ -25,6 +25,7 @@ template_dir = PATH.docs / "templates"
 
 # Models that should NOT be plotted
 skip_plots = {
+    "GatePulseMetrics",
     "JofetParameters",
     "gamma_0_load",
     "launcher",
@@ -147,8 +148,9 @@ helper_categories = [
         "jofet",
         "Graphene JoFET",
         "Gate-tunable normal resistance and critical current of a graphene Josephson "
-        "field-effect transistor, and the RSJ mean voltage.",
-        ("qpdk.models.jofet",),
+        "field-effect transistor, the RSJ mean voltage, and the switching, "
+        "retrapping and gate-pulse metrics used to compare it with measurements.",
+        ("qpdk.models.jofet", "qpdk.models.jofet_measurement"),
     ),
 ]
 
