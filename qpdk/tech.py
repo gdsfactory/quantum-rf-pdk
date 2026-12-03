@@ -139,7 +139,7 @@ material_properties: dict[str, dict[str, float]] = {
     "SiO2": {"relative_permittivity": 3.9},
     # Out-of-plane static value, https://arxiv.org/abs/2201.05826.
     "hBN": {"relative_permittivity": 3.4},
-    # ALD gate dielectric, value of the compact model in `gamaethigeVeroligACodeJosephson2026`
+    # ALD gate dielectric, value of the compact model in `gamaethigeVeriloGACodeJosephson2026`
     "Al2O3": {"relative_permittivity": 7.0},
 }
 
@@ -412,7 +412,7 @@ def get_jofet_layer_stack() -> LayerStack:
     Not stated in the paper, so illustrative:
 
     - The 2 nm encapsulation, taken as the 32 nm gate-dielectric thickness of
-      the compact model :cite:`gamaethigeVeroligACodeJosephson2026` minus the
+      the compact model :cite:`gamaethigeVeriloGACodeJosephson2026` minus the
       30 nm ALD film.
     - The 55 nm gate (5 nm Ti / 50 nm Al); the paper gives only the metals.
     - The :math:`\text{Al}_2\text{O}_3` permittivity of 7, the compact model's

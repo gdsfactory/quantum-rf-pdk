@@ -8,7 +8,7 @@ films are extruded by :func:`~qpdk.tech.get_jofet_layer_stack`.
 
 The default channel, :math:`L = 0.35\,\text{µm}` by
 :math:`W = 20\,\text{µm}`, is the example device of the compact model
-:cite:`gamaethigeVeroligACodeJosephson2026`. Here :math:`L` is the
+:cite:`gamaethigeVeriloGACodeJosephson2026`. Here :math:`L` is the
 source-drain spacing, the length of graphene between the contacts. The drawn
 gate is longer, :math:`L + 2\,g_\text{overlap}`, so that it covers the whole
 channel. Contact, gate and lead dimensions are illustrative, not taken from the
@@ -25,7 +25,7 @@ The circuit model supplies the bias-dependent weak link.
 
 References:
     - :cite:`generalovWaferscaleCMOScompatibleGraphene2024`
-    - :cite:`gamaethigeVeroligACodeJosephson2026`
+    - :cite:`gamaethigeVeriloGACodeJosephson2026`
 """
 
 from __future__ import annotations
