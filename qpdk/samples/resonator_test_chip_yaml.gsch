@@ -66,13 +66,13 @@
   },
   "resonator_top_2": {
     "y": 1,
-    "bbox_xmin": -104.939,
+    "bbox_xmin": -207.511,
     "irl_orientation": 0,
     "bbox_ymin": -1237,
     "name": "resonator_top_2",
     "type": "ckt",
-    "bbox_width": 509.797,
-    "irl_x": 2149.9595,
+    "bbox_width": 524.45,
+    "irl_x": 2054.714,
     "bbox_height": 1248,
     "nets": {
       "coupling_o1": "top_wire_05",
@@ -82,7 +82,7 @@
     "ports": [
       {
         "name": "resonator_o1",
-        "irl_rx": -149.95950000000002,
+        "irl_rx": -54.714,
         "irl_ry": -587,
         "orientation": 180,
         "bendRadii": [
@@ -98,7 +98,7 @@
       },
       {
         "name": "coupling_o1",
-        "irl_rx": -149.95950000000002,
+        "irl_rx": -54.714,
         "irl_ry": -613,
         "orientation": 180,
         "bendRadii": [
@@ -115,7 +115,7 @@
       },
       {
         "name": "coupling_o2",
-        "irl_rx": 50.04050000000001,
+        "irl_rx": 145.286,
         "irl_ry": -613,
         "orientation": 0,
         "bendRadii": [
@@ -213,13 +213,13 @@
   },
   "resonator_bot_2": {
     "y": 15,
-    "bbox_xmin": -104.939,
+    "bbox_xmin": -190.844,
     "irl_orientation": 0,
     "bbox_ymin": -1237,
     "name": "resonator_bot_2",
     "type": "ckt",
-    "bbox_width": 495.511,
-    "irl_x": 2142.8165,
+    "bbox_width": 507.783,
+    "irl_x": 2063.0475,
     "bbox_height": 1248,
     "nets": {
       "coupling_o1": "bot_wire_05",
@@ -229,7 +229,7 @@
     "ports": [
       {
         "name": "resonator_o1",
-        "irl_rx": -142.81650000000002,
+        "irl_rx": -63.0475,
         "irl_ry": -587,
         "orientation": 180,
         "bendRadii": [
@@ -245,7 +245,7 @@
       },
       {
         "name": "coupling_o1",
-        "irl_rx": -142.81650000000002,
+        "irl_rx": -63.0475,
         "irl_ry": -613,
         "orientation": 180,
         "bendRadii": [
@@ -262,7 +262,7 @@
       },
       {
         "name": "coupling_o2",
-        "irl_rx": 57.18350000000001,
+        "irl_rx": 136.9525,
         "irl_ry": -613,
         "orientation": 0,
         "bendRadii": [
@@ -369,13 +369,13 @@
   },
   "resonator_top_6": {
     "y": 1,
-    "bbox_xmin": -104.939,
+    "bbox_xmin": -340.844,
     "irl_orientation": 0,
     "bbox_ymin": -1237,
     "name": "resonator_top_6",
     "type": "ckt",
-    "bbox_width": 624.082,
-    "irl_x": 6207.102,
+    "bbox_width": 657.783,
+    "irl_x": 5988.0475,
     "bbox_height": 1248,
     "nets": {
       "coupling_o1": "top_wire_13",
@@ -385,7 +385,7 @@
     "ports": [
       {
         "name": "resonator_o1",
-        "irl_rx": -207.102,
+        "irl_rx": 11.9525,
         "irl_ry": -587,
         "orientation": 180,
         "bendRadii": [
@@ -401,7 +401,7 @@
       },
       {
         "name": "coupling_o1",
-        "irl_rx": -207.102,
+        "irl_rx": 11.9525,
         "irl_ry": -613,
         "orientation": 180,
         "bendRadii": [
@@ -418,7 +418,7 @@
       },
       {
         "name": "coupling_o2",
-        "irl_rx": -7.101999999999975,
+        "irl_rx": 211.9525,
         "irl_ry": -613,
         "orientation": 0,
         "bendRadii": [
@@ -678,13 +678,13 @@
   },
   "resonator_bot_4": {
     "y": 15,
-    "bbox_xmin": -104.939,
+    "bbox_xmin": -257.511,
     "irl_orientation": 0,
     "bbox_ymin": -1237,
     "name": "resonator_bot_4",
     "type": "ckt",
-    "bbox_width": 552.654,
-    "irl_x": 4171.388,
+    "bbox_width": 574.45,
+    "irl_x": 4029.714,
     "bbox_height": 1248,
     "nets": {
       "coupling_o1": "bot_wire_09",
@@ -694,7 +694,7 @@
     "ports": [
       {
         "name": "resonator_o1",
-        "irl_rx": -171.388,
+        "irl_rx": -29.714,
         "irl_ry": -587,
         "orientation": 180,
         "bendRadii": [
@@ -710,7 +710,7 @@
       },
       {
         "name": "coupling_o1",
-        "irl_rx": -171.388,
+        "irl_rx": -29.714,
         "irl_ry": -613,
         "orientation": 180,
         "bendRadii": [
@@ -727,7 +727,7 @@
       },
       {
         "name": "coupling_o2",
-        "irl_rx": 28.612000000000023,
+        "irl_rx": 170.286,
         "irl_ry": -613,
         "orientation": 0,
         "bendRadii": [
@@ -762,13 +762,13 @@
   },
   "resonator_bot_8": {
     "y": 15,
-    "bbox_xmin": -104.939,
+    "bbox_xmin": -390.844,
     "irl_orientation": 0,
     "bbox_ymin": -1237,
     "name": "resonator_bot_8",
     "type": "ckt",
-    "bbox_width": 666.939,
-    "irl_x": 8228.5305,
+    "bbox_width": 707.783,
+    "irl_x": 7963.0475,
     "bbox_height": 1248,
     "nets": {
       "coupling_o1": "bot_wire_17",
@@ -778,7 +778,7 @@
     "ports": [
       {
         "name": "resonator_o1",
-        "irl_rx": -228.5305,
+        "irl_rx": 36.9525,
         "irl_ry": -587,
         "orientation": 180,
         "bendRadii": [
@@ -794,7 +794,7 @@
       },
       {
         "name": "coupling_o1",
-        "irl_rx": -228.5305,
+        "irl_rx": 36.9525,
         "irl_ry": -613,
         "orientation": 180,
         "bendRadii": [
@@ -811,7 +811,7 @@
       },
       {
         "name": "coupling_o2",
-        "irl_rx": -28.53049999999996,
+        "irl_rx": 236.9525,
         "irl_ry": -613,
         "orientation": 0,
         "bendRadii": [
@@ -1003,13 +1003,13 @@
   },
   "resonator_bot_5": {
     "y": 15,
-    "bbox_xmin": -104.939,
+    "bbox_xmin": -290.844,
     "irl_orientation": 0,
     "bbox_ymin": -1237,
     "name": "resonator_bot_5",
     "type": "ckt",
-    "bbox_width": 581.225,
-    "irl_x": 5185.6735,
+    "bbox_width": 607.783,
+    "irl_x": 5013.0475,
     "bbox_height": 1248,
     "nets": {
       "coupling_o1": "bot_wire_11",
@@ -1019,7 +1019,7 @@
     "ports": [
       {
         "name": "resonator_o1",
-        "irl_rx": -185.67350000000002,
+        "irl_rx": -13.0475,
         "irl_ry": -587,
         "orientation": 180,
         "bendRadii": [
@@ -1035,7 +1035,7 @@
       },
       {
         "name": "coupling_o1",
-        "irl_rx": -185.67350000000002,
+        "irl_rx": -13.0475,
         "irl_ry": -613,
         "orientation": 180,
         "bendRadii": [
@@ -1052,7 +1052,7 @@
       },
       {
         "name": "coupling_o2",
-        "irl_rx": 14.32650000000001,
+        "irl_rx": 186.9525,
         "irl_ry": -613,
         "orientation": 0,
         "bendRadii": [
@@ -1148,13 +1148,13 @@
   },
   "resonator_bot_3": {
     "y": 15,
-    "bbox_xmin": -104.939,
+    "bbox_xmin": -224.177,
     "irl_orientation": 0,
     "bbox_ymin": -1237,
     "name": "resonator_bot_3",
     "type": "ckt",
-    "bbox_width": 524.082,
-    "irl_x": 3157.102,
+    "bbox_width": 541.116,
+    "irl_x": 3046.381,
     "bbox_height": 1248,
     "nets": {
       "coupling_o1": "bot_wire_07",
@@ -1164,7 +1164,7 @@
     "ports": [
       {
         "name": "resonator_o1",
-        "irl_rx": -157.102,
+        "irl_rx": -46.381,
         "irl_ry": -587,
         "orientation": 180,
         "bendRadii": [
@@ -1180,7 +1180,7 @@
       },
       {
         "name": "coupling_o1",
-        "irl_rx": -157.102,
+        "irl_rx": -46.381,
         "irl_ry": -613,
         "orientation": 180,
         "bendRadii": [
@@ -1197,7 +1197,7 @@
       },
       {
         "name": "coupling_o2",
-        "irl_rx": 42.898000000000025,
+        "irl_rx": 153.619,
         "irl_ry": -613,
         "orientation": 0,
         "bendRadii": [
@@ -1541,13 +1541,13 @@
   },
   "resonator_bot_6": {
     "y": 15,
-    "bbox_xmin": -104.939,
+    "bbox_xmin": -324.177,
     "irl_orientation": 0,
     "bbox_ymin": -1237,
     "name": "resonator_bot_6",
     "type": "ckt",
-    "bbox_width": 609.797,
-    "irl_x": 6199.9595,
+    "bbox_width": 641.116,
+    "irl_x": 5996.381,
     "bbox_height": 1248,
     "nets": {
       "coupling_o1": "bot_wire_13",
@@ -1557,7 +1557,7 @@
     "ports": [
       {
         "name": "resonator_o1",
-        "irl_rx": -199.95950000000002,
+        "irl_rx": 3.619,
         "irl_ry": -587,
         "orientation": 180,
         "bendRadii": [
@@ -1573,7 +1573,7 @@
       },
       {
         "name": "coupling_o1",
-        "irl_rx": -199.95950000000002,
+        "irl_rx": 3.619,
         "irl_ry": -613,
         "orientation": 180,
         "bendRadii": [
@@ -1590,7 +1590,7 @@
       },
       {
         "name": "coupling_o2",
-        "irl_rx": 0.04050000000000864,
+        "irl_rx": 203.619,
         "irl_ry": -613,
         "orientation": 0,
         "bendRadii": [
@@ -1625,13 +1625,13 @@
   },
   "resonator_bot_7": {
     "y": 15,
-    "bbox_xmin": -104.939,
+    "bbox_xmin": -357.511,
     "irl_orientation": 0,
     "bbox_ymin": -1237,
     "name": "resonator_bot_7",
     "type": "ckt",
-    "bbox_width": 638.3679999999999,
-    "irl_x": 7214.245,
+    "bbox_width": 674.45,
+    "irl_x": 6979.714,
     "bbox_height": 1248,
     "nets": {
       "coupling_o1": "bot_wire_15",
@@ -1641,7 +1641,7 @@
     "ports": [
       {
         "name": "resonator_o1",
-        "irl_rx": -214.24499999999998,
+        "irl_rx": 20.286,
         "irl_ry": -587,
         "orientation": 180,
         "bendRadii": [
@@ -1657,7 +1657,7 @@
       },
       {
         "name": "coupling_o1",
-        "irl_rx": -214.24499999999998,
+        "irl_rx": 20.286,
         "irl_ry": -613,
         "orientation": 180,
         "bendRadii": [
@@ -1674,7 +1674,7 @@
       },
       {
         "name": "coupling_o2",
-        "irl_rx": -14.244999999999948,
+        "irl_rx": 220.286,
         "irl_ry": -613,
         "orientation": 0,
         "bendRadii": [
@@ -1709,13 +1709,13 @@
   },
   "resonator_top_3": {
     "y": 1,
-    "bbox_xmin": -104.939,
+    "bbox_xmin": -240.844,
     "irl_orientation": 0,
     "bbox_ymin": -1237,
     "name": "resonator_top_3",
     "type": "ckt",
-    "bbox_width": 538.368,
-    "irl_x": 3164.245,
+    "bbox_width": 557.783,
+    "irl_x": 3038.0475,
     "bbox_height": 1248,
     "nets": {
       "coupling_o1": "top_wire_07",
@@ -1725,7 +1725,7 @@
     "ports": [
       {
         "name": "resonator_o1",
-        "irl_rx": -164.24500000000003,
+        "irl_rx": -38.0475,
         "irl_ry": -587,
         "orientation": 180,
         "bendRadii": [
@@ -1741,7 +1741,7 @@
       },
       {
         "name": "coupling_o1",
-        "irl_rx": -164.24500000000003,
+        "irl_rx": -38.0475,
         "irl_ry": -613,
         "orientation": 180,
         "bendRadii": [
@@ -1758,7 +1758,7 @@
       },
       {
         "name": "coupling_o2",
-        "irl_rx": 35.754999999999995,
+        "irl_rx": 161.9525,
         "irl_ry": -613,
         "orientation": 0,
         "bendRadii": [
@@ -1794,13 +1794,13 @@
   },
   "resonator_top_8": {
     "y": 1,
-    "bbox_xmin": -104.939,
+    "bbox_xmin": -407.511,
     "irl_orientation": 0,
     "bbox_ymin": -1237,
     "name": "resonator_top_8",
     "type": "ckt",
-    "bbox_width": 681.225,
-    "irl_x": 8235.6735,
+    "bbox_width": 724.45,
+    "irl_x": 7954.714,
     "bbox_height": 1248,
     "nets": {
       "coupling_o1": "top_wire_17",
@@ -1810,7 +1810,7 @@
     "ports": [
       {
         "name": "resonator_o1",
-        "irl_rx": -235.67350000000002,
+        "irl_rx": 45.286,
         "irl_ry": -587,
         "orientation": 180,
         "bendRadii": [
@@ -1826,7 +1826,7 @@
       },
       {
         "name": "coupling_o1",
-        "irl_rx": -235.67350000000002,
+        "irl_rx": 45.286,
         "irl_ry": -613,
         "orientation": 180,
         "bendRadii": [
@@ -1843,7 +1843,7 @@
       },
       {
         "name": "coupling_o2",
-        "irl_rx": -35.67349999999999,
+        "irl_rx": 245.286,
         "irl_ry": -613,
         "orientation": 0,
         "bendRadii": [
@@ -2149,13 +2149,13 @@
   },
   "resonator_top_5": {
     "y": 1,
-    "bbox_xmin": -104.939,
+    "bbox_xmin": -307.511,
     "irl_orientation": 0,
     "bbox_ymin": -1237,
     "name": "resonator_top_5",
     "type": "ckt",
-    "bbox_width": 595.511,
-    "irl_x": 5192.8165,
+    "bbox_width": 624.45,
+    "irl_x": 5004.714,
     "bbox_height": 1248,
     "nets": {
       "coupling_o1": "top_wire_11",
@@ -2165,7 +2165,7 @@
     "ports": [
       {
         "name": "resonator_o1",
-        "irl_rx": -192.8165,
+        "irl_rx": -4.714,
         "irl_ry": -587,
         "orientation": 180,
         "bendRadii": [
@@ -2181,7 +2181,7 @@
       },
       {
         "name": "coupling_o1",
-        "irl_rx": -192.8165,
+        "irl_rx": -4.714,
         "irl_ry": -613,
         "orientation": 180,
         "bendRadii": [
@@ -2198,7 +2198,7 @@
       },
       {
         "name": "coupling_o2",
-        "irl_rx": 7.183500000000038,
+        "irl_rx": 195.286,
         "irl_ry": -613,
         "orientation": 0,
         "bendRadii": [
@@ -2697,13 +2697,13 @@
   },
   "resonator_top_1": {
     "y": 1,
-    "bbox_xmin": -104.939,
+    "bbox_xmin": -174.177,
     "irl_orientation": 0,
     "bbox_ymin": -1237,
     "name": "resonator_top_1",
     "type": "ckt",
-    "bbox_width": 481.225,
-    "irl_x": 1135.6735,
+    "bbox_width": 491.116,
+    "irl_x": 1071.381,
     "bbox_height": 1248,
     "nets": {
       "coupling_o1": "top_wire_03",
@@ -2713,7 +2713,7 @@
     "ports": [
       {
         "name": "resonator_o1",
-        "irl_rx": -135.67350000000002,
+        "irl_rx": -71.381,
         "irl_ry": -587,
         "orientation": 180,
         "bendRadii": [
@@ -2729,7 +2729,7 @@
       },
       {
         "name": "coupling_o1",
-        "irl_rx": -135.67350000000002,
+        "irl_rx": -71.381,
         "irl_ry": -613,
         "orientation": 180,
         "bendRadii": [
@@ -2746,7 +2746,7 @@
       },
       {
         "name": "coupling_o2",
-        "irl_rx": 64.32650000000001,
+        "irl_rx": 128.619,
         "irl_ry": -613,
         "orientation": 0,
         "bendRadii": [
@@ -2782,13 +2782,13 @@
   },
   "resonator_bot_1": {
     "y": 15,
-    "bbox_xmin": -104.939,
+    "bbox_xmin": -157.511,
     "irl_orientation": 0,
     "bbox_ymin": -1237,
     "name": "resonator_bot_1",
     "type": "ckt",
-    "bbox_width": 466.939,
-    "irl_x": 1128.5305,
+    "bbox_width": 474.45,
+    "irl_x": 1079.714,
     "bbox_height": 1248,
     "nets": {
       "coupling_o1": "bot_wire_03",
@@ -2798,7 +2798,7 @@
     "ports": [
       {
         "name": "resonator_o1",
-        "irl_rx": -128.53050000000002,
+        "irl_rx": -79.714,
         "irl_ry": -587,
         "orientation": 180,
         "bendRadii": [
@@ -2814,7 +2814,7 @@
       },
       {
         "name": "coupling_o1",
-        "irl_rx": -128.53050000000002,
+        "irl_rx": -79.714,
         "irl_ry": -613,
         "orientation": 180,
         "bendRadii": [
@@ -2831,7 +2831,7 @@
       },
       {
         "name": "coupling_o2",
-        "irl_rx": 71.46950000000001,
+        "irl_rx": 120.286,
         "irl_ry": -613,
         "orientation": 0,
         "bendRadii": [
@@ -2866,13 +2866,13 @@
   },
   "resonator_top_4": {
     "y": 1,
-    "bbox_xmin": -104.939,
+    "bbox_xmin": -274.177,
     "irl_orientation": 0,
     "bbox_ymin": -1237,
     "name": "resonator_top_4",
     "type": "ckt",
-    "bbox_width": 566.939,
-    "irl_x": 4178.5305,
+    "bbox_width": 591.116,
+    "irl_x": 4021.381,
     "bbox_height": 1248,
     "nets": {
       "coupling_o1": "top_wire_09",
@@ -2882,7 +2882,7 @@
     "ports": [
       {
         "name": "resonator_o1",
-        "irl_rx": -178.5305,
+        "irl_rx": -21.381,
         "irl_ry": -587,
         "orientation": 180,
         "bendRadii": [
@@ -2898,7 +2898,7 @@
       },
       {
         "name": "coupling_o1",
-        "irl_rx": -178.5305,
+        "irl_rx": -21.381,
         "irl_ry": -613,
         "orientation": 180,
         "bendRadii": [
@@ -2915,7 +2915,7 @@
       },
       {
         "name": "coupling_o2",
-        "irl_rx": 21.46950000000004,
+        "irl_rx": 178.619,
         "irl_ry": -613,
         "orientation": 0,
         "bendRadii": [
@@ -3016,13 +3016,13 @@
   },
   "resonator_top_7": {
     "y": 1,
-    "bbox_xmin": -104.939,
+    "bbox_xmin": -374.177,
     "irl_orientation": 0,
     "bbox_ymin": -1237,
     "name": "resonator_top_7",
     "type": "ckt",
-    "bbox_width": 652.654,
-    "irl_x": 7221.388,
+    "bbox_width": 691.116,
+    "irl_x": 6971.381,
     "bbox_height": 1248,
     "nets": {
       "coupling_o1": "top_wire_15",
@@ -3032,7 +3032,7 @@
     "ports": [
       {
         "name": "resonator_o1",
-        "irl_rx": -221.388,
+        "irl_rx": 28.619,
         "irl_ry": -587,
         "orientation": 180,
         "bendRadii": [
@@ -3048,7 +3048,7 @@
       },
       {
         "name": "coupling_o1",
-        "irl_rx": -221.388,
+        "irl_rx": 28.619,
         "irl_ry": -613,
         "orientation": 180,
         "bendRadii": [
@@ -3065,7 +3065,7 @@
       },
       {
         "name": "coupling_o2",
-        "irl_rx": -21.387999999999977,
+        "irl_rx": 228.619,
         "irl_ry": -613,
         "orientation": 0,
         "bendRadii": [
