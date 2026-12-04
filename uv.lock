@@ -728,6 +728,19 @@ wheels = [
 ]
 
 [[package]]
+name = "cmap"
+version = "0.8.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.14'" },
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.14'" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/90/ae/38250e7348ca75bfdccc43dec77730ca4cfcb7f2c9db30c5c03215c2d80d/cmap-0.8.0.tar.gz", hash = "sha256:ed69913f26c3227fc212f3200213f64c0e2fad010e0fd6835280ca4b8b617832", size = 961841, upload-time = "2026-10-20T11:28:42.441Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/74/58/02317db56c32b78bd44589a76a434b4b97bf6bb1c222bce9afda259ec18c/cmap-0.8.0-py3-none-any.whl", hash = "sha256:570944c1738c2f84b1a32d2e9ca1e3a180322f1b04debe3b53db3c46797fe723", size = 1002937, upload-time = "2026-10-20T11:28:40.414Z" },
+]
+
+[[package]]
 name = "colorama"
 version = "0.4.6"
 source = { registry = "https://pypi.org/simple" }
@@ -1193,6 +1206,31 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/ac/b2/cb29fd9490484eed1624e6ed0a2b3acb0ca87486b02f9fabb256d32c357f/doroutes-1.4.1-cp314-cp314-manylinux_2_28_aarch64.whl", hash = "sha256:0d1977209a08a7d9bc98346d5efb5d2ec13f4f60f0b7f55e664f66491aaeb112", size = 3535156, upload-time = "2026-09-11T10:20:36.001Z" },
     { url = "https://files.pythonhosted.org/packages/e2/e6/e5ac96436c575758767c5986ebfb7011283a83e70512ea8663134a0730f7/doroutes-1.4.1-cp314-cp314-manylinux_2_28_x86_64.whl", hash = "sha256:4c9f8a8a64fa094ec2be29be95b253f8add48a3fec78a86d02d88f9f8729fea4", size = 3680850, upload-time = "2026-09-11T10:20:37.415Z" },
     { url = "https://files.pythonhosted.org/packages/25/b9/b59835d621ddfe3ffe5fe840e5683b935e4db139ee06f7d68d469bfcdc9b/doroutes-1.4.1-cp314-cp314-win_amd64.whl", hash = "sha256:56459d56606297946bf94643beb324a1df80cc1eda0b31e4d445bca83b454ac8", size = 3114033, upload-time = "2026-09-11T10:20:38.829Z" },
+]
+
+[[package]]
+name = "dynamiqs"
+version = "0.3.7"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "cmap" },
+    { name = "diffrax" },
+    { name = "equinox" },
+    { name = "ipython" },
+    { name = "jax" },
+    { name = "jaxtyping" },
+    { name = "matplotlib" },
+    { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.14'" },
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.14'" },
+    { name = "optimistix" },
+    { name = "pillow" },
+    { name = "qutip" },
+    { name = "scipy" },
+    { name = "tqdm" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/3f/a8/af7f2f45e1d4053b7e188b7927168bfc9afceb74dbf5011fca540e93201c/dynamiqs-0.3.7.tar.gz", hash = "sha256:5d35693d17e13ca8da650490b0bdb071e88ea128274c27993ed19755ebef6388", size = 159404, upload-time = "2026-10-15T07:08:51.178Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/66/f9/749de9a83a8d8377dadc15d266952cdb9bb88f7c731bb8f919cb949fbb2a/dynamiqs-0.3.7-py3-none-any.whl", hash = "sha256:ca71ddfee2455de154196014141562d4e73618818afc4a6ebcf6033d886703a4", size = 206949, upload-time = "2026-10-15T07:08:49.192Z" },
 ]
 
 [[package]]
@@ -3663,7 +3701,7 @@ resolution-markers = [
 dependencies = [
     { name = "certifi" },
     { name = "cftime" },
-    { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.14' and platform_machine != 'ARM64') or (python_full_version < '3.14' and sys_platform != 'win32')" },
+    { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.14' and (platform_machine != 'ARM64' or sys_platform != 'win32')" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.14'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/34/b6/0370bb3af66a12098da06dc5843f3b349b7c83ccbdf7306e7afa6248b533/netcdf4-1.7.4.tar.gz", hash = "sha256:cdbfdc92d6f4d7192ca8506c9b3d4c1d9892969ff28d8e8e1fc97ca08bf12164", size = 838352, upload-time = "2026-01-05T02:27:38.593Z" }
@@ -5570,6 +5608,9 @@ delta = [
     { name = "deltalake" },
     { name = "polars" },
 ]
+dynamiqs = [
+    { name = "dynamiqs" },
+]
 gdsfactoryplus = [
     { name = "gdsfactoryplus", marker = "python_full_version < '3.13'" },
     { name = "jaxellip" },
@@ -5643,6 +5684,7 @@ dev = [
 ]
 docs = [
     { name = "circulax" },
+    { name = "dynamiqs" },
     { name = "flax" },
     { name = "gplugins", extra = ["meshwell"] },
     { name = "jaxellip" },
@@ -5684,6 +5726,7 @@ docs = [
 ]
 docs-models = [
     { name = "circulax" },
+    { name = "dynamiqs" },
     { name = "flax" },
     { name = "gplugins", extra = ["meshwell"] },
     { name = "jaxellip" },
@@ -5752,6 +5795,7 @@ requires-dist = [
     { name = "circulax", marker = "extra == 'circulax'", specifier = ">=0.2.7" },
     { name = "cloudpickle", marker = "extra == 'optimization'" },
     { name = "deltalake", marker = "extra == 'delta'", specifier = ">=1.1" },
+    { name = "dynamiqs", marker = "extra == 'dynamiqs'", specifier = ">=0.3.7,<0.4" },
     { name = "flax", marker = "extra == 'netket'" },
     { name = "gdsfactory", specifier = "~=9.51.0" },
     { name = "gdsfactoryplus", marker = "python_full_version == '3.12.*' and extra == 'gdsfactoryplus'", specifier = ">=2.1.467" },
@@ -5784,7 +5828,7 @@ requires-dist = [
     { name = "trimesh", marker = "extra == 'graphics'" },
     { name = "typing-extensions", specifier = ">=4.12.0" },
 ]
-provides-extras = ["circulax", "comsol", "delta", "gdsfactoryplus", "graphics", "hfss", "models", "netket", "optimization", "pymablock", "qutip", "ray", "scqubits"]
+provides-extras = ["circulax", "comsol", "delta", "dynamiqs", "gdsfactoryplus", "graphics", "hfss", "models", "netket", "optimization", "pymablock", "qutip", "ray", "scqubits"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -5809,6 +5853,7 @@ dev = [
 ]
 docs = [
     { name = "circulax", specifier = ">=0.2.7" },
+    { name = "dynamiqs", specifier = ">=0.3.7,<0.4" },
     { name = "flax" },
     { name = "gplugins", extras = ["meshwell"], git = "https://github.com/gdsfactory/gplugins?rev=3de427ddf02d3e3c93558cdf47ff2af0018b9268" },
     { name = "jaxellip" },
@@ -5849,6 +5894,7 @@ docs = [
 ]
 docs-models = [
     { name = "circulax", specifier = ">=0.2.7" },
+    { name = "dynamiqs", specifier = ">=0.3.7,<0.4" },
     { name = "flax" },
     { name = "gplugins", extras = ["meshwell"], git = "https://github.com/gdsfactory/gplugins?rev=3de427ddf02d3e3c93558cdf47ff2af0018b9268" },
     { name = "jaxellip" },
