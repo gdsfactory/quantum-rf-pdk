@@ -485,7 +485,9 @@ coupling strengths that feed back into the layout
 
 With qubit parameters in hand, time-domain simulation under microwave control pulses
 predicts gate fidelity, leakage to non-computational states, and the impact of
-decoherence :cite:`liBoshlomQutipqipPulselevel2022,motzoi2009DRAGpulse`.
+decoherence :cite:`liBoshlomQutipqipPulselevel2022,motzoi2009DRAGpulse`. It also
+predicts how the cavity field responds during a dispersive readout pulse and decays
+after switch-off :cite:`gambettaQubitphotonInteractionsCavity2006`.
 
 .. grid:: 1 1 2 2
     :gutter: 3
@@ -503,6 +505,20 @@ decoherence :cite:`liBoshlomQutipqipPulselevel2022,motzoi2009DRAGpulse`.
 
         :bdg-secondary-line:`QuTiP-QIP` :bdg-secondary-line:`JAX` :bdg-primary:`models`
         :bdg-primary:`qutip`
+
+    .. grid-item-card:: Transient dispersive readout with Dynamiqs
+        :link: notebooks/dynamiqs_dispersive_readout
+        :link-type: doc
+        :class-card: notebook-card
+
+        Use a quarter-wave CPW layout and a transmon model to estimate the readout
+        frequencies. Compare how loaded quality factor changes cavity field separation
+        and photon decay. Differentiate the squared field separation with JAX.
+
+        +++
+
+        :bdg-secondary-line:`Dynamiqs` :bdg-secondary-line:`JAX`
+        :bdg-primary:`models` :bdg-primary:`dynamiqs`
 
 .. _notebooks-differentiable:
 
@@ -655,7 +671,7 @@ them as globs.
 
             pip install "qpdk[models]"
             pip install "qpdk[models,netket]"
-            pip install "qpdk[circulax,comsol,graphics,hfss,models,netket,pymablock,qutip,ray,scqubits]"
+            pip install "qpdk[circulax,comsol,dynamiqs,graphics,hfss,models,netket,pymablock,qutip,ray,scqubits]"
 
     .. tab-item:: From a checkout
         :sync: checkout
@@ -696,6 +712,9 @@ them as globs.
       - ``circulax``, ``optax``
       - Differentiable (JAX/DAE) circuit simulation: harmonic-balance and transient
         solvers with gradients.
+    - - ``dynamiqs``
+      - ``dynamiqs>=0.3.7,<0.4``
+      - Transient Lindblad simulation of a driven readout cavity with Dynamiqs.
     - - ``netket``
       - ``netket``, ``flax``, ``optax``
       - Exact-diagonalization and variational Hamiltonian analysis with NetKet.
@@ -829,6 +848,10 @@ Every notebook at a glance; the **Extras** column links back to :ref:`notebook-e
       - Pulse-level simulation
       - QuTiP-QIP, JAX
       - ``models``, ``qutip``
+    - - :doc:`notebooks/dynamiqs_dispersive_readout`
+      - Pulse-level simulation
+      - Dynamiqs, JAX
+      - ``models``, ``dynamiqs``
     - - :doc:`notebooks/circulax_transmon_optimization`
       - Differentiable circuit simulation
       - Circulax, JAX, Optax

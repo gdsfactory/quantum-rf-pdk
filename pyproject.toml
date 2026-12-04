@@ -48,6 +48,8 @@ circulax = ["circulax>=0.2.7", "optax"]
 comsol = ["gplugins[comsol]>=2.2.0"]
 # Delta Lake storage for FEM datasets (Dataset(..., delta=True)).
 delta = ["deltalake>=1.1", "polars>=2,<3"]
+# Transient driven-dissipative cavity simulation for the dispersive-readout notebook.
+dynamiqs = ["dynamiqs>=0.3.7,<0.4"]
 # The GDSFactory+ v2 SDK exercised by the gfp test suite (`just test-gfp`),
 # plus the qpdk modules' own imports the suite reaches. The SDK wheels are
 # cp312-only, hence the marker.
@@ -103,6 +105,7 @@ docs = [
 ]
 docs-models = [
   "circulax>=0.2.7",
+  "dynamiqs>=0.3.7,<0.4",
   "flax",
   "gplugins[meshwell]~=2.1.0",
   "jaxellip",
