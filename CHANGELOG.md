@@ -7,6 +7,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+## [0.4.4] - 2026-12-05
+
+### Added
+
+- Added the graphene JoFET cell, layer stack, design rules and LVS cases, Palace capacitance datasets, a compact model,
+  and a gated JoFET switch branch sample with VACASK notebooks.
+- Added a Dynamiqs dispersive readout notebook and a Palace driven-simulation notebook for a coupled CPW resonator.
+- Added a junction-port helper and sheet check for Palace.
+- Added qubit readout chip simulations in GDSFactory+ and checks of the QPDK SAX models through GDSFactory+ layout
+  simulation.
+
+### Changed
+
+- SAX circuit netlists no longer include placement ports.
+- Sped up the pad taper, meander, coupler, straight and hyperbolic lattice code paths.
+- The docs kwasm viewer embeds the layer stack so 3D mode works, the models page hides float64 round-off in S-parameter
+  plots, and the COMSOL CPW field map fills its corners.
+- Bumped circulax to 0.2.7.
+
 ### Fixed
 
 - The `qpdk` KLayout technology loads again. The `M1_DRAW`/`TOP_GATE` connection is now a three-layer spec, and
@@ -20,6 +39,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - `double_pad_transmon_with_bbox` is now its own model instead of an alias of `double_pad_transmon`. Its defaults come
   from the `double_pad_transmon_palace` dataset at the cell's default geometry: 51.4 fF between the pads and 75.1 fF
   from each pad to ground, instead of 100 fF and no ground capacitance.
+- Re-anchored the resonator test-chip schematic to the current resonator bounding box, kept sample schematic and YAML
+  layouts in sync, and refreshed the resonator sample texture keys.
+- Made CI tolerate transient 503s, cancel superseded runs on `main`, run the required coverage check on fork PRs and
+  wait for the Pages artifact before deploying.
 
 ## [0.4.3] - 2026-11-07
 
