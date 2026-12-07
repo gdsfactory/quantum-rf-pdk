@@ -3124,7 +3124,7 @@
     "x": 12,
     "y": 3,
     "rx": 2,
-    "ry": 1,
+    "ry": -1,
     "variant": "hv",
     "name": "top_wire_03",
     "net": "top_wire_03"
@@ -3144,7 +3144,7 @@
     "x": 22,
     "y": 3,
     "rx": 2,
-    "ry": 1,
+    "ry": -1,
     "variant": "hv",
     "name": "top_wire_05",
     "net": "top_wire_05"
@@ -3164,7 +3164,7 @@
     "x": 32,
     "y": 3,
     "rx": 2,
-    "ry": 1,
+    "ry": -1,
     "variant": "hv",
     "name": "top_wire_07",
     "net": "top_wire_07"
@@ -3184,7 +3184,7 @@
     "x": 42,
     "y": 3,
     "rx": 2,
-    "ry": 1,
+    "ry": -1,
     "variant": "hv",
     "name": "top_wire_09",
     "net": "top_wire_09"
@@ -3204,7 +3204,7 @@
     "x": 52,
     "y": 3,
     "rx": 2,
-    "ry": 1,
+    "ry": -1,
     "variant": "hv",
     "name": "top_wire_11",
     "net": "top_wire_11"
@@ -3224,7 +3224,7 @@
     "x": 62,
     "y": 3,
     "rx": 2,
-    "ry": 1,
+    "ry": -1,
     "variant": "hv",
     "name": "top_wire_13",
     "net": "top_wire_13"
@@ -3244,7 +3244,7 @@
     "x": 72,
     "y": 3,
     "rx": 2,
-    "ry": 1,
+    "ry": -1,
     "variant": "hv",
     "name": "top_wire_15",
     "net": "top_wire_15"
@@ -3264,7 +3264,7 @@
     "x": 82,
     "y": 3,
     "rx": 2,
-    "ry": 1,
+    "ry": -1,
     "variant": "hv",
     "name": "top_wire_17",
     "net": "top_wire_17"
@@ -3324,7 +3324,7 @@
     "x": 12,
     "y": 17,
     "rx": 2,
-    "ry": 1,
+    "ry": -1,
     "variant": "hv",
     "name": "bot_wire_03",
     "net": "bot_wire_03"
@@ -3344,7 +3344,7 @@
     "x": 22,
     "y": 17,
     "rx": 2,
-    "ry": 1,
+    "ry": -1,
     "variant": "hv",
     "name": "bot_wire_05",
     "net": "bot_wire_05"
@@ -3364,7 +3364,7 @@
     "x": 32,
     "y": 17,
     "rx": 2,
-    "ry": 1,
+    "ry": -1,
     "variant": "hv",
     "name": "bot_wire_07",
     "net": "bot_wire_07"
@@ -3384,7 +3384,7 @@
     "x": 42,
     "y": 17,
     "rx": 2,
-    "ry": 1,
+    "ry": -1,
     "variant": "hv",
     "name": "bot_wire_09",
     "net": "bot_wire_09"
@@ -3404,7 +3404,7 @@
     "x": 52,
     "y": 17,
     "rx": 2,
-    "ry": 1,
+    "ry": -1,
     "variant": "hv",
     "name": "bot_wire_11",
     "net": "bot_wire_11"
@@ -3424,7 +3424,7 @@
     "x": 62,
     "y": 17,
     "rx": 2,
-    "ry": 1,
+    "ry": -1,
     "variant": "hv",
     "name": "bot_wire_13",
     "net": "bot_wire_13"
@@ -3444,7 +3444,7 @@
     "x": 72,
     "y": 17,
     "rx": 2,
-    "ry": 1,
+    "ry": -1,
     "variant": "hv",
     "name": "bot_wire_15",
     "net": "bot_wire_15"
@@ -3464,7 +3464,7 @@
     "x": 82,
     "y": 17,
     "rx": 2,
-    "ry": 1,
+    "ry": -1,
     "variant": "hv",
     "name": "bot_wire_17",
     "net": "bot_wire_17"

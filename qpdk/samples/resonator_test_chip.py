@@ -60,8 +60,8 @@ resonator_test_chip_python_schematic = schematic(
     symbol="resonator_test_chip_python",
     tags=["samples", "resonators"],
     ports=[
-        {"name": "o1", "side": "left", "type": "photonic"},
         {"name": "o3", "side": "left", "type": "photonic"},
+        {"name": "o1", "side": "left", "type": "photonic"},
         {"name": "o2", "side": "right", "type": "photonic"},
         {"name": "o4", "side": "right", "type": "photonic"},
     ],
