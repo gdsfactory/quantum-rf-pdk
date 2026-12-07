@@ -11,9 +11,9 @@ SCHEMATIC_SAMPLE = (
 def _schematic_pin_position(device: dict, port_name: str) -> tuple[int, int]:
     """Return the Mosaic grid position of a test-chip symbol port."""
     x, y = device["x"], device["y"]
-    if port_name == "resonator_o1":
-        return x, y + 1
     if port_name == "coupling_o1":
+        return x, y + 1
+    if port_name == "resonator_o1":
         return x, y + 3
     if port_name == "coupling_o2":
         return x + 2, y + 2

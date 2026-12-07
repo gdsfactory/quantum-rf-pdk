@@ -101,11 +101,11 @@ _1PORT = [
 
 # Coupled resonator model ports. The resonator endpoint is intentionally
 # retained in the SAX model boundary even though it is not a chip-level port.
-# The coupling line runs above the resonator, matching the layout cell
-# (``resonator_o1`` faces west under ``coupling_o1``, ``resonator_o2`` east).
+# The coupling line runs above the resonator in the layout, so the left ports
+# are listed bottom-to-top: ``resonator_o1`` below ``coupling_o1``.
 _RESONATOR_COUPLED = [
-    {"name": "coupling_o1", "side": "left", "type": "photonic"},
     {"name": "resonator_o1", "side": "left", "type": "photonic"},
+    {"name": "coupling_o1", "side": "left", "type": "photonic"},
     {"name": "coupling_o2", "side": "right", "type": "photonic"},
     {"name": "resonator_o2", "side": "right", "type": "photonic"},
 ]
@@ -118,10 +118,10 @@ _COUPLER_STRAIGHT = [
 ]
 
 # The resonator end shares the left side with the coupling input, below it,
-# matching the layout cell (``resonator_o1`` faces west, under ``coupling_o1``).
+# matching the layout cell, so it is listed first.
 _QUARTER_WAVE_RESONATOR_COUPLED = [
-    {"name": "coupling_o1", "side": "left", "type": "photonic"},
     {"name": "resonator_o1", "side": "left", "type": "photonic"},
+    {"name": "coupling_o1", "side": "left", "type": "photonic"},
     {"name": "coupling_o2", "side": "right", "type": "photonic"},
 ]
 
@@ -262,12 +262,17 @@ def _make_schematic(
         seen_sides[side] = idx + 1
         total = side_counts[side]
         offset = (idx - (total - 1) / 2) * spacing
-        # Same-side ports run top-to-bottom and left-to-right in list order,
-        # the order the GDSFactory+ schematic editor lays them out in.
-        if side in {"left", "right"}:
+        # GDSFactory+ reads factory ports in gdsfactory's clockwise order and
+        # reverses the left and bottom groups before placing them on the
+        # symbol, so list same-side ports in that order too.
+        if side == "left":
+            x, y = bx, by + offset
+        elif side == "right":
             x, y = bx, by - offset
-        else:
+        elif side == "top":
             x, y = bx + offset, by
+        else:
+            x, y = bx - offset, by
 
         port_type = port.get("type", "photonic")
         xs = "metal_routing" if port_type in {"electric", "electrical"} else "strip"
@@ -1024,13 +1029,13 @@ def hyperbolic_vertex_coupler_schematic(
     for k in range(q):
         angle = (rotation + 360 * k / q) % 360
         side = sides[round(angle / 90) % 4]
-        # Same-side ports run top-to-bottom on the left and right, left-to-right
-        # on the top and bottom.
+        # Same-side ports run bottom-to-top on the left, top-to-bottom on the
+        # right, left-to-right on the top and right-to-left on the bottom.
         key = {
             "right": -math.sin(math.radians(angle)),
-            "left": -math.sin(math.radians(angle)),
+            "left": math.sin(math.radians(angle)),
             "top": math.cos(math.radians(angle)),
-            "bottom": math.cos(math.radians(angle)),
+            "bottom": -math.cos(math.radians(angle)),
         }[side]
         by_side[side].append((key, f"o{k + 1}"))
     ports = [

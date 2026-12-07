@@ -54,6 +54,9 @@ def _pin(device: dict, name: str) -> tuple[float, float]:
         same_side = [
             p["name"] for p in ports if isinstance(p, dict) and p["side"] == side
         ]
+        # GDSFactory+ reverses the left and bottom groups before placing pins.
+        if side in {"left", "bottom"}:
+            same_side.reverse()
         size = height if side in {"left", "right"} else width
         slot = 2 * _slots(len(same_side), size)[same_side.index(name)] - 1
         local = {
