@@ -388,7 +388,7 @@ models miss
         :bdg-warning:`GDSFactory+ account`
 
     .. grid-item-card:: More FEM and FDTD in gsim
-        :link: https://gdsfactory.github.io/gsim/
+        :link: https://doplaydo.github.io/gsim-legacy/
         :class-card: notebook-card notebook-card-external
 
         The gsim notebooks take a GDSFactory

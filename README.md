@@ -235,8 +235,8 @@ walks through exploring and simulating a resonator with QPDK step by step.
   - Transmon design optimization with [NetKet](https://www.netket.org/)
 - **[GDSFactory+ Quantum-RF tutorial](https://gdsfactory.com/plus/v2/tutorial/design/graphical-workflow/design-quantum-rf/#explore-and-simulate-a-resonator)**
   — Graphical design and simulation of a resonator with QPDK in GDSFactory+.
-- **[gsim example notebooks](https://gdsfactory.github.io/gsim/)** — Electromagnetic simulation examples using Palace
-  and Meep with gdsfactory.
+- **[gsim example notebooks](https://doplaydo.github.io/gsim-legacy/)** — Electromagnetic simulation examples using
+  Palace and Meep with gdsfactory.
 
 ## Installation
 
