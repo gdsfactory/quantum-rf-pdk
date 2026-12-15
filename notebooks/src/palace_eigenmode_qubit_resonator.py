@@ -25,7 +25,7 @@
 # resonator** and read through a **probeline**, using
 # [Palace](https://awslabs.github.io/palace/), an open-source parallel 3-D
 # finite-element electromagnetic solver, driven through
-# [gsim](https://gdsfactory.github.io/gsim/). It is the open-source counterpart
+# [gsim](https://doplaydo.github.io/gsim-legacy/). It is the open-source counterpart
 # of the {doc}`hfss_eigenmode_resonator` notebook: same physics, no commercial
 # solver license.
 #
@@ -67,7 +67,7 @@
 # pip install "qpdk[models]"
 # ```
 #
-# The layout and setup cells also need [gsim](https://gdsfactory.github.io/gsim/).
+# The layout and setup cells also need [gsim](https://doplaydo.github.io/gsim-legacy/).
 # The `palace` dependency group installs the pinned version used here. The
 # standalone script and Colab setup install that same revision. Palace itself
 # is an external executable. Its mesh and solve calls are fenced examples,

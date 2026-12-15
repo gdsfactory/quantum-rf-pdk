@@ -331,7 +331,7 @@ exclude = ["*.ipynb"]
 exclude = ["*.ipynb"]
 ignore = [
   "line-too-long",  # line too long, handled by black
-  "function-call-in-default-argument",  # do not perform function calls in argument defaults
+  "B008",  # do not perform function calls in argument defaults
   "complex-structure",  # too complex
   "zip-without-explicit-strict",  # `zip()` without an explicit `strict=` parameter
   "unnecessary-collection-call",  # C408 Unnecessary `dict` call (rewrite as a literal)
@@ -340,15 +340,15 @@ ignore = [
   "ambiguous-unicode-character-comment",  # -||- but for comments
   "non-empty-init-module",  # non-empty-init-module
   "magic-value-comparison",  # magic-value-comparison
-  "too-many-arguments",  # too-many-arguments
+  "PLR0913",  # too many arguments
   "too-many-locals",  # too-many-locals
   "non-ascii-name",  # non-ascii-name
   "non-ascii-import-name",  # non-ascii-import-name
   "non-lowercase-variable-in-function",  # non-lowercase-variable-in-function
-  "invalid-argument-name",  # invalid-argument-name
+  "N803",  # invalid argument name
   "commented-out-code",  # commented-out-code
-  "too-many-positional-arguments",  # too-many-positional-arguments
-  "raise-vanilla-args",  # long messages in exceptions
+  "PLR0917",  # too many positional arguments
+  "TRY003",  # long messages in exceptions
   "builtin-import-shadowing",  # builtin-import-shadowing
   "mixed-case-variable-in-global-scope",  # mixed-case-variable-in-global-scope
   "import-private-name",  # import-private-name
@@ -360,7 +360,7 @@ ignore = [
   "suspicious-subprocess-import",  # suspicious-subprocess-import
   "subprocess-run-without-check",  # subprocess-run-without-check
   "start-process-with-partial-path",  # start-process-with-partial-path
-  "runtime-cast-value",  # runtime-cast-value
+  "TC006",  # runtime cast value
 ]
 select = [
   "E",  # pycodestyle errors
@@ -427,12 +427,7 @@ combine-as-imports = true
 # E402: notebooks import modules after setup code (e.g. PDK.activate()) by design.
 # Set here rather than with in-file `# ruff:` comments, which leak into the
 # rendered documentation pages.
-".github/palace_smoke.py" = [
-  "import-outside-top-level",
-  "print",
-  "assert",
-  "missing-f-string-syntax"
-]
+".github/palace_smoke.py" = ["import-outside-top-level", "print", "assert", "RUF027"]
 "qpdk/simulation/fem.py" = ["import-outside-top-level"]
 "qpdk/simulation/palace_run.py" = ["import-outside-top-level"]
 "qpdk/simulation/study.py" = ["import-outside-top-level"]
@@ -448,14 +443,12 @@ combine-as-imports = true
 # Colab install cell, and NetKet's MetropolisRule.transition signature
 "notebooks/src/netket_transmon_design.py" = [
   "subprocess-without-shell-equals-true",
-  "no-self-use",
-  "unused-method-argument"
+  "PLR6301",
+  "ARG002"
 ]
-"qpdk/cells/__init__.py" = ["undefined-local-with-import-star"]
-"qpdk/models/__init__.py" = ["undefined-local-with-import-star"]
-"qpdk/**/__init__.py" = [
-  "undefined-local-with-import-star"
-]  # allowing star imports to aggregate cells
+"qpdk/cells/__init__.py" = ["F403"]
+"qpdk/models/__init__.py" = ["F403"]
+"qpdk/**/__init__.py" = ["F403"]  # allowing star imports to aggregate cells
 "qpdk/samples/**/*.py" = [
   "undocumented-public-module",
   "too-many-statements-in-try-clause",

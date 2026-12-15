@@ -22,7 +22,7 @@
 #
 # This notebook runs a driven (S-parameter) [Palace](https://awslabs.github.io/palace/)
 # simulation of a quarter-wave CPW resonator side-coupled to a feedline, through
-# [gsim](https://gdsfactory.github.io/gsim/). The solve sweeps $S_{21}$ across the
+# [gsim](https://doplaydo.github.io/gsim-legacy/). The solve sweeps $S_{21}$ across the
 # resonance, estimates the loaded quality factor $Q_\text{L}$ two ways, and maps
 # $|E|$ on the conductor plane. It ports the *QPDK Resonator* template of the
 # [GDSFactory+ simulation templates](https://gdsfactory.com/plus/v2/simulation-templates/notebooks/fem_palace_qpdk_resonator/)
@@ -59,7 +59,7 @@
 # ```
 #
 # The layout, stack, mesh and configuration cells also need
-# [gsim](https://gdsfactory.github.io/gsim/). The `palace` dependency group
+# [gsim](https://doplaydo.github.io/gsim-legacy/). The `palace` dependency group
 # installs the pinned version used here. The standalone script and Colab setup
 # install that same revision. These cells run on a laptop and need no account.
 #
@@ -388,7 +388,7 @@ for layer in stack.layers.values():
 # %% [markdown]
 # ## Driven setup
 #
-# [`DrivenSim`](https://gdsfactory.github.io/gsim/) takes the regions, the
+# [`DrivenSim`](https://doplaydo.github.io/gsim-legacy/) takes the regions, the
 # stack and two 50 Ω lumped CPW ports. The port geometry matches the ``cpw``
 # cross-section: a 10 µm centre conductor between 6 µm gaps.
 #
@@ -466,7 +466,7 @@ sim.print_mesh_stats()
 # the mesh and configuration, starts the job, waits, and downloads the results.
 # It runs only when `QPDK_RUN_RESONATOR_CLOUD=1`. Set it before launching the
 # kernel, with a GDSFactory+ account signed in as described in the
-# [gsim documentation](https://gdsfactory.github.io/gsim/):
+# [gsim documentation](https://doplaydo.github.io/gsim-legacy/):
 #
 # ```bash
 # QPDK_RUN_RESONATOR_CLOUD=1 jupyter lab
