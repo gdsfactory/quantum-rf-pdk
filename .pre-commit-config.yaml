@@ -79,7 +79,7 @@ repos:
         additional_dependencies:
           - tomli
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.16.4
+    rev: v0.17.7
     hooks:
       - id: ruff
         priority: 10
@@ -156,7 +156,7 @@ repos:
       - id: uv-lock
         priority: 10
   - repo: https://github.com/facebook/pyrefly-pre-commit
-    rev: 1.4.0
+    rev: 1.5.3
     hooks:
       - id: pyrefly-check
         priority: 30

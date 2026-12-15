@@ -78,7 +78,7 @@ def import_gfp_module(module: str = "gdsfactoryplus") -> ModuleType:
 
 
 def pytest_collection_modifyitems(
-    config: pytest.Config,  # ruff: ignore[unused-function-argument]
+    config: pytest.Config,  # ruff: ignore[unused-function-parameter]
     items: list[pytest.Item],
 ) -> None:
     """Skip tests marked with skip_windows on Windows platform."""

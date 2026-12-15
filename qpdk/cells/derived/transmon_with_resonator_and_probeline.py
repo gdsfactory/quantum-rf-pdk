@@ -91,7 +91,7 @@ def _transmon_with_resonator_base(
     if with_probeline:
         if probeline_coupling_length is None:
             xs = gf.get_cross_section(resonator_cross_section)
-            radius = getattr(xs, "radius", 100.0)
+            radius = getattr(xs, "radius", None) or 100.0
             probeline_coupling_length = (
                 abs(resonator_meander_start[0] - coupler_ref.ports["o1"].x) - radius
             )
