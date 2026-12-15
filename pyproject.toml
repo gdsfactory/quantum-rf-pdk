@@ -281,6 +281,7 @@ missing-override-decorator = "error"
 unnecessary-type-conversion = "error"
 implicit-import = "error"
 deprecated = "error"
+possibly-uninitialized-attribute = "error"
 
 [tool.pytest]
 addopts = [
