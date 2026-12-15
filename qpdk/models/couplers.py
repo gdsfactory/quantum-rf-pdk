@@ -318,7 +318,7 @@ def _cpw_lookup() -> tuple[GridInterpolator | _GroundStripLookup, float, float]:
 
 
 def cpw_cpw_coupling_capacitance(
-    f: sax.FloatArrayLike,  # ruff: ignore[unused-function-argument]
+    f: sax.FloatArrayLike,  # ruff: ignore[unused-function-parameter]
     length: float | ArrayLike,
     gap: float | ArrayLike,
     cross_section: CrossSectionSpec,

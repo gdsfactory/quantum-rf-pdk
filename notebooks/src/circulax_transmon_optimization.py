@@ -161,7 +161,7 @@ FLUX_PER_RAD = Φ_0 / (2.0 * jnp.pi)  # Φ₀/(2π) — flux per unit phase
 
 
 @component(ports=("p1", "p2"), states=("phi",))
-def JosephsonJunction(  # ruff: ignore[invalid-function-name]
+def JosephsonJunction(  # ruff: ignore[non-lowercase-function-name]
     signals: Signals,
     s: States,
     Ic: float = 50e-9,
@@ -442,7 +442,7 @@ for k in range(min(5, len(V_harmonics))):
 
 
 # %%
-def transmon_anharmonicity(Ic: ArrayLike, Cs: ArrayLike) -> jax.Array:  # ruff: ignore[unused-function-argument]
+def transmon_anharmonicity(Ic: ArrayLike, Cs: ArrayLike) -> jax.Array:  # ruff: ignore[unused-function-parameter]
     """Compute transmon anharmonicity α ≈ -E_C/h.
 
     Args:
@@ -680,9 +680,9 @@ plt.show()
 
 
 @component(ports=("p1", "p2"))
-def CouplingCapacitor(  # ruff: ignore[invalid-function-name]
+def CouplingCapacitor(  # ruff: ignore[non-lowercase-function-name]
     signals: Signals,
-    s: States,  # ruff: ignore[unused-function-argument]
+    s: States,  # ruff: ignore[unused-function-parameter]
     Cm: float = 1e-15,
 ) -> tuple[dict, dict]:
     """Mutual coupling capacitor between two nodes.

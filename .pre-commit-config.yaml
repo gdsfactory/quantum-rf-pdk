@@ -79,7 +79,7 @@ repos:
         additional_dependencies:
           - tomli
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.16.4
+    rev: v0.17.7
     hooks:
       - id: ruff
         priority: 10

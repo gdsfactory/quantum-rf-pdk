@@ -41,7 +41,7 @@ __all__ = [
 
 @jit
 def series_impedance(
-    f: sax.FloatArrayLike = DEFAULT_FREQUENCY,  # ruff: ignore[unused-function-argument]
+    f: sax.FloatArrayLike = DEFAULT_FREQUENCY,  # ruff: ignore[unused-function-parameter]
     z: sax.ComplexArrayLike = 0.0,
     z0: float = 50.0,
 ) -> sax.SDict:
@@ -76,7 +76,7 @@ def series_impedance(
 
 @jit
 def shunt_admittance(
-    f: sax.FloatArrayLike = DEFAULT_FREQUENCY,  # ruff: ignore[unused-function-argument]
+    f: sax.FloatArrayLike = DEFAULT_FREQUENCY,  # ruff: ignore[unused-function-parameter]
     y: sax.ComplexArrayLike = 0.0,
     z0: float = 50.0,
 ) -> sax.SDict:
@@ -119,7 +119,7 @@ _IDENTITY_ABCD = np.eye(2)
 
 @jit
 def abcd_to_sdict(
-    f: sax.FloatArrayLike = DEFAULT_FREQUENCY,  # ruff: ignore[unused-function-argument]
+    f: sax.FloatArrayLike = DEFAULT_FREQUENCY,  # ruff: ignore[unused-function-parameter]
     abcd: sax.ComplexArrayLike = _IDENTITY_ABCD,
     z0: sax.ComplexLike = 50.0,
 ) -> sax.SDict:

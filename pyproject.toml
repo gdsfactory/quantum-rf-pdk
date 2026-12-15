@@ -330,6 +330,7 @@ exclude = ["*.ipynb"]
 [tool.ruff.lint]
 exclude = ["*.ipynb"]
 ignore = [
+  "RUF201",  # rule codes in selectors; the pdk-ci project checks want codes
   "line-too-long",  # line too long, handled by black
   "B008",  # do not perform function calls in argument defaults
   "complex-structure",  # too complex
@@ -385,6 +386,9 @@ select = [
   "FLY",  # flynt
   "NPY",  # numpy
   "PERF",  # perflint
+  "LOG",  # flake8-logging
+  "G",  # flake8-logging-format
+  "PIE",  # flake8-pie
   "RUF",  # ruff
   "PL",  # pylint
   "N",  # pep8-naming

@@ -323,7 +323,7 @@ def cpw_z0_from_cross_section(
 
 
 def cpw_ep_r_from_cross_section(
-    cross_section: CrossSectionSpec,  # ruff: ignore[unused-function-argument]
+    cross_section: CrossSectionSpec,  # ruff: ignore[unused-function-parameter]
 ) -> float:
     r"""Substrate relative permittivity for a given cross-section.
 

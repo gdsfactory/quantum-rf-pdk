@@ -76,7 +76,7 @@ def _layout_path_lengths(**kwargs: float) -> tuple[float, float]:
 
 def _model_path_lengths(
     length_x: float = 20,
-    gap: float = 16,  # ruff: ignore[unused-function-argument]
+    gap: float = 16,  # ruff: ignore[unused-function-parameter]
     radius: float | None = None,
     length_extension: float | None = None,
 ) -> tuple[float, float]:
