@@ -83,6 +83,43 @@ def _layer_component(component: gf.Component, layer: tuple[int, int]) -> gf.Comp
     return result
 
 
+def _add_polygons(
+    target: gf.Component, layer: tuple[int, int], polygons: list[Any]
+) -> None:
+    """Add open-ring copies of polygons to one layer of a component."""
+    for polygon in polygons:
+        target.add_polygon(_open_ring(polygon), layer=layer)
+
+
+def _subtractive_conductor(
+    component: gf.Component,
+    sim: gf.Component,
+    sim_layer: tuple[int, int],
+    etch_layer: tuple[int, int],
+    draw_layer: tuple[int, int],
+    conductor_layer: tuple[int, int],
+) -> gf.Component:
+    """Return ``SIM_AREA - (ETCH - DRAW)`` as a component on one layer."""
+    etch = _layer_component(component, etch_layer)
+    draw = _layer_component(component, draw_layer)
+    etched = gf.boolean(
+        etch,
+        draw,
+        operation="not",
+        layer=etch_layer,
+        layer1=etch_layer,
+        layer2=draw_layer,
+    )
+    return gf.boolean(
+        sim,
+        etched,
+        operation="not",
+        layer=conductor_layer,
+        layer1=sim_layer,
+        layer2=etch_layer,
+    )
+
+
 def _reject_unsupported_layers(
     component: gf.Component, supported: Collection[tuple[int, int]]
 ) -> None:
@@ -148,23 +185,13 @@ def to_fem_regions(component: gf.Component) -> gf.Component:
         raise ValueError(msg)
 
     sim = _layer_component(component, sim_layer)
-    etch = _layer_component(component, etch_layer)
-    draw = _layer_component(component, draw_layer)
-    etched = gf.boolean(
-        etch,
-        draw,
-        operation="not",
-        layer=etch_layer,
-        layer1=etch_layer,
-        layer2=draw_layer,
-    )
-    conductor = gf.boolean(
+    conductor = _subtractive_conductor(
+        component,
         sim,
-        etched,
-        operation="not",
-        layer=conductor_layer,
-        layer1=sim_layer,
-        layer2=etch_layer,
+        sim_layer,
+        etch_layer,
+        draw_layer,
+        conductor_layer,
     )
     conductor_polygons = _layer_polygons(conductor, conductor_layer, merge=True)
     if not conductor_polygons or conductor.area(conductor_layer) <= 0:
@@ -172,11 +199,9 @@ def to_fem_regions(component: gf.Component) -> gf.Component:
         raise ValueError(msg)
 
     regions = gf.Component()
-    for polygon in conductor_polygons:
-        regions.add_polygon(_open_ring(polygon), layer=conductor_layer)
+    _add_polygons(regions, conductor_layer, conductor_polygons)
     for name in ("SUBSTRATE", "VACUUM"):
-        for polygon in sim_polygons:
-            regions.add_polygon(_open_ring(polygon), layer=FEM_LAYERS[name])
+        _add_polygons(regions, FEM_LAYERS[name], sim_polygons)
     for port in component.ports:
         regions.add_port(name=port.name, port=port)
     return regions
