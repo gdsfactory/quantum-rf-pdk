@@ -206,6 +206,10 @@ from qpdk._v10.devices import (  # ruff: ignore[module-import-not-at-top-of-file
     straight_double_open as straight_double_open,
     straight_shorted as straight_shorted,
 )
+from qpdk._v10.junction_array import (  # ruff: ignore[module-import-not-at-top-of-file]
+    josephson_junction_array as josephson_junction_array,
+    josephson_junction_array_compact as josephson_junction_array_compact,
+)
 from qpdk._v10.junctions import (  # ruff: ignore[module-import-not-at-top-of-file]
     josephson_junction as josephson_junction,
     josephson_junction_cross_section_narrow as josephson_junction_cross_section_narrow,
