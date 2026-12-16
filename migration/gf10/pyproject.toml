@@ -5,12 +5,13 @@ description = "Standalone QPDK v10 migration slice"
 requires-python = ">=3.12"
 dependencies = [
   "gdsfactory==10.0.0rc3",
+  "loguru",
   "pytest>=8",
 ]
 
 [tool.pytest.ini_options]
 filterwarnings = ["error::gdsfactory.GdsfDivergenceWarning"]
-pythonpath = ["."]
+pythonpath = ["../.."]
 
 [tool.uv]
 package = false

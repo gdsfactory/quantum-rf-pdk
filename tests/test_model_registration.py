@@ -40,7 +40,7 @@ def test_schematic_declares_a_model_without_a_catalog_entry(
         get_schematic=lambda **_kwargs: SimpleNamespace(info={"models": [descriptor]}),
     )
     monkeypatch.setattr(
-        qpdk,
+        qpdk._v9,
         "gf",
         SimpleNamespace(
             kcl=SimpleNamespace(
@@ -118,7 +118,7 @@ def test_named_schematic_discovers_virtual_cells_and_aliases(
         get_schematic=lambda **_kwargs: SimpleNamespace(info={"models": []}),
     )
     monkeypatch.setattr(
-        qpdk,
+        qpdk._v9,
         "gf",
         SimpleNamespace(
             kcl=SimpleNamespace(

@@ -1,16 +1,54 @@
-"""QPDK v10 migration slice: CPW cross-section, straight, and open terminations."""
+"""QPDK gdsfactory 10 migration slice: layers, CPW cross-section, and cells."""
 
 import gdsfactory as gf
 from gdsfactory.pdk import Pdk
 from gdsfactory.technology.layer_map import LayerMap
 from gdsfactory.typings import CrossSectionSpec, LayerSpec
 
+from qpdk.config import PATH as PATH
+from qpdk.logger import logger as logger
+
 LAYER = LayerMap(
     "qpdk",
     M1_DRAW=(1, 0),
     M1_ETCH=(1, 1),
+    M2_DRAW=(2, 0),
+    M2_ETCH=(2, 1),
+    MB_DRAW=(3, 0),
+    MB_ETCH=(3, 1),
+    MB2_DRAW=(4, 0),
+    MB2_ETCH=(4, 1),
+    AB_DRAW=(10, 0),
+    AB_VIA=(10, 1),
+    VG_TOP=(40, 0),
+    VG_SAC=(40, 1),
+    JJ_AREA=(20, 0),
+    JJ_PATCH=(20, 1),
+    CNT_CONTACT=(21, 0),
+    TOP_GATE=(22, 0),
+    HBN=(23, 0),
+    CNT=(24, 0),
+    GRAPHENE=(26, 0),
+    GRAPHENE_CONTACT=(27, 0),
+    NbTiN=(25, 0),
+    IND=(30, 0),
+    TSV=(31, 0),
+    TSV2=(32, 0),
+    DICE=(70, 0),
+    ALN_TOP=(80, 0),
+    ALN_BOT=(81, 0),
+    TEXT=(90, 0),
+    SUBSTRATE=(95, 0),
+    SUBSTRATE_TOP=(96, 0),
+    LABEL_SETTINGS=(100, 0),
+    LABEL_INSTANCE=(101, 0),
+    SIM_AREA=(98, 0),
+    SIM_ONLY=(99, 0),
     WG=(102, 0),
+    COUPLING=(103, 0),
+    ERROR_PATH=(1000, 0),
 )
+L = LAYER
 
 
 @gf.xsection
@@ -151,4 +189,9 @@ def straight_open(
     return c
 
 
-PDK = Pdk(name="qpdk", prefix="qpdk_v10", layers=LAYER)
+PDK = Pdk(name="qpdk", prefix="qpdk._v10", layers=LAYER)
+
+
+def get_pdk() -> Pdk:
+    """Return the QPDK gdsfactory 10 PDK value."""
+    return PDK
