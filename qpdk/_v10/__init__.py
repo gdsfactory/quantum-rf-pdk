@@ -202,3 +202,8 @@ from qpdk._v10.devices import (  # ruff: ignore[module-import-not-at-top-of-file
     straight_double_open as straight_double_open,
     straight_shorted as straight_shorted,
 )
+from qpdk._v10.vertical import (  # ruff: ignore[module-import-not-at-top-of-file]
+    indium_bump as indium_bump,
+    indium_bump_array as indium_bump_array,
+    tsv as tsv,
+)
