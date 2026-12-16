@@ -20,15 +20,13 @@ from qpdk.models.hyperbolic import (
     hyperbolic_vertex_coupler,
     hyperbolic_vertex_coupler_capacitances,
 )
-
-if not _GF10:
-    from qpdk.models.inductor import (
-        lumped_element_resonator,
-        meander_inductor,
-        meander_inductor_fullwave_model,
-        meander_inductor_ground_capacitance,
-        meander_inductor_inductance_analytical,
-    )
+from qpdk.models.inductor import (
+    lumped_element_resonator,
+    meander_inductor,
+    meander_inductor_fullwave_model,
+    meander_inductor_ground_capacitance,
+    meander_inductor_inductance_analytical,
+)
 from qpdk.models.jofet import (
     JofetParameters,
     graphene_quantum_capacitance,
@@ -51,13 +49,11 @@ from qpdk.models.junction import (
     squid_junction,
     squid_termination,
 )
-
-if not _GF10:
-    from qpdk.models.nanowire import (
-        grounded_pad_capacitance_analytical,
-        nanowire_pad_capacitances_analytical,
-        nanowire_resonator,
-    )
+from qpdk.models.nanowire import (
+    grounded_pad_capacitance_analytical,
+    nanowire_pad_capacitances_analytical,
+    nanowire_resonator,
+)
 
 sax.set_port_naming_strategy("optical")
 
@@ -82,20 +78,20 @@ from qpdk.models.cpw import (
     propagation_constant,
     transmission_line_s_params,
 )
+from qpdk.models.drum import (
+    drum_capacitance_reduction,
+    drum_capacitances,
+    drum_effective_mass,
+    drum_electromechanical_coupling,
+    drum_lc_resonator,
+    drum_lc_resonator_fem_model,
+    drum_single_photon_coupling,
+    drum_zero_point_motion,
+    vacuum_gap_capacitance_analytical,
+    vacuum_gap_capacitor,
+)
 
 if not _GF10:
-    from qpdk.models.drum import (
-        drum_capacitance_reduction,
-        drum_capacitances,
-        drum_effective_mass,
-        drum_electromechanical_coupling,
-        drum_lc_resonator,
-        drum_lc_resonator_fem_model,
-        drum_single_photon_coupling,
-        drum_zero_point_motion,
-        vacuum_gap_capacitance_analytical,
-        vacuum_gap_capacitor,
-    )
     from qpdk.models.esr import (
         esr_lc_resonator,
         esr_lc_resonator_parameters,
