@@ -23,7 +23,14 @@ cp "$REPO_ROOT/qpdk/__init__.py" \
   "$REPO_ROOT/qpdk/layers.yaml" \
   "$STAGING/qpdk/"
 cp -R "$REPO_ROOT/qpdk/_v10" "$STAGING/qpdk/_v10"
-find "$STAGING/qpdk" -name '__pycache__' -type d -exec rm -rf {} +
+cp "$REPO_ROOT/qpdk/helper.py" \
+  "$REPO_ROOT/qpdk/hyperbolic.py" \
+  "$STAGING/qpdk/"
+cp -R "$REPO_ROOT/qpdk/models" "$STAGING/qpdk/models"
+rm -rf "$STAGING/qpdk/models/datasets/recipes"
+find "$STAGING/qpdk" -type d \
+  \( -name '__pycache__' -o -name '.pytest_cache' -o -name '.cache' \) \
+  -exec rm -rf {} +
 
 (cd "$STAGING" && uv build --wheel --out-dir "$STAGING/dist")
 WHEEL="$(find "$STAGING/dist" -maxdepth 1 -name 'qpdk-*.whl' -print -quit)"
@@ -34,6 +41,9 @@ fi
 
 REQUIREMENTS="$STAGING/requirements.txt"
 (cd "$SCRIPT_DIR" && uv export --locked --no-dev --no-emit-project --no-hashes -o "$REQUIREMENTS")
+
+MODELS_REQUIREMENTS="$STAGING/models-requirements.txt"
+(cd "$SCRIPT_DIR" && uv export --locked --extra models --no-dev --no-emit-project --no-hashes -o "$MODELS_REQUIREMENTS")
 
 VENV="$STAGING/venv"
 uv venv "$VENV" --python 3.13 --quiet
@@ -68,6 +78,65 @@ assert Path(capacitor_gds).is_file()
 read = gf.import_gds(straight_gds)
 assert set(read.ports.names()) == {"o1", "o2"}
 assert read.ports["o1"].width == 10.0
+PY
+
+VENV_MODELS="$STAGING/venv-models"
+uv venv "$VENV_MODELS" --python 3.13 --quiet
+uv pip install --python "$VENV_MODELS/bin/python" --quiet \
+  -r "$MODELS_REQUIREMENTS" "${WHEEL}[models]"
+uv pip check --python "$VENV_MODELS/bin/python"
+
+"$VENV_MODELS/bin/python" -I - <<'PY'
+import sys
+from pathlib import Path
+
+import gdsfactory as gf
+import jax.numpy as jnp
+import polars
+import sax
+
+import qpdk
+from qpdk._v10.circuit import get_circuit_netlist
+from qpdk.models import models
+
+assert Path(qpdk.__file__).is_relative_to(Path(sys.prefix))
+assert polars.__version__
+for name in (
+    "coupler_straight",
+    "open_2_port",
+    "resonator_meander",
+    "short",
+    "straight",
+    "resonator_coupled",
+):
+    assert callable(models[name])
+
+gf.open_store(Path.cwd() / "models-store.gdsf")
+netlist = {
+    "instances": {
+        "line": {"component": "straight", "settings": {"length": 10.0}}
+    },
+    "ports": {"o1": "line,o1", "o2": "line,o2"},
+}
+circuit, _ = sax.circuit(
+    netlist, models=models, ignore_impossible_connections=False
+)
+result = circuit(f=jnp.array([5e9]))
+assert set(sax.get_ports(result)) == {"o1", "o2"}
+assert bool(jnp.isfinite(result["o2", "o1"]).all())
+
+layout = qpdk.cells.quarter_wave_resonator_coupled()
+extracted = get_circuit_netlist(layout)
+expected_ports = {"coupling_o1", "coupling_o2", "resonator_o1"}
+assert set(layout.ports.names()) == expected_ports
+layout_circuit, _ = sax.circuit(
+    extracted, models=models, ignore_impossible_connections=False
+)
+layout_result = layout_circuit(f=jnp.linspace(4e9, 10e9, 21))
+assert set(sax.get_ports(layout_result)) == expected_ports
+assert bool(
+    jnp.isfinite(jnp.stack(list(layout_result.values()))).all()
+)
 PY
 
 if [ -n "$OUTPUT_DIR" ]; then
