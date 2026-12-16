@@ -147,7 +147,7 @@ repos:
         name: Validate qpdk/layers.yaml against gdsfactory's LayerViews schema
         args:
           - --schemafile
-          - https://raw.githubusercontent.com/gdsfactory/gdsfactory/main/gdsfactory/technology/layer_views.schema.json
+          - https://raw.githubusercontent.com/gdsfactory/gdsfactory/f809618edba3ec212d40ac6d1bf3c02ab02e4251/gdsfactory/technology/layer_views.schema.json
         files: ^qpdk/layers\.yaml$
         priority: 10
   - repo: https://github.com/astral-sh/uv-pre-commit
