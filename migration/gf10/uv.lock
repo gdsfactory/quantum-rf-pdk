@@ -6,10 +6,10 @@ resolution-markers = [
   "python_full_version >= '3.14' and sys_platform == 'emscripten'",
   "python_full_version >= '3.14' and sys_platform != 'emscripten' and sys_platform != 'win32'",
   "python_full_version == '3.13.*' and sys_platform == 'win32'",
-  "python_full_version < '3.13' and sys_platform == 'win32'",
   "python_full_version == '3.13.*' and sys_platform == 'emscripten'",
-  "python_full_version < '3.13' and sys_platform == 'emscripten'",
   "python_full_version == '3.13.*' and sys_platform != 'emscripten' and sys_platform != 'win32'",
+  "python_full_version < '3.13' and sys_platform == 'win32'",
+  "python_full_version < '3.13' and sys_platform == 'emscripten'",
   "python_full_version < '3.13' and sys_platform != 'emscripten' and sys_platform != 'win32'",
 ]
 
@@ -1502,12 +1502,17 @@ wheels = [
 ]
 
 [[package]]
-name = "qpdk-gf10"
-version = "0.0.0"
+name = "qpdk"
+version = "0.4.4.dev10"
 source = { virtual = "." }
 dependencies = [
   { name = "gdsfactory" },
   { name = "loguru" },
+  { name = "typing-extensions" },
+]
+
+[package.dev-dependencies]
+dev = [
   { name = "pytest" },
   { name = "sax" },
 ]
@@ -1516,6 +1521,11 @@ dependencies = [
 requires-dist = [
   { name = "gdsfactory", git = "https://github.com/gdsfactory/gdsfactory.git?rev=b528d5542ca68bd20aa484c74be3f135cf54ae09" },
   { name = "loguru" },
+  { name = "typing-extensions", specifier = ">=4.12.0" },
+]
+
+[package.metadata.requires-dev]
+dev = [
   { name = "pytest", specifier = ">=8" },
   { name = "sax", git = "https://github.com/gdsfactory/sax.git?rev=de4a5b71eddbadc4b8f749e716f0bb3bd1a86240" },
 ]

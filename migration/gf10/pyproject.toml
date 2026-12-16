@@ -1,14 +1,24 @@
 [project]
-name = "qpdk-gf10"
-version = "0.0.0"
-description = "Standalone QPDK v10 migration slice"
+name = "qpdk"
+version = "0.4.4.dev10"
+description = "Preview QPDK build for gdsfactory 10"
 requires-python = ">=3.12,<3.15"
+license = { file = "LICENSE" }
 dependencies = [
   "gdsfactory==10.0.0rc3",
   "loguru",
+  "typing-extensions>=4.12.0",
+]
+
+[dependency-groups]
+dev = [
   "pytest>=8",
   "sax>=0.18.2,<1",
 ]
+
+[build-system]
+requires = ["uv_build>=0.10.8,<0.12.0"]
+build-backend = "uv_build"
 
 [tool.pytest.ini_options]
 filterwarnings = ["error::gdsfactory.GdsfDivergenceWarning"]
@@ -16,6 +26,9 @@ pythonpath = ["../.."]
 
 [tool.uv]
 package = false
+
+[tool.uv.build-backend]
+module-root = ""
 
 [tool.uv.sources]
 gdsfactory = { git = "https://github.com/gdsfactory/gdsfactory.git", rev = "b528d5542ca68bd20aa484c74be3f135cf54ae09" }
