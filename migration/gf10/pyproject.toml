@@ -2,11 +2,12 @@
 name = "qpdk-gf10"
 version = "0.0.0"
 description = "Standalone QPDK v10 migration slice"
-requires-python = ">=3.12"
+requires-python = ">=3.12,<3.15"
 dependencies = [
   "gdsfactory==10.0.0rc3",
   "loguru",
   "pytest>=8",
+  "sax>=0.18.2,<1",
 ]
 
 [tool.pytest.ini_options]
@@ -18,3 +19,4 @@ package = false
 
 [tool.uv.sources]
 gdsfactory = { git = "https://github.com/gdsfactory/gdsfactory.git", rev = "b528d5542ca68bd20aa484c74be3f135cf54ae09" }
+sax = { git = "https://github.com/gdsfactory/sax.git", rev = "de4a5b71eddbadc4b8f749e716f0bb3bd1a86240" }
