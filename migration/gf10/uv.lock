@@ -1574,6 +1574,9 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
+fem = [
+  { name = "klayout" },
+]
 models = [
   { name = "polars" },
   { name = "sax" },
@@ -1590,12 +1593,13 @@ dev = [
 [package.metadata]
 requires-dist = [
   { name = "gdsfactory", git = "https://github.com/gdsfactory/gdsfactory.git?rev=c105b12390d4965503ce3e6b23f9e241f6ccd2a2" },
+  { name = "klayout", marker = "extra == 'fem'", specifier = "==0.30.9" },
   { name = "loguru" },
   { name = "polars", marker = "extra == 'models'", specifier = ">=2,<3" },
   { name = "sax", marker = "extra == 'models'", git = "https://github.com/gdsfactory/sax.git?rev=de4a5b71eddbadc4b8f749e716f0bb3bd1a86240" },
   { name = "typing-extensions", specifier = ">=4.12.0" },
 ]
-provides-extras = ["models"]
+provides-extras = ["fem", "models"]
 
 [package.metadata.requires-dev]
 dev = [

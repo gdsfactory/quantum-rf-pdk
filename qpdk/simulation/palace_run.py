@@ -16,12 +16,16 @@ import subprocess
 import time
 from contextlib import suppress
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import gdsfactory as gf
-import klayout.db as kdb
 
 from qpdk.simulation.fem import FEM_LAYERS
+
+_IS_V10 = int(gf.__version__.split(".", 1)[0]) == 10
+
+if TYPE_CHECKING or not _IS_V10:
+    import klayout.db as kdb
 
 __all__ = [
     "add_domain_energy_postprocessing",
@@ -532,3 +536,14 @@ def domain_loss_tangents(sim_dir: Path) -> dict[int, float]:
         index + 1: by_attribute[attribute]
         for index, attribute in enumerate(_domain_attributes(config))
     }
+
+
+if _IS_V10:
+    from qpdk._v10.fem import verify_lumped_port_sheet
+
+    def align_junction_port(
+        regions: gf.Component, port: str = "junction", width: float | None = None
+    ) -> float:
+        """Raise because junction-port alignment is not ported to gdsfactory 10."""
+        msg = "align_junction_port is not available for gdsfactory 10 yet"
+        raise NotImplementedError(msg)

@@ -8,14 +8,21 @@ dependency group on Python 3.12. Functions that need it import it lazily.
 
 from __future__ import annotations
 
-from collections.abc import Collection
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 import gdsfactory as gf
-import klayout.db as kdb
-from kfactory.layer import LayerEnum
 
-from qpdk.tech import CHIP_LAYERS, LAYER, NON_METADATA_LAYERS, Chip, material_properties
+from qpdk.tech import material_properties
+
+_IS_V10 = int(gf.__version__.split(".", 1)[0]) == 10
+
+if TYPE_CHECKING or not _IS_V10:
+    from collections.abc import Collection
+
+    import klayout.db as kdb
+    from kfactory.layer import LayerEnum
+
+    from qpdk.tech import CHIP_LAYERS, LAYER, NON_METADATA_LAYERS, Chip
 
 __all__ = [
     "FEM_LAYERS",
@@ -585,3 +592,23 @@ def tsv_stack(
         "vacuum": MATERIALS_DB["vacuum"].to_dict(),
     }
     return stack
+
+
+if _IS_V10:
+    from qpdk._v10.fem import to_fem_regions
+
+    def to_flip_chip_regions(component: gf.Component) -> gf.Component:
+        """Raise because flip-chip extraction is not ported to gdsfactory 10."""
+        msg = (
+            "to_flip_chip_regions is not available for gdsfactory 10; "
+            "only single-chip to_fem_regions is ported"
+        )
+        raise NotImplementedError(msg)
+
+    def to_tsv_regions(component: gf.Component, chip: str = "bottom") -> gf.Component:
+        """Raise because TSV extraction is not ported to gdsfactory 10."""
+        msg = (
+            "to_tsv_regions is not available for gdsfactory 10; "
+            "only single-chip to_fem_regions is ported"
+        )
+        raise NotImplementedError(msg)
