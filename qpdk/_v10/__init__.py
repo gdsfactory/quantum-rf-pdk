@@ -255,6 +255,13 @@ from qpdk._v10.fluxonium import (  # ruff: ignore[module-import-not-at-top-of-fi
     fluxonium_with_bbox as fluxonium_with_bbox,
     superinductor_cross_section as superinductor_cross_section,
 )
+from qpdk._v10.gates import (  # ruff: ignore[module-import-not-at-top-of-file]
+    gatemon as gatemon,
+    gatemon_coupler as gatemon_coupler,
+    jofet as jofet,
+    jofet_dc_witness as jofet_dc_witness,
+    jofet_gate_access as jofet_gate_access,
+)
 from qpdk._v10.inductors import (  # ruff: ignore[module-import-not-at-top-of-file]
     CHAMFER_CORNER_SQUARES as CHAMFER_CORNER_SQUARES,
     MEANDER_SQUARES_CONVENTIONS as MEANDER_SQUARES_CONVENTIONS,
