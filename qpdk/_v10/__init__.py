@@ -289,6 +289,13 @@ from qpdk._v10.resonators import (  # ruff: ignore[module-import-not-at-top-of-f
     resonator_quarter_wave_bend_end as resonator_quarter_wave_bend_end,
     resonator_quarter_wave_bend_start as resonator_quarter_wave_bend_start,
 )
+from qpdk._v10.transmons import (  # ruff: ignore[module-import-not-at-top-of-file]
+    double_pad_transmon as double_pad_transmon,
+    double_pad_transmon_with_bbox as double_pad_transmon_with_bbox,
+    flipmon as flipmon,
+    flipmon_with_bbox as flipmon_with_bbox,
+    xmon_transmon as xmon_transmon,
+)
 from qpdk._v10.vertical import (  # ruff: ignore[module-import-not-at-top-of-file]
     indium_bump as indium_bump,
     indium_bump_array as indium_bump_array,
