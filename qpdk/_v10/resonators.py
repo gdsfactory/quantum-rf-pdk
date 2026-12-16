@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from functools import partial
-
 import gdsfactory as gf
 from gdsfactory.component import Component
 from gdsfactory.typings import ComponentSpec, CrossSectionSpec
@@ -120,6 +118,9 @@ def resonator(
     """
     c = Component()
     xs = _resolve_cross_section(cross_section)
+    # A rehydrated callable spec arrives as its resolved default component.
+    if isinstance(bend_spec, Component) and bend_spec.reference is not None:
+        bend_spec = bend_spec.reference
     bend = gf.get_component(bend_spec, cross_section=xs, angle=180, angular_step=4)
 
     _, straight_comp, actual_length = _resonator_straight(
@@ -327,20 +328,163 @@ def resonator_half_wave(
     )
 
 
-resonator_quarter_wave_bend_start = partial(
-    resonator_quarter_wave, start_with_bend=True
-)
-resonator_half_wave_bend_start = partial(resonator_half_wave, start_with_bend=True)
+@gf.cell(tags=["resonators"])
+def resonator_quarter_wave_bend_start(
+    length: float = 4000.0,
+    meanders: int = 6,
+    bend_spec: ComponentSpec = bend_circular,
+    cross_section: CrossSectionSpec = "cpw",
+    *,
+    start_with_bend: bool = True,
+    end_with_bend: bool = False,
+    open_start: bool = False,
+    open_end: bool = True,
+) -> Component:
+    """Return a quarter-wave resonator that starts with a bend."""
+    return resonator_quarter_wave(
+        length=length,
+        meanders=meanders,
+        bend_spec=bend_spec,
+        cross_section=cross_section,
+        start_with_bend=start_with_bend,
+        end_with_bend=end_with_bend,
+        open_start=open_start,
+        open_end=open_end,
+    )
 
-resonator_quarter_wave_bend_end = partial(resonator_quarter_wave, end_with_bend=True)
-resonator_half_wave_bend_end = partial(resonator_half_wave, end_with_bend=True)
 
-resonator_quarter_wave_bend_both = partial(
-    resonator_quarter_wave, start_with_bend=True, end_with_bend=True
-)
-resonator_half_wave_bend_both = partial(
-    resonator_half_wave, start_with_bend=True, end_with_bend=True
-)
+@gf.cell(tags=["resonators"])
+def resonator_half_wave_bend_start(
+    length: float = 4000.0,
+    meanders: int = 6,
+    bend_spec: ComponentSpec = bend_circular,
+    cross_section: CrossSectionSpec = "cpw",
+    *,
+    start_with_bend: bool = True,
+    end_with_bend: bool = False,
+    open_start: bool = True,
+    open_end: bool = True,
+) -> Component:
+    """Return a half-wave resonator that starts with a bend."""
+    return resonator_half_wave(
+        length=length,
+        meanders=meanders,
+        bend_spec=bend_spec,
+        cross_section=cross_section,
+        start_with_bend=start_with_bend,
+        end_with_bend=end_with_bend,
+        open_start=open_start,
+        open_end=open_end,
+    )
+
+
+@gf.cell(tags=["resonators"])
+def resonator_quarter_wave_bend_end(
+    length: float = 4000.0,
+    meanders: int = 6,
+    bend_spec: ComponentSpec = bend_circular,
+    cross_section: CrossSectionSpec = "cpw",
+    *,
+    start_with_bend: bool = False,
+    end_with_bend: bool = True,
+    open_start: bool = False,
+    open_end: bool = True,
+) -> Component:
+    """Return a quarter-wave resonator that ends with a bend."""
+    return resonator_quarter_wave(
+        length=length,
+        meanders=meanders,
+        bend_spec=bend_spec,
+        cross_section=cross_section,
+        start_with_bend=start_with_bend,
+        end_with_bend=end_with_bend,
+        open_start=open_start,
+        open_end=open_end,
+    )
+
+
+@gf.cell(tags=["resonators"])
+def resonator_half_wave_bend_end(
+    length: float = 4000.0,
+    meanders: int = 6,
+    bend_spec: ComponentSpec = bend_circular,
+    cross_section: CrossSectionSpec = "cpw",
+    *,
+    start_with_bend: bool = False,
+    end_with_bend: bool = True,
+    open_start: bool = True,
+    open_end: bool = True,
+) -> Component:
+    """Return a half-wave resonator that ends with a bend."""
+    return resonator_half_wave(
+        length=length,
+        meanders=meanders,
+        bend_spec=bend_spec,
+        cross_section=cross_section,
+        start_with_bend=start_with_bend,
+        end_with_bend=end_with_bend,
+        open_start=open_start,
+        open_end=open_end,
+    )
+
+
+@gf.cell(tags=["resonators"])
+def resonator_quarter_wave_bend_both(
+    length: float = 4000.0,
+    meanders: int = 6,
+    bend_spec: ComponentSpec = bend_circular,
+    cross_section: CrossSectionSpec = "cpw",
+    *,
+    start_with_bend: bool = True,
+    end_with_bend: bool = True,
+    open_start: bool = False,
+    open_end: bool = True,
+) -> Component:
+    """Return a quarter-wave resonator that starts and ends with a bend."""
+    return resonator_quarter_wave(
+        length=length,
+        meanders=meanders,
+        bend_spec=bend_spec,
+        cross_section=cross_section,
+        start_with_bend=start_with_bend,
+        end_with_bend=end_with_bend,
+        open_start=open_start,
+        open_end=open_end,
+    )
+
+
+@gf.cell(tags=["resonators"])
+def resonator_half_wave_bend_both(
+    length: float = 4000.0,
+    meanders: int = 6,
+    bend_spec: ComponentSpec = bend_circular,
+    cross_section: CrossSectionSpec = "cpw",
+    *,
+    start_with_bend: bool = True,
+    end_with_bend: bool = True,
+    open_start: bool = True,
+    open_end: bool = True,
+) -> Component:
+    """Return a half-wave resonator that starts and ends with a bend."""
+    return resonator_half_wave(
+        length=length,
+        meanders=meanders,
+        bend_spec=bend_spec,
+        cross_section=cross_section,
+        start_with_bend=start_with_bend,
+        end_with_bend=end_with_bend,
+        open_start=open_start,
+        open_end=open_end,
+    )
+
+
+# Keep v9 partial-style introspection for callers that inspect `.func`.
+resonator_quarter_wave_bend_start.func = resonator_quarter_wave
+resonator_half_wave_bend_start.func = resonator_half_wave
+resonator_quarter_wave_bend_end.func = resonator_quarter_wave
+resonator_half_wave_bend_end.func = resonator_half_wave
+resonator_quarter_wave_bend_both.func = resonator_quarter_wave
+resonator_half_wave_bend_both.func = resonator_half_wave
 
 
 @gf.cell(
