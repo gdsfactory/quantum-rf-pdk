@@ -12,6 +12,7 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+  "klayout==0.30.9",
   "pytest>=8",
   "sax>=0.18.2,<1",
 ]
