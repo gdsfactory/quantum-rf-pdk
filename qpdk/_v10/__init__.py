@@ -295,6 +295,7 @@ from qpdk._v10.launcher import (  # ruff: ignore[module-import-not-at-top-of-fil
     LAUNCHER_CROSS_SECTION_BIG as LAUNCHER_CROSS_SECTION_BIG,
     LAUNCHER_CROSS_SECTION_SMALL as LAUNCHER_CROSS_SECTION_SMALL,
     launcher as launcher,
+    launcher_cross_section_big as launcher_cross_section_big,
 )
 from qpdk._v10.lines import (  # ruff: ignore[module-import-not-at-top-of-file]
     nxn as nxn,
@@ -326,6 +327,21 @@ from qpdk._v10.resonators import (  # ruff: ignore[module-import-not-at-top-of-f
 )
 from qpdk._v10.snspd import (  # ruff: ignore[module-import-not-at-top-of-file]
     snspd as snspd,
+)
+from qpdk._v10.transitions import (  # ruff: ignore[module-import-not-at-top-of-file]
+    CHIP_LAYERS as CHIP_LAYERS,
+    Chip as Chip,
+    ChipLayers as ChipLayers,
+    bump_transition as bump_transition,
+    coplanar_waveguide_backside as coplanar_waveguide_backside,
+    coplanar_waveguide_top as coplanar_waveguide_top,
+    coplanar_waveguide_top_backside as coplanar_waveguide_top_backside,
+    cpw_backside as cpw_backside,
+    cpw_top as cpw_top,
+    cpw_top_backside as cpw_top_backside,
+    taper_cross_section as taper_cross_section,
+    tsv_transition as tsv_transition,
+    tsv_transition_double_sided as tsv_transition_double_sided,
 )
 from qpdk._v10.transmons import (  # ruff: ignore[module-import-not-at-top-of-file]
     double_pad_transmon as double_pad_transmon,
