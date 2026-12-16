@@ -39,5 +39,5 @@ package = false
 module-root = ""
 
 [tool.uv.sources]
-gdsfactory = { git = "https://github.com/gdsfactory/gdsfactory.git", rev = "b528d5542ca68bd20aa484c74be3f135cf54ae09" }
+gdsfactory = { git = "https://github.com/gdsfactory/gdsfactory.git", rev = "c105b12390d4965503ce3e6b23f9e241f6ccd2a2" }
 sax = { git = "https://github.com/gdsfactory/sax.git", rev = "de4a5b71eddbadc4b8f749e716f0bb3bd1a86240" }
