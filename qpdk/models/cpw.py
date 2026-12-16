@@ -54,7 +54,7 @@ noted otherwise.  Frequency is in **Hz**.
 """
 
 from functools import cache, partial
-from typing import Any, Protocol, cast
+from typing import Any
 
 import gdsfactory as gf
 import jax
@@ -73,12 +73,14 @@ from sax.models.rf import (
     transmission_line_s_params,
 )
 
-from qpdk.tech import LAYER_STACK, coplanar_waveguide, get_layer_material_properties
+from qpdk.tech import (
+    LAYER_STACK,
+    coplanar_waveguide,
+    get_etch_section,
+    get_layer_material_properties,
+)
 
-try:
-    from qpdk.tech import get_etch_section
-except ImportError:
-    get_etch_section = None
+_GF10 = int(gf.__version__.split(".", 1)[0]) == 10
 
 __all__ = [
     "cbcpw_parameters",
@@ -221,47 +223,6 @@ def _plain_setting(value: Any) -> Any:
     return value
 
 
-class _BandsCrossSection(Protocol):
-    """A cross-section exposing gdsfactory 10 layer bands."""
-
-    @property
-    def name(self) -> str:
-        """Cross-section name."""
-        ...
-
-    @property
-    def width(self) -> float:
-        """Core conductor width."""
-        ...
-
-    @property
-    def layer(self) -> tuple[int, int] | None:
-        """Core layer."""
-        ...
-
-    def bands(self) -> list[tuple[tuple[int, int], float, float]]:
-        """Return the resolved layer bands."""
-        ...
-
-
-def _etch_gap(xs: gf.CrossSection) -> float:
-    """Return the width of the first etch band of a resolved cross-section."""
-    if get_etch_section is not None:
-        return get_etch_section(xs).width
-    v10_xs = cast(_BandsCrossSection, xs)
-    bands = v10_xs.bands()
-    for layer, low, high in bands:
-        if layer != v10_xs.layer and (
-            low >= v10_xs.width / 2 or high <= -v10_xs.width / 2
-        ):
-            return high - low
-    msg = (
-        f"Cross-section '{v10_xs.name}' does not have an etch section. "
-        f"Found bands: {bands}"
-    )
-    raise ValueError(msg)
-
-
 def get_cpw_dimensions(
     cross_section: CrossSectionSpec, **kwargs
 ) -> tuple[float, float]:
@@ -278,20 +239,20 @@ def get_cpw_dimensions(
         ValueError: If the conductor width or etch gap is not positive, or if
             no etch section is found.
     """
-    if get_etch_section is not None:
+    if _GF10:
+        if isinstance(cross_section, dict):
+            cross_section = _plain_setting(cross_section)
+        if isinstance(cross_section, str) and cross_section in {
+            "cpw",
+            "coplanar_waveguide",
+        }:
+            cross_section = coplanar_waveguide()
+    else:
         # Make sure a PDK is activated
         # TODO(Python 3.15): `lazy from qpdk import PDK` (PEP 810) at module scope breaks the cycle.
         from qpdk import PDK  # ruff: ignore[import-outside-top-level]
 
         PDK.activate()
-    elif isinstance(cross_section, dict):
-        cross_section = _plain_setting(cross_section)
-    if (
-        get_etch_section is None
-        and isinstance(cross_section, str)
-        and cross_section in {"cpw", "coplanar_waveguide"}
-    ):
-        cross_section = coplanar_waveguide()
     xs = gf.get_cross_section(cross_section, **kwargs)
 
     width = xs.width
@@ -301,7 +262,7 @@ def get_cpw_dimensions(
             "CPW conductor width must be positive."
         )
         raise ValueError(msg)
-    etch_gap = _etch_gap(xs)
+    etch_gap = get_etch_section(xs).width
     if not etch_gap > 0:
         msg = (
             f"Cross-section '{xs.name}' has non-positive etch gap {etch_gap}. "
