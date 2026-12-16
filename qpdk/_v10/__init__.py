@@ -202,6 +202,15 @@ from qpdk._v10.devices import (  # ruff: ignore[module-import-not-at-top-of-file
     straight_double_open as straight_double_open,
     straight_shorted as straight_shorted,
 )
+from qpdk._v10.junctions import (  # ruff: ignore[module-import-not-at-top-of-file]
+    josephson_junction as josephson_junction,
+    josephson_junction_cross_section_narrow as josephson_junction_cross_section_narrow,
+    josephson_junction_cross_section_wide as josephson_junction_cross_section_wide,
+    josephson_junction_long as josephson_junction_long,
+    single_josephson_junction_wire as single_josephson_junction_wire,
+    squid_junction as squid_junction,
+    squid_junction_long as squid_junction_long,
+)
 from qpdk._v10.vertical import (  # ruff: ignore[module-import-not-at-top-of-file]
     indium_bump as indium_bump,
     indium_bump_array as indium_bump_array,
