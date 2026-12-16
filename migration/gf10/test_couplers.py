@@ -7,7 +7,7 @@ import pytest
 
 import qpdk
 from qpdk import LAYER, PDK, cells
-from qpdk._v10.circuit import get_circuit_netlist
+from qpdk.helper import get_circuit_netlist
 
 coplanar_waveguide = cells.coplanar_waveguide
 coupler_ring = cells.coupler_ring

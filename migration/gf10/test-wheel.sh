@@ -75,11 +75,17 @@ assert qpdk.__version__ == version("qpdk") == "0.4.4.dev10"
 assert Path(qpdk.__file__).is_relative_to(Path(sys.prefix))
 assert "straight" in qpdk.PDK.cells
 assert "plate_capacitor_single" in qpdk.PDK.cells
+assert callable(qpdk.helper.get_circuit_netlist)
 
 work = Path.cwd()
 gf.open_store(work / "store.gdsf")
 straight = qpdk.PDK.cells["straight"](length=12.0)
 capacitor = qpdk.PDK.cells["plate_capacitor_single"]()
+open_straight = qpdk.cells.straight_open(length=15.0)
+assert open_straight.ports["o2"].port_type == "placement"
+open_netlist = qpdk.helper.get_circuit_netlist(open_straight)
+assert set(open_netlist["ports"]) == {"o1"}
+assert all(name.isidentifier() for name in open_netlist["instances"])
 # Explicit store is open before writing so child references are included.
 straight_gds = straight.write_gds(work / "straight.gds")
 capacitor_gds = capacitor.write_gds(work / "capacitor.gds")
@@ -203,7 +209,7 @@ import polars
 import sax
 
 import qpdk
-from qpdk._v10.circuit import get_circuit_netlist
+from qpdk.helper import get_circuit_netlist
 from qpdk.models import models
 
 assert Path(qpdk.__file__).is_relative_to(Path(sys.prefix))

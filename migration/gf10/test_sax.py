@@ -5,7 +5,7 @@ import jax.numpy as jnp
 import sax
 
 from qpdk._v10 import straight
-from qpdk._v10.circuit import get_circuit_netlist
+from qpdk.helper import get_circuit_netlist
 
 
 def _lossless_through(
