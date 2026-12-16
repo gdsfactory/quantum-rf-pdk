@@ -1,4 +1,4 @@
-"""First QPDK v10 migration slice: CPW cross-section and straight cell."""
+"""QPDK v10 migration slice: CPW cross-section, straight, and open terminations."""
 
 import gdsfactory as gf
 from gdsfactory.pdk import Pdk
@@ -63,6 +63,92 @@ def straight(
         npoints: Number of points for the waveguide.
     """
     return gf.c.straight(length=length, cross_section=cross_section, npoints=npoints)
+
+
+def _etch_band(cross_section: CrossSectionSpec) -> tuple[tuple[int, int], float]:
+    """Return the etch layer and section width of a cross-section."""
+    xs = gf.get_cross_section(cross_section)
+    bands = xs.bands()
+    core_layer, core_min, core_max = bands[0]
+    for layer, low, high in bands[1:]:
+        if layer != core_layer and (low >= core_max or high <= core_min):
+            return layer, high - low
+    raise ValueError(f"Cross-section '{xs.name}' has no etch section")
+
+
+@gf.cell(tags=["terminations"])
+def open_2_port(
+    cross_section: CrossSectionSpec = _DEFAULT_CROSS_SECTION,
+) -> gf.Component:
+    """Return an etched open end with an isolated external model port.
+
+    Args:
+        cross_section: Cross section of the connected resonator trace.
+    """
+    component = gf.Component()
+    xs = gf.get_cross_section(cross_section)
+    etch_layer, etch_width = _etch_band(cross_section)
+    etch_ref = component << gf.c.rectangle(
+        size=(etch_width, xs.width + 2 * etch_width),
+        layer=etch_layer,
+        centered=True,
+        port_type=None,
+    )
+    etch_ref.dmovex(-etch_width / 2)
+    # Gives the internal port a conductor edge; it sits under the etch patch.
+    stub = component << gf.c.rectangle(
+        size=(1.0, xs.width),
+        layer=xs.layer,
+        centered=True,
+        port_type=None,
+    )
+    stub.dmovex(-0.5)
+    component.add_port(
+        "o1",
+        center=(0, 0),
+        orientation=0,
+        cross_section=cross_section,
+    )
+    component.add_port(
+        "o2",
+        center=(-etch_width, 0),
+        orientation=180,
+        width=xs.width + 2 * etch_width,
+        layer=etch_layer,
+        port_type="electrical",
+    )
+    return component
+
+
+@gf.cell(tags=["waveguides", "resonators", "terminations"])
+def straight_open(
+    length: float = 10.0,
+    cross_section: CrossSectionSpec = _DEFAULT_CROSS_SECTION,
+    npoints: int = 2,
+) -> gf.Component:
+    """Return a straight waveguide with an etched gap at one end.
+
+    Args:
+        length: Length of the straight waveguide in µm.
+        cross_section: Cross-section specification.
+        npoints: Number of points for the waveguide.
+    """
+    c = gf.Component()
+    straight_ref = c << straight(
+        length=length, cross_section=cross_section, npoints=npoints
+    )
+    c.add_port(port=straight_ref.ports["o1"])
+    c.add_port(port=straight_ref.ports["o2"], port_type="placement")
+    xs = gf.get_cross_section(cross_section)
+    etch_layer, etch_width = _etch_band(cross_section)
+    etch_ref = c << gf.c.rectangle(
+        size=(etch_width, xs.width + 2 * etch_width),
+        layer=etch_layer,
+        centered=True,
+        port_type=None,
+    )
+    etch_ref.movex(length + etch_width / 2)
+    return c
 
 
 PDK = Pdk(name="qpdk", prefix="qpdk_v10", layers=LAYER)
