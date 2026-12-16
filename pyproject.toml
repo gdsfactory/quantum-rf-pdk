@@ -33,7 +33,7 @@ classifiers = [
   "Topic :: Software Development :: Libraries :: Python Modules",
   "Typing :: Typed",
 ]
-dependencies = ["gdsfactory~=9.51.0", "typing-extensions>=4.12.0"]
+dependencies = ["gdsfactory==10.0.0rc3", "loguru", "typing-extensions>=4.12.0"]
 
 [project.urls]
 "Bug Tracker" = "https://github.com/gdsfactory/quantum-rf-pdk/issues"
@@ -50,16 +50,16 @@ comsol = ["gplugins[comsol]>=2.2.0"]
 delta = ["deltalake>=1.1", "polars>=2,<3"]
 # Transient driven-dissipative cavity simulation for the dispersive-readout notebook.
 dynamiqs = ["dynamiqs>=0.3.7,<0.4"]
+fem = ["klayout==0.30.9"]
 # The GDSFactory+ v2 SDK exercised by the gfp test suite (`just test-gfp`),
 # plus the qpdk modules' own imports the suite reaches. The SDK wheels are
 # cp312-only, hence the marker.
 gdsfactoryplus = [
-  "gdsfactoryplus>=2.1.467; python_version == '3.12'",
   "jaxellip",
   "polars>=2,<3",
 ]
-# trimesh's OpenGL viewer does not support pyglet 2.
-graphics = ["trimesh", "pyglet<2"]
+# trimesh's OpenGL viewer does not support pyglet 2; mapbox-earcut triangulates its meshes.
+graphics = ["trimesh", "pyglet<2", "mapbox-earcut"]
 hfss = ["gplugins[ansys]~=2.1.0", "polars>=2,<3", "pyaedt[graphics]>=0.15.0"]
 models = [
   "gplugins[meshwell]~=2.1.0",
@@ -127,7 +127,7 @@ docs-models = [
 ]
 github = ["genbadge[coverage]", "setuptools"]
 lint = ["prek", { include-group = "stubs" }]
-palace = ["gsim[meshwell]>=0.7.0"]
+palace = []
 stubs = [
   "pandas-stubs",
   "pyarrow-stubs",
@@ -142,12 +142,16 @@ test = [
   "cloudpickle",
   "hypothesis",
   "jsondiff",
+  # Mirror the graphics extra so the 3D tests run under the test group alone.
+  "mapbox-earcut",
   "moto[server]>=5",
+  "pyglet<2",
   "pytest>=9.0.0",
   "pytest-cov",
   "pytest-github-actions-annotate-failures",
   "pytest_regressions",
   "pytest-xdist",
+  "trimesh",
 ]
 
 [build-system]
@@ -269,6 +273,7 @@ project-excludes = [
   "build/**",
   "dist/**",
   "qpdk/models/datasets/recipes/*.py",
+  "qpdk/_v10/**",
   "migration/gf10/**",
   "*.egg-info/**",
   ".venv/**",
@@ -455,7 +460,7 @@ combine-as-imports = true
 "qpdk/cells/__init__.py" = ["F403"]
 "qpdk/models/__init__.py" = ["F403"]
 "qpdk/**/__init__.py" = ["F403"]  # allowing star imports to aggregate cells
-"migration/gf10/test_cpw.py" = ["assert", "undocumented-public-function"]
+"migration/gf10/test_*.py" = ["assert", "undocumented-public-function"]
 "qpdk/samples/**/*.py" = [
   "undocumented-public-module",
   "too-many-statements-in-try-clause",
@@ -515,9 +520,9 @@ template = ".changelog.d/changelog_template.jinja"
 default-groups = ["dev", "lint", "stubs", "test"]
 
 [tool.uv.dependency-groups]
-palace = { requires-python = "~=3.12.0" }
 
 [tool.uv.sources]
+gdsfactory = { git = "https://github.com/gdsfactory/gdsfactory.git", rev = "b52f1140ceb4987a3e2887593737a3784bbe9eda" }
 # Temporary: gplugins.ansys and gplugins.comsol are not released yet.
 # Drop this source once a gplugins release ships both plugins.
 gplugins = { git = "https://github.com/gdsfactory/gplugins", rev = "3de427ddf02d3e3c93558cdf47ff2af0018b9268" }

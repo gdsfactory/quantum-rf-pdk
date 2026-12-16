@@ -10,6 +10,7 @@ import os
 import shutil
 import subprocess
 import sys
+from collections.abc import Mapping
 from dataclasses import asdict, dataclass
 from difflib import unified_diff
 from pathlib import Path
@@ -44,32 +45,89 @@ def _gfp_bin() -> Path:
     raise FileNotFoundError("gfp binary not found; run `just fetch-gfp` or set GFP_BIN")
 
 
+def _terminal_spec(terminal: Any) -> str:
+    """Return a port terminal as its canonical ``instance,port`` reference."""
+    if isinstance(terminal, str):
+        return terminal
+    if isinstance(terminal, Mapping):
+        return f"{terminal['instance']},{terminal['port']}"
+    raise ValueError(f"unsupported terminal reference: {terminal!r}")
+
+
+def _instance_parts(instance: Any) -> tuple[str, dict[str, Any]]:
+    """Return an instance's leaf component name and merged settings."""
+    specifications: list[Mapping[str, Any]] = []
+    raw = instance
+    while isinstance(raw, Mapping):
+        specifications.append(raw)
+        raw = raw.get("component")
+    if raw is None:
+        raise ValueError(f"instance has no component: {instance!r}")
+    settings: dict[str, Any] = {}
+    for specification in reversed(specifications):
+        if isinstance(nested := specification.get("settings"), Mapping):
+            settings.update(nested)
+    return str(raw).rsplit(".", 1)[-1], settings
+
+
+def _array_settings(array: Any) -> dict[str, Any] | None:
+    """Return a non-scalar v10 array block, or None when absent or scalar."""
+    if array is None:
+        return None
+    if not isinstance(array, Mapping):
+        raise TypeError(f"array must be a mapping: {array!r}")
+    normalized = {
+        "columns": int(array.get("columns", 1)),
+        "rows": int(array.get("rows", 1)),
+        "column_pitch": float(array.get("column_pitch", 0.0)),
+        "row_pitch": float(array.get("row_pitch", 0.0)),
+    }
+    if (
+        normalized["columns"] == 1
+        and normalized["rows"] == 1
+        and not normalized["column_pitch"]
+        and not normalized["row_pitch"]
+    ):
+        return None
+    return normalized
+
+
 def _circuit(document: dict[str, Any]) -> Circuit:
     """Reduce a schematic document to its shared circuit data."""
     instances = {}
-    for name, instance in document.get("instances", {}).items():
-        component = instance["component"].rsplit(".", 1)[-1]
+    for name, instance in (document.get("instances") or {}).items():
+        component, settings = _instance_parts(instance)
         # Mosaic groups have no layout instance in pic.yml.
-        if component != "group":
-            instances[name] = {
-                "component": component,
-                "settings": instance.get("settings") or {},
-            }
+        if component == "group":
+            continue
+        entry: dict[str, Any] = {"component": component, "settings": settings}
+        if isinstance(instance, Mapping):
+            if array := _array_settings(instance.get("array")):
+                entry["array"] = array
+            if instance.get("virtual"):
+                entry["virtual"] = True
+        instances[name] = entry
 
     connections = {
-        frozenset((left, right))
-        for left, right in document.get("connections", {}).items()
+        frozenset((_terminal_spec(left), _terminal_spec(right)))
+        for left, right in (document.get("connections") or {}).items()
     }
-    for route in document.get("routes", {}).values():
+    for route in (document.get("routes") or {}).values():
         connections.update(
-            frozenset((left, right)) for left, right in route["links"].items()
+            frozenset((_terminal_spec(left), _terminal_spec(right)))
+            for left, right in (route.get("links") or {}).items()
         )
+    for net in document.get("nets") or []:
+        if isinstance(net, Mapping) and net.get("p1") and net.get("p2"):
+            connections.add(
+                frozenset((_terminal_spec(net["p1"]), _terminal_spec(net["p2"])))
+            )
 
-    return Circuit(
-        instances=instances,
-        connections=connections,
-        ports=document.get("ports") or {},
-    )
+    ports = {
+        str(name): _terminal_spec(terminal)
+        for name, terminal in (document.get("ports") or {}).items()
+    }
+    return Circuit(instances=instances, connections=connections, ports=ports)
 
 
 def _converted_circuit(gfp_bin: Path, gsch_path: Path) -> Circuit:

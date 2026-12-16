@@ -1,6 +1,7 @@
 """Keep docs/figures/layer-stack.yaml, the data behind the layer-stack figure, in step with qpdk.tech."""
 
 from pathlib import Path
+from typing import Any
 
 import pytest
 import yaml
@@ -29,7 +30,7 @@ def _figure_levels(name: str) -> dict[str, dict]:
 def test_figure_lists_every_level(name: str) -> None:
     """The figure covers each stack exactly, through its own and inherited levels."""
     stack = getattr(tech, name)
-    assert set(_figure_levels(name)) == set(stack.layers)
+    assert set(_figure_levels(name)) == set(stack.layers.keys())
 
 
 @pytest.mark.parametrize(
@@ -63,11 +64,21 @@ def test_listed_level_names_are_unique() -> None:
     assert len(names) == len(set(names))
 
 
+def _view_names(mapping: Any) -> set[str]:
+    """Return every layer-view name, including nested group members."""
+    names: set[str] = set()
+    for name, view in mapping.items():
+        names.add(name)
+        names |= _view_names(view.group_members)
+    return names
+
+
 def test_figure_colours_exist_in_layer_views() -> None:
     """Every layer and colour the figure names is a qpdk/layers.yaml entry."""
-    views = LayerViews.from_yaml(_LAYER_VIEWS).get_layer_views()
+    views = LayerViews.from_yaml(_LAYER_VIEWS)
+    names = _view_names(views.layer_views)
     for entry in _STACKS.values():
         for level in (entry["levels"] | entry.get("reuses", {})).values():
-            assert level["layer"] in views
+            assert level["layer"] in names
             color = level.get("color", level["layer"])
-            assert color in _LOOKS or color in views
+            assert color in _LOOKS or color in names

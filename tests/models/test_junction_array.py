@@ -13,7 +13,7 @@ from hypothesis import given, settings
 from numpy.testing import assert_allclose
 from scipy.optimize import brentq
 
-from qpdk import PDK
+from qpdk.models import models as sax_models
 from qpdk.models.constants import Φ_0
 from qpdk.models.generic import shunt_admittance
 from qpdk.models.junction import (
@@ -71,6 +71,7 @@ class TestJosephsonJunctionArray(TwoPortModelTestSuite):
     @override
     @staticmethod
     def get_model_kwargs() -> dict:
+        """Return a twenty-junction chain with finite shunt resistance."""
         return {"n_junctions": 20, "resistance": 1e6}
 
 
@@ -134,6 +135,7 @@ def test_dispersion_matches_analytic(n_junctions: int, c_g: float) -> None:
     """Shorted-chain resonances (zeros of ABCD ``B``) follow Masluk et al. Eq. (7)."""
 
     def im_b(f: float) -> float:
+        """Return the imaginary part of ABCD ``B`` at one frequency."""
         s = josephson_junction_array(
             f=jnp.array([f]),
             n_junctions=n_junctions,
@@ -190,6 +192,7 @@ def test_large_array_is_jittable_and_finite() -> None:
 
 @pytest.mark.parametrize("n_junctions", [0, -3, 2**24])
 def test_invalid_n_junctions(n_junctions: int) -> None:
+    """Reject junction counts outside ``1 <= N < 2**24``."""
     with pytest.raises(ValueError, match="n_junctions"):
         josephson_junction_array(n_junctions=n_junctions)
 
@@ -212,6 +215,11 @@ def test_usable_in_sax_circuit(component: str) -> None:
     """The registered model runs from a SAX netlist, which passes settings as arrays."""
     f = jnp.array([5e9, 15e9])
     cases: list[dict[str, Any]] = [{}, {"n_junctions": 10, "ground_capacitance": 1e-15}]
+    # The compact cell shares the array model under its cell name.
+    models = {
+        **sax_models,
+        "josephson_junction_array_compact": josephson_junction_array,
+    }
     for settings_ in cases:
         circuit, _ = sax.circuit(
             netlist={
@@ -219,7 +227,7 @@ def test_usable_in_sax_circuit(component: str) -> None:
                 "connections": {},
                 "ports": {"o1": "a,o1", "o2": "a,o2"},
             },
-            models=PDK.models,
+            models=models,
         )
         s = circuit(f=f)
         expected = josephson_junction_array(f=f, **settings_)

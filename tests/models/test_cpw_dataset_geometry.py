@@ -24,6 +24,7 @@ EXPERIMENT = runpy.run_path(
 def test_ground_strip_matches_the_drawn_etch_mask(
     width: float, cpw_gap: float, gap: float
 ) -> None:
+    """Check the simulated ground matches the drawn etch mask and strip width."""
     settings = EXPERIMENT["SETTINGS"]
     device = gf.Component()
     reference = device.add_ref(
@@ -34,7 +35,14 @@ def test_ground_strip_matches_the_drawn_etch_mask(
         )
     )
     reference.dmovey(-(width + gap) / 2)
-    etch = device.get_region(LAYER.M1_ETCH) - device.get_region(LAYER.M1_DRAW)
+    etch = gf.boolean(
+        device,
+        device,
+        operation="not",
+        layer=LAYER.M1_DRAW,
+        layer1=LAYER.M1_ETCH,
+        layer2=LAYER.M1_DRAW,
+    )
     arguments = dict(width=width, cpw_gap=cpw_gap, gap=gap, settings=settings)
     component, bounds = EXPERIMENT["geometry"](
         **arguments, topology=EXPERIMENT["Topology"].AS_DRAWN
@@ -45,11 +53,32 @@ def test_ground_strip_matches_the_drawn_etch_mask(
         [(left, bottom), (right, bottom), (right, top), (left, top)],
         layer=LAYER.M1_DRAW,
     )
-    metal = component.get_region(LAYER.M1_DRAW)
-    simulated_etch = footprint.get_region(LAYER.M1_DRAW) - metal
-    assert (simulated_etch ^ etch).is_empty()
+    simulated_etch = gf.boolean(
+        footprint,
+        component,
+        operation="not",
+        layer=LAYER.M1_DRAW,
+        layer1=LAYER.M1_DRAW,
+        layer2=LAYER.M1_DRAW,
+    )
+    difference = gf.boolean(
+        simulated_etch,
+        etch,
+        operation="xor",
+        layer=LAYER.M1_DRAW,
+        layer1=LAYER.M1_DRAW,
+        layer2=LAYER.M1_DRAW,
+    )
+    assert not difference.polygons(tuple(LAYER.M1_DRAW))
     unshielded, _ = EXPERIMENT["geometry"](**arguments)
-    ground_difference = metal - unshielded.get_region(LAYER.M1_DRAW)
-    assert ground_difference.area() * component.kcl.dbu**2 == pytest.approx(
+    ground_difference = gf.boolean(
+        component,
+        unshielded,
+        operation="not",
+        layer=LAYER.M1_DRAW,
+        layer1=LAYER.M1_DRAW,
+        layer2=LAYER.M1_DRAW,
+    )
+    assert ground_difference.area(LAYER.M1_DRAW) == pytest.approx(
         settings.slice_length_um * max(gap - 2 * cpw_gap, 0)
     )

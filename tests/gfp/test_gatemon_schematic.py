@@ -1,39 +1,123 @@
 """Build the gatemon schematic through GF+ and compare its hybrid layers."""
 
+import importlib.util
 import json
-from collections.abc import Iterator
+import os
+from collections.abc import Iterable, Iterator
 from pathlib import Path
+from typing import Protocol, cast
 
 import gdsfactory as gf
 import jax.numpy as jnp
 import numpy as np
 import pytest
-from conftest import import_gfp_module
+from conftest import GFP_REQUIRED_ENV, import_gfp_module
+from gdsfactory.typings import LayerSpec
 from models.gatemon_test_chip import _circuit
 
 from qpdk import PDK
 from qpdk.models.constants import c_0
+from qpdk.samples._testchip_loader import _load_sample
 from qpdk.tech import LAYER
 
+SCHEMATIC = Path(__file__).resolve().parents[2] / "qpdk/samples/gatemon_test_chip.gsch"
+LAYOUT = SCHEMATIC.with_name(f"{SCHEMATIC.stem}.pic.yml")
+_WORK_LAYER = (0, 0)
+
+
+class _LegacyLayoutCell(Protocol):
+    """Cell in the gdsfactory 9 layout cache."""
+
+    name: str
+
+    def cell_index(self) -> int:
+        """Return the cell's layout index."""
+
+
+class _LegacyLayout(Protocol):
+    """Layout cache API exposed by gdsfactory 9."""
+
+    def each_cell(self) -> Iterable[_LegacyLayoutCell]:
+        """Iterate over every cell in the layout cache."""
+
+    def cell(self, key: int | str) -> _LegacyLayoutCell | None:
+        """Return the cell at ``key``, by index or name."""
+
+    def unique_cell_name(self, name: str) -> str:
+        """Return a unique cell name derived from ``name``."""
+
+
+class _LegacyKCLayout(Protocol):
+    """gdsfactory 9 KCLayout attributes used to restore GFP cell names."""
+
+    layout: _LegacyLayout
+
+
+def _require_gfp_sdk(*, allow_module_level: bool = False) -> None:
+    """Skip or fail when no GDSFactory+ SDK can install with gdsfactory 10."""
+    if importlib.util.find_spec("gdsfactoryplus") is not None:
+        return
+    reason = (
+        "GDSFactory+ has no release compatible with gdsfactory 10; "
+        "install a compatible SDK build to run these integration tests"
+    )
+    if os.environ.get(GFP_REQUIRED_ENV) == "1":
+        pytest.fail(reason)
+    pytest.skip(reason, allow_module_level=allow_module_level)
+
+
+def _layer_region(component: gf.Component, layer: LayerSpec) -> gf.Component:
+    """Return flattened geometry on one layer as a work-layer component."""
+    layer_tuple = gf.get_layer_tuple(layer)
+    region = gf.Component()
+    polygons = component.get_polygons(merge=True, by="tuple", layers=[layer_tuple]).get(
+        layer_tuple, []
+    )
+    for polygon in polygons:
+        region.add_polygon(polygon, layer=_WORK_LAYER)
+    return region
+
+
+def _region_is_empty(region: gf.Component) -> bool:
+    """Return whether a work-layer region holds no geometry."""
+    return not region.get_polygons(merge=True, layer=_WORK_LAYER)
+
+
+def _xor_region(left: gf.Component, right: gf.Component) -> gf.Component:
+    """Return the geometry where two work-layer regions differ."""
+    return gf.boolean(
+        left,
+        right,
+        operation="xor",
+        layer=_WORK_LAYER,
+        layer1=_WORK_LAYER,
+        layer2=_WORK_LAYER,
+    )
+
+
+_require_gfp_sdk(allow_module_level=True)
 converter = import_gfp_module("gdsfactoryplus.nyancir_to_dschematic")
 materializer = import_gfp_module("gdsfactoryplus.dschematic_to_gds")
 sax_sim = import_gfp_module("gdsfactoryplus.sim.sax")
 xs_default = import_gfp_module("gdsfactoryplus.xs_default")
-SCHEMATIC = Path(__file__).resolve().parents[2] / "qpdk/samples/gatemon_test_chip.gsch"
 
 
 @pytest.fixture(autouse=True)
 def _restore_layout_cache() -> Iterator[None]:
-    """GFP renames existing top cells during layout extraction."""
-    before = {cell.cell_index(): cell.name for cell in gf.kcl.layout.each_cell()}
+    """GFP renames existing top cells during layout extraction on gdsfactory 9."""
+    if not hasattr(gf.kcl, "each_cell_top_down"):
+        yield
+        return
+    layout = cast(_LegacyKCLayout, gf.kcl).layout
+    before = {cell.cell_index(): cell.name for cell in layout.each_cell()}
     yield
     for index, name in before.items():
-        cell = gf.kcl.layout.cell(index)
+        cell = layout.cell(index)
         if cell is None or cell.name == name:
             continue
-        replacement = gf.kcl.layout.cell(name)
+        replacement = layout.cell(name)
         if replacement is not None:
-            replacement.name = gf.kcl.layout.unique_cell_name(f"{name}_gfp_test")
+            replacement.name = layout.unique_cell_name(f"{name}_gfp_test")
         cell.name = name
 
 
@@ -67,7 +151,7 @@ def test_gatemon_schematic_builds_with_fallback_geometry() -> None:
         "gate_a",
         "gate_b",
     }
-    fallback = gf.get_component("gatemon_test_chip")
+    fallback = _load_sample(LAYOUT, name="gatemon_test_chip")
     for port in fallback.ports:
         assert cell.ports[port.name].center == pytest.approx(port.center)
     for layer in (
@@ -79,14 +163,11 @@ def test_gatemon_schematic_builds_with_fallback_geometry() -> None:
         LAYER.TOP_GATE,
         LAYER.JJ_PATCH,
     ):
-        index = cell.kcl.layout.layer(*layer)
-        actual = gf.kdb.Region(cell.begin_shapes_rec(index))
-        expected = fallback.get_region(layer)
-        assert not actual.is_empty(), layer
-        assert (actual ^ expected).is_empty(), layer
-    assert gf.kdb.Region(
-        cell.begin_shapes_rec(cell.kcl.layout.layer(*LAYER.ERROR_PATH))
-    ).is_empty()
+        actual = _layer_region(cell, layer)
+        expected = _layer_region(fallback, layer)
+        assert not _region_is_empty(actual), layer
+        assert _region_is_empty(_xor_region(actual, expected)), layer
+    assert _region_is_empty(_layer_region(cell, LAYER.ERROR_PATH))
 
 
 @pytest.mark.gfp

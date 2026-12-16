@@ -2,23 +2,32 @@
 
 from typing import Literal
 
-import gdsfactory as gf
 import sax
 import yaml
+from gdsfactory.get_netlist import SmartNamer, function_namer
 
-from qpdk import PDK
 from qpdk.config import PATH
+from qpdk.helper import get_circuit_netlist
+from qpdk.models import models as sax_models
 from qpdk.models.gatemon import gatemon_island
 from qpdk.models.generic import short
+from qpdk.samples._testchip_loader import _load_sample
 
 
 def _netlist(source: Literal["schematic", "layout"]) -> dict:
     """Read logical YAML connections or extract every physical CPW route."""
-    PDK.activate()
     if source == "layout":
         # Preserve capacitances in F; the default rounding would erase them.
-        netlist = gf.get_component("gatemon_test_chip").get_netlist(
-            serialization_max_digits=18, on_dangling_port="ignore"
+        component = _load_sample(
+            PATH.samples / "gatemon_test_chip.pic.yml",
+            name="gatemon_test_chip",
+        )
+        netlist = get_circuit_netlist(
+            component,
+            instance_namer=SmartNamer(function_namer),
+            component_namer=function_namer,
+            serialization_max_digits=18,
+            on_dangling_port="ignore",
         )
         return {
             "instances": netlist["instances"],
@@ -48,7 +57,7 @@ def _circuit(
             netlist["instances"][name] = {"component": "short"}
             netlist["connections"][netlist["ports"].pop(port)] = f"{name},o1"
     # The legacy gatemon model has a ground port; the layout uses readout/gate.
-    models = dict(PDK.models) | {"gatemon": gatemon_island, "short": short}
+    models = dict(sax_models) | {"gatemon": gatemon_island, "short": short}
     circuit, _ = sax.circuit(
         netlist, models=models, ignore_impossible_connections=False
     )

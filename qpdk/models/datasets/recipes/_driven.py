@@ -223,6 +223,7 @@ def generate(
 
     @cache
     def solve_geometry(values: tuple[float | str, ...]) -> np.ndarray:
+        """Run or reuse the complete sweep for one geometry point."""
         point = dict(zip((*recipe.grid, *recipe.variants), values, strict=True))
         inputs = {
             "point": point,
@@ -257,6 +258,7 @@ def generate(
         return matrix
 
     def solve(frequency: float, **point: float | str) -> dict[str, np.ndarray]:
+        """Return the S-parameters for one frequency and geometry point."""
         matrix = solve_geometry(
             tuple(point[name] for name in (*recipe.grid, *recipe.variants))
         )

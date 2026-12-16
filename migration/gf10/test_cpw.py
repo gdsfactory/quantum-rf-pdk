@@ -1,18 +1,69 @@
-"""Geometry, port, and connectivity tests for the QPDK v10 CPW cells."""
+"""Geometry, port, connectivity, and public API tests for the QPDK v10 CPW cells."""
 
+import ast
 import functools
+import importlib
+import tomllib
 from pathlib import Path
 
 import gdsfactory as gf
 import pytest
-from qpdk_v10 import (
-    LAYER,
-    PDK,
-    coplanar_waveguide,
-    open_2_port,
-    straight,
-    straight_open,
-)
+
+import qpdk
+from qpdk import LAYER, PATH, PDK, cells, get_pdk, logger, tech
+
+coplanar_waveguide = cells.coplanar_waveguide
+open_2_port = cells.open_2_port
+straight = cells.straight
+straight_open = cells.straight_open
+
+
+def _tech_layer_tuples() -> dict[str, tuple[int, int]]:
+    """Return the LayerMapQPDK layer tuples declared in qpdk/tech.py."""
+    tree = ast.parse((PATH.module / "tech.py").read_text(encoding="utf-8"))
+    layer_map = next(
+        node
+        for node in tree.body
+        if isinstance(node, ast.ClassDef) and node.name == "LayerMapQPDK"
+    )
+    layers = {}
+    for node in layer_map.body:
+        if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+            assert node.value is not None
+            layers[node.target.id] = ast.literal_eval(node.value)
+    return layers
+
+
+def test_public_api() -> None:
+    """Test the public qpdk API exposed under gdsfactory 10."""
+    pyproject = PATH.repo / "pyproject.toml"
+    project = tomllib.loads(pyproject.read_text(encoding="utf-8"))["project"]
+    assert qpdk.__version__ == project["version"]
+    assert qpdk.PDK is PDK is get_pdk()
+    assert qpdk.LAYER is LAYER is tech.LAYER
+    assert qpdk.cells is cells
+    assert qpdk.tech is tech
+    assert cells.__name__ == "qpdk.cells"
+    assert tech.__name__ == "qpdk.tech"
+    assert qpdk.logger is logger
+    assert qpdk.PATH is PATH
+    assert hasattr(logger, "info")
+    assert cells.coplanar_waveguide is coplanar_waveguide
+    assert cells.straight is straight
+    assert cells.open_2_port is open_2_port
+    assert cells.straight_open is straight_open
+
+
+def test_public_module_imports() -> None:
+    """Test qpdk.cells and qpdk.tech import as the v10 module."""
+    assert importlib.import_module("qpdk.cells") is cells
+    assert importlib.import_module("qpdk.tech") is tech
+    assert importlib.import_module("qpdk.tech").cpw is coplanar_waveguide
+
+
+def test_layer_tuples_match_qpdk_tech() -> None:
+    """Test every layer tuple from qpdk/tech.py is ported to the v10 layer map."""
+    assert dict(LAYER.items()) == _tech_layer_tuples()
 
 
 def _check_cross_section(xs: gf.CrossSection, *, width: float, gap: float) -> None:
@@ -246,33 +297,29 @@ def test_extracted_child_hierarchy() -> None:
     assert netlist["ports"]["o2"].endswith(",o2")
 
 
-def test_gds_roundtrip_preserves_children(tmp_path: Path) -> None:
+def test_gds_roundtrip_preserves_children(temporary_store: Path) -> None:
     """Write both default open cells to GDS and read back their child cells."""
-    previous = gf.store_path()
-    gf.open_store(tmp_path / "store.gdsf")
-    try:
-        cases = (
-            ("open_2_port", open_2_port()),
-            ("straight_open", straight_open()),
-        )
-        for name, component in cases:
-            path = component.write_gds(tmp_path / f"{name}.gds", with_metadata=False)
-            cell_names = [cell.cell_name() for cell in gf.read_gds(str(path))]
-            assert len(cell_names) == 3
-            assert any(c.startswith("rectangle") for c in cell_names)
-            if name == "open_2_port":
-                assert sum(c.startswith("rectangle") for c in cell_names) == 2
-            else:
-                assert any(
-                    c.startswith("straight_") and not c.startswith("straight_open")
-                    for c in cell_names
-                )
-    finally:
-        gf.open_store(previous)
+    cases = (
+        ("open_2_port", open_2_port()),
+        ("straight_open", straight_open()),
+    )
+    for name, component in cases:
+        path = component.write_gds(temporary_store / f"{name}.gds", with_metadata=False)
+        cell_names = [cell.cell_name() for cell in gf.read_gds(str(path))]
+        assert len(cell_names) == 3
+        assert any(c.startswith("rectangle") for c in cell_names)
+        if name == "open_2_port":
+            assert sum(c.startswith("rectangle") for c in cell_names) == 2
+        else:
+            assert any(
+                c.startswith("straight_") and not c.startswith("straight_open")
+                for c in cell_names
+            )
 
 
 def test_pdk_prefix() -> None:
-    assert PDK.prefix == "qpdk_v10"
+    assert PDK.name == "qpdk"
+    assert PDK.prefix == "qpdk"
     assert PDK.get_layer("M1_DRAW") == (1, 0)
     assert PDK.get_layer("M1_ETCH") == (1, 1)
     assert PDK.get_layer("WG") == (102, 0)

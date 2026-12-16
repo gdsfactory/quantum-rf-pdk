@@ -7,6 +7,27 @@ PCells
 Components are grouped by their ``tags``. Each component is listed once, under
 its main category; the badges under each entry show all of its tags.
 
+{% macro plot_code(item, indent) -%}
+{{ indent }}import io
+{{ indent }}import os
+{{ indent }}import matplotlib.image as mpimg
+{{ indent }}import matplotlib.pyplot as plt
+{{ indent }}from qpdk import PDK, cells
+
+{{ indent }}c = cells.{{ item.name }}({{ item.kwargs }}).copy()
+{{ indent }}theme = "dark" if os.environ.get("QPDK_MPL_STYLE") == "qpdk-dark" else "light"
+{{ indent }}png = c.plot(
+{{ indent }}    show=False,
+{{ indent }}    theme=theme,
+{{ indent }}    layer_views=PDK.layer_views,
+{{ indent }}    layer_stack=PDK.layer_stack,
+{{ indent }})
+{{ indent }}fig = plt.figure(figsize=(4, 3))
+{{ indent }}ax = fig.add_axes((0, 0, 1, 1))
+{{ indent }}ax.imshow(mpimg.imread(io.BytesIO(png), format="png"))
+{{ indent }}ax.set_axis_off()
+{%- endmacro %}
+
 .. only:: html
 
    .. grid:: 2 3 3 4
@@ -40,12 +61,7 @@ its main category; the badges under each entry show all of its tags.
 
       .. plot::
 
-         from qpdk import cells, PDK
-
-         PDK.activate()
-         c = cells.{{ item.name }}({{ item.kwargs }}).copy()
-         c.draw_ports()
-         c.plot()
+{{ plot_code(item, "         ") }}
 
 {%         endif %}
 {%     endfor %}
@@ -88,12 +104,7 @@ its main category; the badges under each entry show all of its tags.
 
 .. plot::
 
-   from qpdk import cells, PDK
-
-   PDK.activate()
-   c = cells.{{ item.name }}({{ item.kwargs }}).copy()
-   c.draw_ports()
-   c.plot()
+{{ plot_code(item, "   ") }}
 {%                 endif %}
 {%             endif %}
 {%         endfor %}

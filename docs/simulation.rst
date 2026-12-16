@@ -9,11 +9,11 @@
  Circuit-level model hierarchy
 *******************************
 
-SAX simulations expand unmodeled assemblies until they reach cells with declared models.
-Model declarations therefore define hierarchy boundaries instead of relying on a fixed
-depth.
+SAX simulations expand unmodeled assemblies until they reach cells whose names match an
+entry in the public model catalog (``qpdk.models.models``). The catalog therefore
+defines hierarchy boundaries instead of relying on a fixed depth.
 
-Coupled resonators declare their own models so the coupling is preserved. Chip
+Coupled resonators have their own catalog models so the coupling is preserved. Chip
 assemblies remain unmodeled and expand to these boundaries and other modeled primitives.
 
 The transmon and flipmon readout assemblies load a distributed CPW circuit with
@@ -23,8 +23,10 @@ coupling section has a different length. The model supports the nominal CPW geom
 Its small-signal resonances are circuit predictions that still need comparison with
 driven FEM, eigenmode simulations, or measurements.
 
-For new components, attach the compact model through ``schematic_function`` and keep its
-``port_order`` consistent with the layout ports.
+For new components, add the compact model under ``qpdk/models/``, re-export it from
+``qpdk/models/__init__.py`` and list it in ``__all__`` so ``qpdk.models.models``
+collects it, and keep its port names aligned with the cell's non-placement layout ports.
+The catalog is not attached to cells and there is no schematic metadata layer.
 
 .. automodule:: qpdk.simulation
 

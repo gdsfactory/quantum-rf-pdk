@@ -16,25 +16,29 @@
 # The design is inspired by {cite:p}`norrisImprovedParameterTargeting2024`.
 
 # %%
+from __future__ import annotations
+
+from functools import partial
+
 import gdsfactory as gf
 import numpy as np
+from gdsfactory.component import Component
+from gdsfactory.typings import CrossSectionSpec
 
 from qpdk import tech
-from qpdk.cells._schematic import schematic
 from qpdk.cells.chip import chip_edge
 from qpdk.cells.launcher import launcher
 from qpdk.cells.resonator import quarter_wave_resonator_coupled
-from qpdk.cells.waveguides import straight
+from qpdk.cells.waveguides import bend_circular, bend_s, straight
 from qpdk.logger import logger
-from qpdk.tech import (
-    route_bundle_cpw,
-    route_bundle_sbend,
-)
 from qpdk.utils import fill_magnetic_vortices
+
+_CROSS_SECTION: CrossSectionSpec = "coplanar_waveguide"
+_ROUTE_RADIUS = 100.0
 
 
 def _name_new_route_instance(
-    component: gf.Component,
+    component: Component,
     existing_names: set[str],
     name: str,
 ) -> None:
@@ -49,6 +53,45 @@ def _name_new_route_instance(
     new_instances[0].name = name
 
 
+def _route_bundle_cpw(
+    component: Component,
+    ports1: list[gf.Port],
+    ports2: list[gf.Port],
+    cross_section: CrossSectionSpec = _CROSS_SECTION,
+) -> None:
+    """Route one CPW connection with the v10 bend and straight cells."""
+    gf.routing.route_bundle(
+        component=component,
+        ports1=ports1,
+        ports2=ports2,
+        cross_section=cross_section,
+        bend=partial(
+            bend_circular,
+            cross_section=cross_section,
+            allow_min_radius_violation=True,
+        ),
+        straight=partial(straight, cross_section=cross_section),
+        radius=_ROUTE_RADIUS,
+    )
+
+
+def _route_bundle_sbend(
+    component: Component,
+    ports1: list[gf.Port],
+    ports2: list[gf.Port],
+    cross_section: CrossSectionSpec = _CROSS_SECTION,
+) -> None:
+    """Route one CPW connection with the v10 S-bend cell."""
+    gf.routing.route_bundle_sbend(
+        component=component,
+        ports1=ports1,
+        ports2=ports2,
+        bend_s=partial(bend_s, allow_min_radius_violation=True),
+        cross_section=cross_section,
+        use_port_width=False,
+    )
+
+
 # %% [markdown]
 # ## Resonator Test Chip Function
 #
@@ -56,26 +99,14 @@ def _name_new_route_instance(
 
 
 # %%
-resonator_test_chip_python_schematic = schematic(
-    symbol="resonator_test_chip_python",
-    tags=["samples", "resonators"],
-    ports=[
-        {"name": "o3", "side": "left", "type": "photonic"},
-        {"name": "o1", "side": "left", "type": "photonic"},
-        {"name": "o2", "side": "right", "type": "photonic"},
-        {"name": "o4", "side": "right", "type": "photonic"},
-    ],
-)
-
-
-@gf.cell(schematic_function=resonator_test_chip_python_schematic)
+@gf.cell(tags=["samples", "resonators"])
 def resonator_test_chip_python(
     probeline_length: float = 9000.0,
     probeline_separation: float = 1000.0,
     resonator_length: float = 4000.0,
     coupling_length: float = 200.0,
     coupling_gap: float = 4.0,
-) -> gf.Component:
+) -> Component:
     """Creates a resonator test chip with two probelines and 16 resonators.
 
     The chip features two horizontal probelines running west to east, each with
@@ -95,10 +126,10 @@ def resonator_test_chip_python(
     Returns:
         Component: A gdsfactory component containing the complete test chip layout.
     """
-    c = gf.Component()
+    c = Component()
 
     # Use a registered cross-section name so serialized netlists can resolve it.
-    cross_section = "coplanar_waveguide"
+    cross_section = _CROSS_SECTION
 
     # CPW width and gap barely shift effective permittivity. Vary length instead
     # to create distinct resonances while keeping all model cross-sections named.
@@ -124,8 +155,8 @@ def resonator_test_chip_python(
 
         # Expose launcher waveports for circuit simulation.
         port_names = ("o3", "o4") if probeline_idx == 0 else ("o1", "o2")
-        c.add_port(port_names[0], port=launcher_west.ports["waveport"])
-        c.add_port(port_names[1], port=launcher_east.ports["waveport"])
+        c.add_port(name=port_names[0], port=launcher_west.ports["waveport"])
+        c.add_port(name=port_names[1], port=launcher_east.ports["waveport"])
 
         # Add resonators along the probeline
         lengths = resonator_lengths[probeline_idx::2]
@@ -149,8 +180,8 @@ def resonator_test_chip_python(
             west_edge
             + east_edge
             - (n_resonators_per_probeline - 1) * resonator_spacing
-            - resonators[0].dbbox().p1.x
-            - resonators[-1].dbbox().p2.x
+            - resonators[0].dbbox().left
+            - resonators[-1].dbbox().right
         ) / 2
 
         previous_port = launcher_west.ports["o1"]
@@ -178,7 +209,7 @@ def resonator_test_chip_python(
                 )
                 first_straight_ref.connect("o1", resonator_ref.ports["coupling_o1"])
                 existing_names = {instance.name for instance in c.insts}
-                route_bundle_sbend(
+                _route_bundle_sbend(
                     c,
                     ports1=[previous_port],
                     ports2=[first_straight_ref.ports["o2"]],
@@ -191,7 +222,7 @@ def resonator_test_chip_python(
                 )
             else:
                 existing_names = {instance.name for instance in c.insts}
-                route_bundle_cpw(
+                _route_bundle_cpw(
                     c,
                     ports1=[previous_port],
                     ports2=[resonator_ref.ports["coupling_o1"]],
@@ -214,7 +245,7 @@ def resonator_test_chip_python(
 
         # Connect final launcher to probeline
         existing_names = {instance.name for instance in c.insts}
-        route_bundle_sbend(
+        _route_bundle_sbend(
             c,
             ports1=[final_straight_ref.ports["o2"]],
             ports2=[launcher_east.ports["o1"]],

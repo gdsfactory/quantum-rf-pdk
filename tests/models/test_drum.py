@@ -5,6 +5,7 @@ from typing import final, override
 import jax
 import jax.numpy as jnp
 import pytest
+from gdsfactory.technology import LayerLevel
 from hypothesis import given, settings, strategies as st
 
 from qpdk.models.constants import ε_0, π
@@ -64,8 +65,16 @@ def test_default_gap_comes_from_layer_stack() -> None:
 
 def test_get_vacuum_gap_rejects_bad_stacks() -> None:
     """A missing level or a membrane at or below the top of M1 is a ValueError."""
-    stack = LAYER_STACK.model_copy(deep=True)
-    stack.layers["VacuumGap_Top"].zmin = 0.2
+    stack = LAYER_STACK.model_copy()
+    membrane = stack.layers["VacuumGap_Top"]
+    stack.layers["VacuumGap_Top"] = LayerLevel(
+        name=membrane.name,
+        layer=membrane.layer,
+        thickness=membrane.thickness,
+        zmin=0.2,
+        material=membrane.material,
+        mesh_order=membrane.mesh_order,
+    )
     with pytest.raises(ValueError, match="above the top of M1"):
         get_vacuum_gap(stack)
     del stack.layers["VacuumGap_Top"]

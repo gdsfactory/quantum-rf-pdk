@@ -30,6 +30,10 @@ from qpdk.models.math import (
     epsilon_eff,
 )
 from qpdk.models.waveguides import bend_circular, straight
+from qpdk.tech import _resolve_cross_section
+
+_DEFAULT_RING_RADIUS = 100.0
+"""Default bend radius of the ring coupler layout in qpdk.cells.waveguides."""
 
 
 @jit(inline=True)
@@ -455,27 +459,19 @@ def _ring_access_lengths(
 
     Args:
         cross_section: The cross-section of the CPW.
-        radius: Bend radius in µm. ``None`` uses the cross-section radius.
+        radius: Bend radius in µm. ``None`` uses the cross-section radius when
+            defined, otherwise the layout default of 100 µm.
         length_extension: Lower straight length in µm. ``None`` uses
             ``3 + radius``.
 
     Returns:
         ``(straight_length, bend_length)`` in µm.
-
-    Raises:
-        ValueError: If neither ``radius`` nor the cross-section defines a radius.
     """
-    # TODO(Python 3.15): `lazy from qpdk import PDK` (PEP 810) at module scope breaks the cycle.
-    from qpdk import PDK  # ruff: ignore[import-outside-top-level]
-
-    PDK.activate()
-    xs = PDK.get_cross_section(cross_section)
+    xs = _resolve_cross_section(cross_section)
     if radius is None:
-        radius = xs.radius
+        radius = getattr(xs, "radius", None)
     if radius is None:
-        raise ValueError(
-            f"Cross-section '{xs.name}' has no radius; pass `radius` explicitly."
-        )
+        radius = _DEFAULT_RING_RADIUS
     if length_extension is None:
         length_extension = 3.0 + radius
     bend_radius = (
@@ -519,7 +515,8 @@ def coupler_ring(
         length_x: Physical length of coupling section in µm
         gap: Gap between the coupled waveguides in µm
         cross_section: The cross-section of the CPW.
-        radius: Bend radius in µm. ``None`` uses the cross-section radius.
+        radius: Bend radius in µm. ``None`` uses the cross-section radius when
+            defined, otherwise the layout default of 100 µm.
         length_extension: Straight length on each side of the lower coupled
             section in µm. ``None`` uses ``3 + radius`` as the layout does.
 

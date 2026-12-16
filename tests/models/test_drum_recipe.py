@@ -4,6 +4,7 @@ import itertools
 import runpy
 from pathlib import Path
 
+import klayout.db as kdb
 import pytest
 
 from qpdk.cells import drum_lc_resonator
@@ -12,8 +13,24 @@ from qpdk.tech import LAYER
 SCRIPTS = Path(__file__).resolve().parents[2] / "qpdk/models/datasets/recipes"
 
 
+def _region(component, layer) -> kdb.Region:
+    """Return a merged KLayout region for one component layer."""
+    dbu = float(component.kcl.dbu)
+    region = kdb.Region()
+    for polygon in component.get_polygons(layer=layer, merge=True):
+        points = [
+            kdb.Point(round(float(x) / dbu), round(float(y) / dbu)) for x, y in polygon
+        ]
+        if len(points) > 1 and points[0] == points[-1]:
+            points.pop()
+        if len(points) >= 3:
+            region.insert(kdb.Polygon(points))
+    return region.merged()
+
+
 @pytest.fixture
 def module(monkeypatch: pytest.MonkeyPatch) -> dict:
+    """Load the drum recipe script as a module dictionary."""
     monkeypatch.syspath_prepend(str(SCRIPTS))
     return runpy.run_path(str(SCRIPTS / "drum.py"))
 
@@ -24,6 +41,7 @@ class TestDrumRecipe:
     @staticmethod
     @pytest.mark.parametrize("corner", list(itertools.product((0, -1), repeat=4)))
     def test_nets(module: dict, corner: tuple[int, ...]) -> None:
+        """Every electrode and ground occupy one polygon on their own layer."""
         recipe = module["RECIPE"]
         point = {
             name: values[i]
@@ -43,7 +61,7 @@ class TestDrumRecipe:
         """The lookup's default point is the default layout, minus the slits."""
         parts = module["layout"](module["NOMINAL"])
         cell = drum_lc_resonator()
-        metal = cell.get_region(LAYER.M1_DRAW)
+        metal = _region(cell, LAYER.M1_DRAW)
         electrodes = parts["electrodes"]
         devices = electrodes["node"].dup()
         for name, region in electrodes.items():
@@ -52,10 +70,11 @@ class TestDrumRecipe:
         # Every resonator net is cell metal, and the cell's resonator metal is
         # covered apart from the slits and the ground lead
         assert (devices - metal).is_empty()
-        assert (electrodes["membrane"] ^ cell.get_region(LAYER.VG_TOP)).is_empty()
+        assert (electrodes["membrane"] ^ _region(cell, LAYER.VG_TOP)).is_empty()
 
     @staticmethod
     def test_weights(module: dict) -> None:
+        """Meander block voltages follow the linear wire-position profile."""
         runs = module["segment_runs"]()
         assert runs[0] == 0
         assert runs[-1] == module["N_TURNS"]
@@ -70,6 +89,7 @@ class TestDrumRecipe:
 
     @staticmethod
     def test_conductor_modes(module: dict) -> None:
+        """Sheet and solid conductors refine the vacuum gap consistently."""
         recipe = module["RECIPE"]
         sheet = recipe.geometry(module["NOMINAL"], recipe.settings, 1)
         solid = module["geometry"](
@@ -87,6 +107,7 @@ class TestDrumRecipe:
 
     @staticmethod
     def test_rejects_bad_inputs(module: dict) -> None:
+        """Invalid dimensions, conductor modes and mesh sizes are rejected."""
         recipe = module["RECIPE"]
         point = module["NOMINAL"]
         with pytest.raises(ValueError, match="positive"):

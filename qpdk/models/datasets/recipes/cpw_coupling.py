@@ -375,12 +375,13 @@ def generate(
     )
 
     def solve_once(point: dict[str, float], config: Settings) -> dict[str, ArrayLike]:
+        """Solve one CPW geometry at one mesh refinement level."""
         component, domain_bounds = geometry(**point, settings=config, topology=topology)
         inputs = {
             "point": point,
             "polygons_um": [
-                p.tolist()
-                for p in component.get_polygons_points(by="tuple")[
+                [[float(x), float(y)] for x, y in polygon]
+                for polygon in component.get_polygons_points(by="tuple")[
                     gf.get_layer_tuple(LAYER.M1_DRAW)
                 ]
             ],
@@ -425,6 +426,7 @@ def generate(
         return result
 
     def solve(**point: float) -> dict[str, ArrayLike]:
+        """Map one grid point to its gap and run the mesh convergence loop."""
         if "ground_strip_width" in point:
             strip = point.pop("ground_strip_width")
             if strip <= 0:

@@ -19,28 +19,31 @@ resonances still need driven FEM or measurement validation. At zero frequency
 the probeline is an ideal through line.
 """
 
-from collections.abc import Sequence
+import inspect
+import math
+from collections.abc import Callable, Mapping, Sequence
 from contextlib import suppress
 from dataclasses import dataclass
 from functools import cache, partial
-from typing import Literal
+from typing import Literal, cast
 
 import jax
 import jax.numpy as jnp
 import numpy as np
 import sax
-from gdsfactory.typings import ComponentSpec, CrossSectionSpec
+from gdsfactory.name import clean_name
+from gdsfactory.typings import ComponentSpec, CrossSectionSpec, LayerValue
 from jax.typing import ArrayLike
-from kfactory.serialization import clean_value
 
 from qpdk.cells.capacitor import plate_capacitor_single
-from qpdk.cells.transmon import flipmon_with_bbox
+from qpdk.cells.transmon import double_pad_transmon_with_bbox, flipmon_with_bbox
 from qpdk.models.constants import DEFAULT_FREQUENCY
 from qpdk.models.couplers import coupler_straight
 from qpdk.models.cpw import cpw_z0_from_cross_section
 from qpdk.models.datasets import Dataset, GridInterpolator, maxwell_to_mutual
 from qpdk.models.jit import jit
 from qpdk.models.waveguides import straight
+from qpdk.tech import _resolve_cross_section
 
 type _QubitKind = Literal["double_pad", "flipmon"]
 type _CouponCapacitances = tuple[ArrayLike, ArrayLike, ArrayLike, ArrayLike, ArrayLike]
@@ -51,6 +54,52 @@ _NOMINAL_COUPLING_LENGTH_UM = 800.0
 _NOMINAL_MEANDER_START = (-900.0, -1200.0)
 _NOMINAL_CROSS_SECTION = "cpw"
 _FLIPMON_JUNCTION_SETTING = {"junction_position_rotation": 180}
+
+_QUBIT_FACTORIES: dict[str, Callable[..., object]] = {
+    "double_pad_transmon_with_bbox": double_pad_transmon_with_bbox,
+    "flipmon_with_bbox": flipmon_with_bbox,
+}
+
+
+def _legacy_clean_value(value: object) -> str:
+    """Serialize a value in the gdsfactory 9 serialized-partial string format."""
+    if isinstance(value, bool):
+        return str(value)
+    if isinstance(value, int | np.integer):
+        return str(int(value))
+    if isinstance(value, float | np.floating):
+        return f"{float(value)}".replace(".", "p").rstrip("0").rstrip("p")
+    if isinstance(value, (list, tuple)):
+        return "_".join(_legacy_clean_value(item) for item in value)
+    if isinstance(value, dict):
+        parts = []
+        for key, item in value.items():
+            if not isinstance(key, str):
+                raise TypeError(f"Cannot serialize non-string key {key!r}")
+            initials = "".join(part[0] for part in key.split("_") if part).upper()
+            parts.append(f"{initials}{_legacy_clean_value(item)}")
+        return clean_name("_".join(parts))
+    if isinstance(value, partial):
+        if value.args:
+            raise TypeError("Partial positional arguments are not serialized")
+        func = value.func
+        while isinstance(func, partial):
+            func = func.func
+        name = getattr(func, "__name__", None)
+        if not isinstance(name, str):
+            raise TypeError(f"Cannot serialize callable {func!r}")
+        return _legacy_clean_value({
+            "function": name,
+            "module": getattr(func, "__module__", ""),
+            "settings": dict(value.keywords or {}),
+        })
+    if callable(value):
+        name = getattr(value, "__name__", None)
+        return name if isinstance(name, str) else type(value).__name__
+    name = getattr(value, "name", None)
+    if isinstance(name, str):
+        return clean_name(name)
+    return clean_name(str(value))
 
 
 def transmon_with_resonator_and_probeline(
@@ -123,6 +172,7 @@ def transmon_with_resonator_and_probeline(
     f = _broadcast_frequency(jnp.asarray(f, dtype=float), resonator_length)
 
     _validate_cross_section(resonator_cross_section)
+    resonator_cross_section = _NOMINAL_CROSS_SECTION
     coupon = _coupon_for(qubit)
     with jax.ensure_compile_time_eval():
         capacitances = _coupon_capacitances(coupon)
@@ -287,7 +337,7 @@ _FLIPMON_COUPON = _Coupon(
     dataset="flipmon_readout_coupon_palace",
     names=frozenset({
         "flipmon_with_bbox",
-        clean_value(partial(flipmon_with_bbox, **_FLIPMON_JUNCTION_SETTING)),
+        _legacy_clean_value(partial(flipmon_with_bbox, **_FLIPMON_JUNCTION_SETTING)),
     }),
     span=1900.0795478,
     plate_width=10.0,
@@ -306,34 +356,139 @@ _COUPONS: dict[_QubitKind, _Coupon] = {
 }
 
 
+def _normalize_setting(value: object) -> object:
+    """Normalize list, array, and layer settings for comparison with defaults."""
+    if hasattr(value, "tolist") and callable(value.tolist):
+        value = value.tolist()
+    if isinstance(value, LayerValue):
+        return (value.layer, value.datatype)
+    if isinstance(value, dict):
+        return tuple(
+            (key, _normalize_setting(item)) for key, item in sorted(value.items())
+        )
+    if isinstance(value, (list, tuple)):
+        return tuple(_normalize_setting(item) for item in value)
+    return value
+
+
+def _settings_match(
+    settings: Mapping[str, object], expected: Mapping[str, object]
+) -> bool:
+    """Return whether serialized settings match expected after normalization."""
+    return _normalize_setting(settings) == _normalize_setting(expected)
+
+
+def _non_default_settings(
+    settings: dict[str, object], factory: Callable[..., object]
+) -> dict[str, object]:
+    """Return the settings that differ from a factory's declared defaults."""
+    parameters = inspect.signature(factory).parameters
+    return {
+        key: value
+        for key, value in settings.items()
+        if key not in parameters
+        or parameters[key].default is inspect.Parameter.empty
+        or not _value_matches_default(value, parameters[key].default)
+    }
+
+
+def _value_matches_default(value: object, default: object) -> bool:
+    """Return whether a serialized setting matches a factory parameter default."""
+    if callable(default):
+        if isinstance(value, partial):
+            return (
+                not value.args
+                and not value.keywords
+                and _value_matches_default(value.func, default)
+            )
+        if isinstance(value, dict):
+            name = (
+                value.get("definition")
+                or value.get("function")
+                or value.get("component")
+            )
+            default_name = getattr(default, "__name__", None)
+            if not isinstance(name, str) or name.rsplit(".", 1)[-1] != default_name:
+                return False
+            key = "params" if "params" in value else "settings"
+            settings = value.get(key) or {}
+            if not isinstance(settings, dict):
+                return False
+            factory = cast(Callable[..., object], default)
+            try:
+                return not _non_default_settings(settings, factory)
+            except (TypeError, ValueError):
+                return False
+        if callable(value):
+            return getattr(value, "__name__", None) == getattr(
+                default, "__name__", None
+            )
+        return False
+    return _normalize_setting(value) == _normalize_setting(default)
+
+
+def _reference_matches_factory(definition: str, factory: object) -> bool:
+    """Return whether a serialized definition reference names a factory."""
+    module = getattr(factory, "__module__", None)
+    name = getattr(factory, "__name__", None)
+    if not isinstance(name, str):
+        return False
+    if "." in definition:
+        return isinstance(module, str) and definition == f"{module}.{name}"
+    return definition == name
+
+
 def _factory_name(spec: object) -> str:
     """Resolve a qubit component spec to a factory name."""
     if isinstance(spec, partial):
-        if spec.args or spec.keywords not in ({}, _FLIPMON_JUNCTION_SETTING):
+        name = _factory_name(spec.func)
+        keywords = dict(spec.keywords or {})
+        factory = _QUBIT_FACTORIES.get(name)
+        if factory is not None:
+            keywords = _non_default_settings(keywords, factory)
+        if spec.args or (
+            keywords
+            and not (
+                name in _FLIPMON_COUPON.names
+                and _settings_match(keywords, _FLIPMON_JUNCTION_SETTING)
+            )
+        ):
             raise ValueError(
                 f"Unsupported qubit partial settings: {spec.args!r}, {spec.keywords!r}"
             )
-        name = _factory_name(spec.func)
-        if spec.keywords and name not in _FLIPMON_COUPON.names:
-            raise ValueError(f"Unsupported qubit partial settings for {name!r}")
         return name
     if isinstance(spec, dict):
-        name = spec.get("component") or spec.get("function")
-        if name is None:
-            raise TypeError("A qubit component dict needs a component or function name")
-        settings = spec.get("settings") or {}
-        if not isinstance(settings, dict):
-            raise TypeError("A qubit component settings value must be a mapping")
-        resolved = _factory_name(name)
+        if "definition" in spec:
+            name = spec.get("definition")
+            if not isinstance(name, str):
+                raise TypeError("A qubit definition reference needs a name")
+            settings = spec.get("params") or {}
+            if not isinstance(settings, dict):
+                raise TypeError("A qubit component params value must be a mapping")
+            resolved = _factory_name(name)
+        else:
+            name = spec.get("component") or spec.get("function")
+            if name is None:
+                raise TypeError(
+                    "A qubit component dict needs a component or function name"
+                )
+            settings = spec.get("settings") or {}
+            if not isinstance(settings, dict):
+                raise TypeError("A qubit component settings value must be a mapping")
+            resolved = _factory_name(name)
+        factory = _QUBIT_FACTORIES.get(resolved)
+        if factory is not None:
+            settings = _non_default_settings(settings, factory)
         if settings and not (
-            resolved in _FLIPMON_COUPON.names and settings == _FLIPMON_JUNCTION_SETTING
+            resolved in _FLIPMON_COUPON.names
+            and _settings_match(settings, _FLIPMON_JUNCTION_SETTING)
         ):
             raise ValueError(
                 f"Unsupported qubit settings for {resolved!r}: {settings!r}"
             )
         return resolved
     if isinstance(spec, str):
-        return spec
+        return spec.rsplit(".", 1)[-1]
     if callable(spec):
         name = getattr(spec, "__name__", None)
         if name:
@@ -353,7 +508,7 @@ def _coupon_for(qubit: ComponentSpec) -> _Coupon:
 @cache
 def _nominal_plate_string(coupon: _Coupon) -> str:
     """Return the serialized nominal coupling plate component spec."""
-    return clean_value(
+    return _legacy_clean_value(
         partial(
             plate_capacitor_single, width=coupon.plate_width, length=coupon.plate_length
         )
@@ -382,18 +537,32 @@ def _coupler_matches(value: ComponentSpec | None, coupon: _Coupon) -> jax.Array:
     if isinstance(value, partial):
         if value.func is not factory or value.args:
             return jnp.asarray(False)
-        settings = value.keywords
+        settings = _non_default_settings(dict(value.keywords), factory)
     elif isinstance(value, dict):
-        function = value.get("function") or value.get("component")
-        module = value.get("module")
-        if function != factory.__name__ or (
-            module is not None and module != factory.__module__
-        ):
-            return jnp.asarray(False)
-        settings = value.get("settings")
+        if "definition" in value:
+            definition = value.get("definition")
+            settings = value.get("params") or {}
+            if (
+                not isinstance(definition, str)
+                or value.get("kind", "cell") != "cell"
+                or not _reference_matches_factory(definition, factory)
+                or not isinstance(settings, dict)
+            ):
+                return jnp.asarray(False)
+            settings = _non_default_settings(settings, factory)
+        else:
+            function = value.get("function") or value.get("component")
+            module = value.get("module")
+            if function != factory.__name__ or (
+                module is not None and module != factory.__module__
+            ):
+                return jnp.asarray(False)
+            settings = value.get("settings")
+            if isinstance(settings, dict):
+                settings = _non_default_settings(settings, factory)
     else:
         try:
-            serialized = value if isinstance(value, str) else clean_value(value)
+            serialized = value if isinstance(value, str) else _legacy_clean_value(value)
             return jnp.asarray(serialized == _nominal_plate_string(coupon))
         except (TypeError, ValueError):
             return jnp.asarray(False)
@@ -461,19 +630,26 @@ def _broadcast_frequency(f: jax.Array, resonator_length: jax.Array) -> jax.Array
     )
 
 
+def _cross_section_geometry(cross_section: CrossSectionSpec) -> tuple[object, ...]:
+    """Resolve a cross-section spec to its drawing geometry comparison key."""
+    resolved = _resolve_cross_section(cross_section)
+    radius_ok = True
+    if isinstance(cross_section, dict):
+        settings = cross_section.get("settings") or {}
+        if isinstance(settings, dict) and "radius" in settings:
+            try:
+                radius_ok = math.isclose(float(settings["radius"]), 100.0)
+            except (TypeError, ValueError):
+                radius_ok = False
+    bands = tuple((tuple(layer), low, high) for layer, low, high in resolved.bands())
+    return bands, resolved.radius_min, radius_ok
+
+
 def _validate_cross_section(cross_section: CrossSectionSpec) -> None:
     """Require the drawn cross-section used to fix the coupling length and span."""
-    # TODO(Python 3.15): `lazy from qpdk import PDK` (PEP 810) at module scope breaks the cycle.
-    from qpdk import PDK  # ruff: ignore[import-outside-top-level]
-
-    def geometry(spec: CrossSectionSpec) -> dict[str, object]:
-        fields = PDK.get_cross_section(spec).model_dump()
-        for section in fields["sections"]:
-            if section["layer"] is not None:
-                section["layer"] = int(PDK.get_layer(section["layer"]))
-        return fields
-
-    if geometry(cross_section) != geometry(_NOMINAL_CROSS_SECTION):
+    if _cross_section_geometry(cross_section) != _cross_section_geometry(
+        _NOMINAL_CROSS_SECTION
+    ):
         raise ValueError(
             "This model supports only the nominal CPW cross-section "
             f"{_NOMINAL_CROSS_SECTION!r}. Got {cross_section!r}."

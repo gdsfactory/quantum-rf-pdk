@@ -12,18 +12,22 @@ def component_to_terminal_polygons(
     component: gf.Component, layer: tuple[int, int] = LAYER.M1_DRAW
 ) -> list[np.ndarray]:
     """Return merged layer polygons in component port order."""
-    metal = gf.kdb.Region(
-        component.begin_shapes_rec(component.kcl.layer(*layer))
-    ).merged()
+    layer_tuple = tuple(layer)
+    metal = component.get_polygons(merge=True, by="tuple", layers=[layer_tuple]).get(
+        layer_tuple, []
+    )
     ports = tuple(component.ports)
     polygons: list[np.ndarray | None] = [None] * len(ports)
-    for polygon in metal.each():
-        hull = polygon.to_dtype(component.kcl.dbu)
+    for points in metal:
+        hull = np.asarray(points, dtype=float)
+        x0, y0 = hull.min(axis=0)
+        x1, y1 = hull.max(axis=0)
         for index, port in enumerate(ports):
-            if hull.bbox().enlarged(1e-3, 1e-3).contains(gf.kdb.DPoint(*port.center)):
+            px, py = port.center
+            if x0 - 1e-3 <= px <= x1 + 1e-3 and y0 - 1e-3 <= py <= y1 + 1e-3:
                 if polygons[index] is not None:
                     raise ValueError(f"Multiple polygons contain port {port.name}")
-                polygons[index] = np.array([(p.x, p.y) for p in hull.each_point_hull()])
+                polygons[index] = hull
 
     if any(polygon is None for polygon in polygons):
         raise ValueError("Every port must lie on a metal polygon")

@@ -132,7 +132,14 @@ def capacitor_simulation(
     etch_right.connect("o1", straight_right.ports["o2"], allow_layer_mismatch=True)
 
     # Add simulation area layer around the layout
-    c.kdb_cell.shapes(gf.get_layer(LAYER.SIM_AREA)).insert(c.bbox().enlarged(50, 50))
+    bbox = c.bbox()
+    c.add_rectangle(
+        LAYER.SIM_AREA,
+        bbox.left - 50,
+        bbox.bottom - 50,
+        bbox.right + 50,
+        bbox.top + 50,
+    )
 
     # Add ports for marking capacitor terminals
     c.add_port(name="M1_left", port=straight_left.ports["o1"])

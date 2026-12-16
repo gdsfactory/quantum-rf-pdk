@@ -8,8 +8,8 @@ on the QPDK technology:
 - :func:`prepare_comsol_layout` validates the M1_ETCH mask, inverts it into
   physical M1_DRAW metal with a ground margin, rejects layers the extraction
   would silently drop, and defaults to the ``coupling_o1``/``coupling_o2``
-  feeds, before handing the metal to
-  :func:`gplugins.comsol.layout.prepare_comsol_layout`.
+  feeds, before extracting the metal as a
+  :class:`gplugins.comsol.layout.ComsolLayout`.
 - :data:`SILICON_RELATIVE_PERMITTIVITY` and :data:`AIR_RELATIVE_PERMITTIVITY`
   are the QPDK technology permittivities. The gplugins builders default to
   their own values, so pass these explicitly.
@@ -42,13 +42,20 @@ import math
 import uuid
 from typing import TYPE_CHECKING
 
+import klayout.db as kdb
 from gplugins.comsol import layout as gplugins_layout
 
 from qpdk.simulation.layout import prepare_metal_layout
-from qpdk.tech import LAYER, NON_METADATA_LAYERS, get_layer_material_properties
+from qpdk.tech import (
+    LAYER,
+    NON_METADATA_LAYER_NAMES,
+    _resolve_layer,
+    get_layer_material_properties,
+)
 
 if TYPE_CHECKING:
     from gdsfactory.component import Component
+    from gdsfactory.typings import LayerSpec
     from gplugins.comsol.layout import ComsolFeedPort, ComsolLayout, CropPlanes
 
 __all__ = [
@@ -88,7 +95,7 @@ def prepare_comsol_layout(
     The M1_ETCH mask is inverted into positive M1_DRAW metal around the
     component bounding box grown by ``ground_margin``, with
     :func:`~qpdk.simulation.layout.prepare_metal_layout`, and the result is
-    extracted with :func:`gplugins.comsol.layout.prepare_comsol_layout`.
+    extracted into a :class:`gplugins.comsol.layout.ComsolLayout`.
 
     Args:
         component: The gdsfactory component to extract. It must contain an
@@ -168,36 +175,123 @@ def prepare_comsol_layout(
         margin_draw=ground_margin,
         name=f"{component.name}_comsol_{uuid.uuid4().hex}",
     )
-    return gplugins_layout.prepare_comsol_layout(
+    return _extract_layout(
         prepared,
         LAYER.M1_DRAW,
-        feed_ports,
-        crop_to_feed_ports=crop_to_feed_ports,
+        ports=ports,
+        planes=planes,
+    )
+
+
+def _metal_region(component: Component, layer: LayerSpec) -> kdb.Region:
+    """Return the merged KLayout region of one flattened component layer."""
+    spec = _resolve_layer(layer)
+    dbu = component.kcl.dbu
+    region = kdb.Region()
+    for points in component.get_polygons(by="tuple", layers=[spec]).get(spec, []):
+        vertices: list[kdb.Point] = []
+        for x, y in points:
+            vertex = kdb.Point(round(x / dbu), round(y / dbu))
+            if not vertices or vertices[-1] != vertex:
+                vertices.append(vertex)
+        if len(vertices) > 1 and vertices[0] == vertices[-1]:
+            vertices.pop()
+        if len(vertices) >= 3:
+            region.insert(kdb.Polygon(vertices))
+    region.merge()
+    return region
+
+
+def _extract_layout(
+    component: Component,
+    layer: LayerSpec,
+    *,
+    ports: tuple[ComsolFeedPort, ...],
+    planes: CropPlanes | None,
+) -> ComsolLayout:
+    """Extract merged metal polygons and feed ports from a prepared component."""
+    dbu = component.kcl.dbu
+    region = _metal_region(component, layer)
+    if planes is not None and not region.is_empty():
+        low_dbu, high_dbu = planes.snap(dbu)
+        outer = region.bbox()
+        clip_box = (
+            kdb.Box(low_dbu, outer.bottom, high_dbu, outer.top)
+            if planes.axis == 0
+            else kdb.Box(outer.left, low_dbu, outer.right, high_dbu)
+        )
+        region = region & kdb.Region(clip_box)
+        region.merge()
+
+    if region.is_empty():
+        where = " between the feed planes" if planes is not None else ""
+        raise ValueError(
+            f"Component {component.name!r} has no metal on layer "
+            f"{_resolve_layer(layer)}{where} to extract"
+        )
+
+    box = region.bbox()
+    polygons = tuple(
+        gplugins_layout.ComsolPolygon(
+            outline=tuple(
+                (point.x * dbu, point.y * dbu) for point in shape.each_point_hull()
+            ),
+            holes=tuple(
+                tuple(
+                    (point.x * dbu, point.y * dbu)
+                    for point in shape.each_point_hole(hole)
+                )
+                for hole in range(shape.holes())
+            ),
+        )
+        for shape in region.each()
+    )
+    return gplugins_layout.ComsolLayout(
+        polygons=polygons,
+        feed_ports=ports,
+        bbox=gplugins_layout.ComsolBoundingBox(
+            xmin=box.left * dbu,
+            ymin=box.bottom * dbu,
+            xmax=box.right * dbu,
+            ymax=box.top * dbu,
+        ),
     )
 
 
 def _validate_crop_containment(component: Component, planes: CropPlanes) -> None:
     """Check the input mask fits between the crop planes, naming QPDK layers.
 
-    :func:`gplugins.comsol.layout.validate_crop_containment` reports a layer
-    as its ``(layer, datatype)`` tuple. Each layer is checked on its own so the
-    error can name it as a :data:`~qpdk.tech.LAYER` member instead.
-
     Raises:
         ValueError: If M1_DRAW or M1_ETCH geometry extends beyond a plane, or
             the etch gaps do not reach both planes.
     """
+    dbu = component.kcl.dbu
+    low_dbu, high_dbu = planes.snap(dbu)
     for layer in (LAYER.M1_DRAW, LAYER.M1_ETCH):
-        try:
-            gplugins_layout.validate_crop_containment(
-                component, planes, layers=(layer,)
-            )
-        except ValueError as error:
-            message = str(error).replace(f"{tuple(layer)} extends", f"{layer} extends")
-            raise ValueError(message) from error
-    gplugins_layout.validate_crop_containment(
-        component, planes, layers=(), gap_layer=LAYER.M1_ETCH
-    )
+        spec = _resolve_layer(layer)
+        for points in component.get_polygons(by="tuple", layers=[spec]).get(spec, []):
+            coords = [round(point[planes.axis] / dbu) for point in points]
+            if min(coords) < low_dbu or max(coords) > high_dbu:
+                raise ValueError(
+                    "crop_to_feed_ports would cut component geometry: "
+                    f"{layer} extends beyond the feed planes at "
+                    f"[{planes.low}, {planes.high}] µm. Move the feeds to the "
+                    "component ends or drop cropping."
+                )
+
+    gap_spec = _resolve_layer(LAYER.M1_ETCH)
+    gap_shapes = component.get_polygons(by="tuple", layers=[gap_spec]).get(gap_spec, [])
+    if not gap_shapes:
+        raise ValueError("crop_to_feed_ports requires gaps at both feed planes")
+    coords = [
+        round(point[planes.axis] / dbu) for points in gap_shapes for point in points
+    ]
+    if min(coords) > low_dbu or max(coords) < high_dbu:
+        raise ValueError(
+            "crop_to_feed_ports requires the gaps to reach both feed "
+            f"planes at [{planes.low}, {planes.high}] µm, otherwise the cropped "
+            "faces are not open CPW cross sections"
+        )
 
 
 def _reject_unsupported_layers(component: Component) -> None:
@@ -215,9 +309,9 @@ def _reject_unsupported_layers(component: Component) -> None:
         ValueError: If any unsupported fabrication layer carries geometry.
     """
     unsupported_specs = {
-        tuple(layer): str(layer)
-        for layer in NON_METADATA_LAYERS
-        if tuple(layer) not in _SUPPORTED_LAYERS
+        tuple(getattr(LAYER, name)): name
+        for name in NON_METADATA_LAYER_NAMES
+        if tuple(getattr(LAYER, name)) not in _SUPPORTED_LAYERS
     }
     present = sorted(
         unsupported_specs[spec]

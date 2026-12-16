@@ -255,7 +255,11 @@ def qubit_resonator_sim_component(
         layer=junction.layer,
         port_type=junction.port_type,
     )
-    c.add_ports(ref.ports.filter(regex=r"^(?!junction$|coupling_o[12]$)"))
+    c.add_ports([
+        port
+        for port in ref.ports
+        if port.name not in {"junction", "coupling_o1", "coupling_o2"}
+    ])
     routed = ref.cell.info["length"]
     assert abs(routed - resonator_length) < 1.0, (
         f"cell routed {routed} µm, expected {resonator_length} µm"
@@ -269,15 +273,15 @@ def qubit_resonator_sim_component(
     c.info["meander_length"] = meander_ref.cell.info["length"]
     qubit_ref, coupler_ref = list(ref.cell.insts)[:2]
     assert (
-        coupler_ref.dbbox().top - COUPLER_ETCH_MARGIN
-        < qubit_ref.dbbox().bottom
-        < coupler_ref.dbbox().top
+        coupler_ref.bbox.top - COUPLER_ETCH_MARGIN
+        < qubit_ref.bbox.bottom
+        < coupler_ref.bbox.top
     ), "open-end metal must stay outside the qubit etch while the etch windows meet"
     assert (
-        qubit_ref.ports["left_pad"].y - (coupler_ref.dbbox().top - COUPLER_ETCH_MARGIN)
+        qubit_ref.ports["left_pad"].y - (coupler_ref.bbox.top - COUPLER_ETCH_MARGIN)
         >= 20
     ), "the open end is too close to the qubit pad"
-    assert meander_ref.dbbox().right < coupler_ref.ports["o1"].x - 30, (
+    assert meander_ref.bbox.right < coupler_ref.ports["o1"].x - 30, (
         "the meander crosses the qubit-side route"
     )
     for name in ("coupling_o1", "coupling_o2"):
@@ -291,8 +295,13 @@ def qubit_resonator_sim_component(
         ext = c << straight(length=10.0, cross_section="etch")
         ext.connect("o1", port, allow_layer_mismatch=True)
 
-    c.kdb_cell.shapes(gf.get_layer(LAYER.SIM_AREA)).insert(
-        c.bbox().enlarged(ground_margin, ground_margin)
+    bbox = c.bbox()
+    c.add_rectangle(
+        LAYER.SIM_AREA,
+        bbox.left - ground_margin,
+        bbox.bottom - ground_margin,
+        bbox.right + ground_margin,
+        bbox.top + ground_margin,
     )
     return c
 
@@ -313,7 +322,7 @@ logger.info(f"Simulation footprint: {bounds.width():.0f} × {bounds.height():.0f
 qubit_close_view = gf.Component()
 qubit_close_view << component
 qubit_close_view.trim(left=-230, bottom=-300, right=230, top=250, flatten=True)
-qubit_close_view.plot(show_labels=False, show_ruler=False)
+qubit_close_view.plot()
 
 # %% [markdown]
 # At the opposite end, the meander etch stops at the trace end. The conductor
@@ -337,7 +346,7 @@ short_close_view.trim(
     top=short_y + 65,
     flatten=True,
 )
-short_close_view.plot(show_labels=False, show_ruler=False)
+short_close_view.plot()
 
 # %% [markdown]
 # ## From etch layers to simulation regions
@@ -348,18 +357,31 @@ short_close_view.plot(show_labels=False, show_ruler=False)
 # {ref}`subtractive-to-positive` works through the conversion with a picture,
 # including what it does to an additive shape sitting inside an etched gap.
 
+
 # %%
+def _layer_region(component: gf.Component, layer: tuple[int, int]) -> kdb.Region:
+    """Return a flattened layer's geometry as a merged KLayout region."""
+    dbu = float(component.kcl.dbu)
+    region = kdb.Region()
+    polygons = component.get_polygons(by="tuple", layers=[layer]).get(layer, [])
+    for polygon in polygons:
+        points = [
+            kdb.Point(round(float(x) / dbu), round(float(y) / dbu)) for x, y in polygon
+        ]
+        if len(points) > 1 and points[0] == points[-1]:
+            points.pop()
+        region.insert(kdb.Polygon(points))
+    return region.merged()
+
+
 etched = to_fem_regions(component)
-metal = kdb.Region(
-    etched.kdb_cell.begin_shapes_rec(
-        etched.kdb_cell.layout().layer(*FEM_LAYERS["SUPERCONDUCTOR"])
-    )
-).merged()
+metal = _layer_region(etched, FEM_LAYERS["SUPERCONDUCTOR"])
 assert len(metal) == 4, "expected the grounded readout, feed, and two qubit pads"
 islands = list(metal)
 
 
 def _metal_island(x: float, y: float) -> int:
+    """Return the index of the metal island containing the point (µm)."""
     point = kdb.Point(round(x / etched.kcl.dbu), round(y / etched.kcl.dbu))
     matches = [index for index, polygon in enumerate(islands) if polygon.inside(point)]
     assert len(matches) == 1, f"expected one conductor at ({x}, {y}), got {matches}"
@@ -863,6 +885,7 @@ field_root = Path("sim_palace_qubit_resonator/output/palace/paraview/eigenmode")
 
 
 def _plot_eigenfield(mode: int, extent: tuple[float, float, float, float]) -> None:
+    """Plot one saved eigenmode's electric field above the chip."""
     pv = importlib.import_module("pyvista")
 
     samples = 700 if extent[1] - extent[0] < 500 else 1000
