@@ -19,7 +19,6 @@ from gdsfactory.technology import (
     LogicalLayer,
 )
 from gdsfactory.typings import (
-    ConnectivitySpec,
     CrossSectionSpec,
     Layer,
     LayerSpec,
@@ -1009,7 +1008,7 @@ def _load_layer_views() -> LayerViews:
 
 LAYER_VIEWS = _load_layer_views()
 
-LAYER_CONNECTIVITY: Sequence[ConnectivitySpec] = [
+LAYER_CONNECTIVITY: Sequence[tuple[str, str, str]] = [
     ("M1_DRAW", "TSV", "M2_DRAW"),
     ("M1_DRAW", "TSV", "MB_DRAW"),
     ("M2_DRAW", "TSV2", "MB2_DRAW"),
@@ -1022,12 +1021,24 @@ LAYER_CONNECTIVITY: Sequence[ConnectivitySpec] = [
 
 
 # Cross-sections and profile resolution
+def _declare_xsection_alias(
+    factory: Callable[..., gf.CrossSection], qualified: str
+) -> None:
+    """Declare an extra registered name for an existing cross-section factory.
+
+    Args:
+        factory: Decorated cross-section factory to alias.
+        qualified: Qualified store name for the alias.
+    """
+    gf.xsection(getattr(factory, "__wrapped__", factory), name=qualified)
+
+
 @gf.xsection
 def coplanar_waveguide(
     width: float = 10,
     gap: float = 6,
-    waveguide_layer: LayerSpec = (1, 0),
-    etch_layer: LayerSpec = (1, 1),
+    waveguide_layer: LayerSpec = LAYER.M1_DRAW,
+    etch_layer: LayerSpec = LAYER.M1_ETCH,
 ) -> gf.CrossSection:
     """Return a coplanar waveguide cross-section.
 
@@ -1055,6 +1066,32 @@ def coplanar_waveguide(
 
 
 cpw = coplanar_waveguide
+
+
+@gf.xsection
+def etch(
+    width: float = 10,
+    gap: float = 6,
+    waveguide_layer: LayerSpec = LAYER.M1_ETCH,
+    etch_layer: LayerSpec = LAYER.M1_ETCH,
+) -> gf.CrossSection:
+    """Return the etched CPW cross-section used for etch-only shapes.
+
+    Args:
+        width: center conductor width in µm.
+        gap: gap between center conductor and ground in µm.
+        waveguide_layer: for the center conductor (positive) region.
+        etch_layer: for the etch (negative) region.
+    """
+    return coplanar_waveguide(
+        width=width,
+        gap=gap,
+        waveguide_layer=waveguide_layer,
+        etch_layer=etch_layer,
+    )
+
+
+etch_only = etch
 
 
 @gf.xsection
@@ -1449,15 +1486,53 @@ def josephson_junction_cross_section_narrow() -> gf.CrossSection:
     )
 
 
+@gf.xsection
+def microstrip(
+    width: float = 10,
+    layer: LayerSpec = "M1_DRAW",
+) -> gf.CrossSection:
+    """Return a microstrip cross-section.
+
+    The cross-section is considered additive (positive) on the layer.
+
+    Args:
+        width: center conductor width in µm.
+        layer: conductor layer.
+    """
+    draw = _LAYER_MAP.get_layer_tuple(layer)
+    return gf.CrossSection(
+        "microstrip",
+        [(draw, -width / 2, width / 2)],
+        radius_min=7.0,
+        domain="electrical",
+    )
+
+
+strip = strip_metal = microstrip
+
+_declare_xsection_alias(coplanar_waveguide, "qpdk.tech.cpw")
+_declare_xsection_alias(coplanar_waveguide_backside, "qpdk.tech.cpw_backside")
+_declare_xsection_alias(coplanar_waveguide_top, "qpdk.tech.cpw_top")
+_declare_xsection_alias(coplanar_waveguide_top_backside, "qpdk.tech.cpw_top_backside")
+_declare_xsection_alias(etch, "qpdk.tech.etch_only")
+_declare_xsection_alias(microstrip, "qpdk.tech.strip")
+_declare_xsection_alias(microstrip, "qpdk.tech.strip_metal")
+
+
 _PROFILE_FACTORIES: dict[str, Callable[..., gf.CrossSection]] = {
     "cpw": coplanar_waveguide,
     "coplanar_waveguide": coplanar_waveguide,
+    "etch": etch,
+    "etch_only": etch,
     "cpw_backside": coplanar_waveguide_backside,
     "coplanar_waveguide_backside": coplanar_waveguide_backside,
     "cpw_top": coplanar_waveguide_top,
     "coplanar_waveguide_top": coplanar_waveguide_top,
     "cpw_top_backside": coplanar_waveguide_top_backside,
     "coplanar_waveguide_top_backside": coplanar_waveguide_top_backside,
+    "microstrip": microstrip,
+    "strip": microstrip,
+    "strip_metal": microstrip,
 }
 
 
@@ -1809,6 +1884,8 @@ __all__ = [
     "cpw_backside",
     "cpw_top",
     "cpw_top_backside",
+    "etch",
+    "etch_only",
     "get_etch_section",
     "get_etch_sections",
     "get_gatemon_layer_stack",
@@ -1822,6 +1899,7 @@ __all__ = [
     "material_properties",
     "meander_n_squares_drawn",
     "meander_round_radius",
+    "microstrip",
     "optimal_hairpin_arm_length",
     "optimal_hairpin_tip_x",
     "route_bundle",
@@ -1831,6 +1909,8 @@ __all__ = [
     "route_bundle_sbend",
     "route_bundle_sbend_cpw",
     "routing_strategies",
+    "strip",
+    "strip_metal",
     "validate_nanowire_layout",
     "vortex_trapping_threshold",
 ]

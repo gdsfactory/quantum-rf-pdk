@@ -93,6 +93,17 @@ REVIEWED_DIFF_DIGESTS = {
 }
 
 JUNCTION_CELL_PREFIXES = ("squid_junction", "josephson_junction")
+_SAMPLE_CELL_PREFIX = "qpdk.samples."
+
+
+def _parity_cell_fqns() -> list[str]:
+    """Return native QPDK cell FQNs for the v9 GDS reference comparison."""
+    return sorted(
+        fqn for fqn in qpdk.PDK.cells if not fqn.startswith(_SAMPLE_CELL_PREFIX)
+    )
+
+
+PARITY_CELL_FQNS = _parity_cell_fqns()
 
 
 def _circle_region(radius: float) -> kdb.Region:
@@ -323,7 +334,7 @@ def _check_coupling_corridor(
     assert (merged.sized(1) & region_b).area() > 0
 
 
-@pytest.mark.parametrize("fqn", sorted(qpdk.PDK.cells))
+@pytest.mark.parametrize("fqn", PARITY_CELL_FQNS)
 def test_gds_parity(fqn: str, temporary_store: Path) -> None:
     """Compare a v10 cell's geometry layer by layer with its v9 reference."""
     name = fqn.rsplit(".", 1)[-1]
@@ -429,6 +440,12 @@ def test_gds_parity(fqn: str, temporary_store: Path) -> None:
             )
             continue
         assert diff.is_empty(), f"{name} layer {layer}: diff area {diff.area()} dbu^2"
+
+
+def test_cell_parity_scope_keeps_native_cells() -> None:
+    """Native cells stay in GDS parity while registered samples are excluded."""
+    assert "qpdk.cells.waveguides.straight" in PARITY_CELL_FQNS
+    assert not any(fqn.startswith(_SAMPLE_CELL_PREFIX) for fqn in PARITY_CELL_FQNS)
 
 
 def test_layer_regions_detect_difference() -> None:

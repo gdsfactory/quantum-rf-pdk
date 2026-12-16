@@ -8,6 +8,7 @@ import jax
 import jax.numpy as jnp
 import pytest
 import sax
+from gdsfactory.typings import CrossSectionSpec
 from hypothesis import HealthCheck, assume, example, given, settings, strategies as st
 
 from qpdk import PDK
@@ -296,7 +297,7 @@ MEANDER_EXPLICIT_GAP = 1.0
 
 
 def _meander_sdict(
-    f: sax.FloatArrayLike, cross_section: str, wire_gap: float | None
+    f: sax.FloatArrayLike, cross_section: CrossSectionSpec, wire_gap: float | None
 ) -> sax.SDict:
     """Model call at the shared test geometry, varying only the gap."""
     return meander_inductor(
@@ -499,7 +500,7 @@ class TestMeanderInductorSAX:
 
     @staticmethod
     @pytest.mark.parametrize("cross_section", ["cpw", "microstrip"])
-    def test_jit_compatible(cross_section: str) -> None:
+    def test_jit_compatible(cross_section: CrossSectionSpec) -> None:
         """wire_gap must trace as a jit argument and reach the formula unchanged."""
         freqs = jnp.linspace(1e9, 10e9, 20)
         wire_gap = 3.0

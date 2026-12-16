@@ -27,6 +27,32 @@ jobs:
         with:
           prune-cache: true
       - run: just build
+      - name: Check wheel metadata has no lock-only sources
+        shell: uv run --script {0}
+        run: |
+          # /// script
+          # requires-python = ">=3.12"
+          # ///
+          import zipfile
+          from pathlib import Path
+
+          (wheel,) = Path("dist").glob("*.whl")
+          with zipfile.ZipFile(wheel) as zf:
+              metadata = zf.read(
+                  next(
+                      name
+                      for name in zf.namelist()
+                      if name.endswith(".dist-info/METADATA")
+                  )
+              ).decode()
+          requires = [
+              line
+              for line in metadata.splitlines()
+              if line.startswith("Requires-Dist:")
+          ]
+          assert any("gdsfactory==10.0.0rc3" in line for line in requires), requires
+          assert all(" @ " not in line for line in requires), requires
+          print("\n".join(requires))
       - name: Check that packaged datasets are not Git LFS pointers
         shell: uv run --script {0}
         run: |

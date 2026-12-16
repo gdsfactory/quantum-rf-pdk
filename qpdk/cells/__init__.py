@@ -27,6 +27,22 @@ from qpdk.cells.tsv import *
 from qpdk.cells.unimon import *
 from qpdk.cells.vortex import *
 from qpdk.cells.waveguides import *
+from qpdk.samples.flipmon_test_chip import flipmon_test_chip as flipmon_test_chip
+from qpdk.samples.gatemon_test_chip import gatemon_test_chip as gatemon_test_chip
+from qpdk.samples.qubit_test_chip import qubit_test_chip as qubit_test_chip
+from qpdk.samples.resonator_test_chip import (
+    filled_resonator_test_chip as filled_resonator_test_chip,
+    resonator_test_chip_python as resonator_test_chip_python,
+)
+from qpdk.samples.resonator_test_chip_yaml import (
+    resonator_test_chip_yaml as resonator_test_chip_yaml,
+)
+from qpdk.samples.tsv_flip_chip_test_chip import (
+    tsv_flip_chip_test_chip as tsv_flip_chip_test_chip,
+)
+from qpdk.samples.vortex_neck_test_chip import (
+    vortex_neck_test_chip as vortex_neck_test_chip,
+)
 from qpdk.tech import (
     CHAMFER_CORNER_SQUARES as CHAMFER_CORNER_SQUARES,
     CHIP_LAYERS as CHIP_LAYERS,

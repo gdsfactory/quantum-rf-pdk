@@ -16,7 +16,7 @@ with contextlib.suppress(PackageNotFoundError):
     __version__ = _distribution_version("qpdk")
 
 import qpdk.samples
-from qpdk import cells, config, helper, tech
+from qpdk import config, helper, tech
 from qpdk.config import PATH
 from qpdk.logger import logger
 from qpdk.tech import (
@@ -26,6 +26,7 @@ from qpdk.tech import (
     LAYER_STACK_3D,
     LAYER_VIEWS,
     material_properties,
+    routing_strategies,
 )
 
 PDK = Pdk(
@@ -34,7 +35,12 @@ PDK = Pdk(
     layers=LAYER,
     layer_stack=LAYER_STACK_3D,
     layer_views=LAYER_VIEWS,
+    connectivity=LAYER_CONNECTIVITY,
+    routing_strategies=routing_strategies,
 )
+
+# Imported after PDK so sample modules can resolve qpdk.PDK while declaring cells.
+from qpdk import cells  # ruff: ignore[module-import-not-at-top-of-file]
 
 
 def get_pdk() -> Pdk:
