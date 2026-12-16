@@ -30,6 +30,8 @@ if not TYPE_CHECKING and int(_gf.__version__.split(".", 1)[0]) == 10:
     from qpdk import _v10
     from qpdk._v10 import (
         LAYER as LAYER,
+        LAYER_STACK as LAYER_STACK,
+        LAYER_STACK_3D as LAYER_STACK_3D,
         PATH as PATH,
         PDK as PDK,
         get_pdk as get_pdk,
@@ -42,6 +44,8 @@ if not TYPE_CHECKING and int(_gf.__version__.split(".", 1)[0]) == 10:
     sys.modules["qpdk.tech"] = _v10
     __all__ = [
         "LAYER",
+        "LAYER_STACK",
+        "LAYER_STACK_3D",
         "PATH",
         "PDK",
         "__version__",
