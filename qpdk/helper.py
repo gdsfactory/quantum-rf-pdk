@@ -12,6 +12,7 @@ if TYPE_CHECKING:
     import pandas as pd
     import polars as pl
 
+import gdsfactory as _gf
 from gdsfactory import Component, ComponentAllAngle, LayerEnum, get_component
 from gdsfactory.get_netlist import SmartPortMatcher
 from gdsfactory.technology import LayerViews
@@ -300,4 +301,10 @@ def get_circuit_netlist(
     Returns:
         The netlist, without placement ports in ``ports`` or ``nets``.
     """
+    if int(_gf.__version__.split(".", 1)[0]) == 10:
+        from qpdk._v10.circuit import (  # ruff: ignore[import-outside-top-level]
+            get_circuit_netlist as _v10_get_circuit_netlist,
+        )
+
+        return _v10_get_circuit_netlist(component, **kwargs)
     return component.get_netlist(port_matcher=_CircuitPortMatcher(), **kwargs)

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from gdsfactory import Component
+from gdsfactory import Component, ComponentAllAngle
 from gdsfactory.get_netlist import SmartNamer, function_namer
 
 __all__ = ["get_circuit_netlist"]
@@ -48,13 +48,13 @@ class _IdentifierNamer:
         return name
 
 
-def _placement_port_names(component: Component) -> set[str]:
+def _placement_port_names(component: Component | ComponentAllAngle) -> set[str]:
     """Return the names of the component's placement ports."""
     return {port.name for port in component.ports if port.port_type == "placement"}
 
 
 def _placement_endpoints(
-    component: Component,
+    component: Component | ComponentAllAngle,
     instance_namer: Any | None = None,
 ) -> tuple[set[str], set[str]]:
     """Return placement port names and direct instance placement endpoints."""
@@ -102,7 +102,7 @@ def _drop_placement(
 
 
 def _placement_ports_by_cell(
-    component: Component,
+    component: Component | ComponentAllAngle,
     instance_namer: Any | None = None,
 ) -> dict[str, tuple[set[str], set[str]]]:
     """Map each cell name in a hierarchy to its placement data."""
@@ -120,7 +120,9 @@ def _placement_ports_by_cell(
     return result
 
 
-def get_circuit_netlist(component: Component, **kwargs: Any) -> dict[str, Any]:
+def get_circuit_netlist(
+    component: Component | ComponentAllAngle, **kwargs: Any
+) -> dict[str, Any]:
     """Return a component netlist without placement ports, ready for ``sax.circuit``.
 
     Placement ports only mark where a neighbour goes, so SAX models do not

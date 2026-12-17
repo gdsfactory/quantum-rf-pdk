@@ -9,7 +9,7 @@ import pytest
 import sax
 
 import qpdk
-from qpdk._v10.circuit import get_circuit_netlist
+from qpdk.helper import get_circuit_netlist
 from qpdk.models import models as qpdk_models
 from qpdk.models.cpw import get_cpw_dimensions
 from qpdk.models.resonator import (

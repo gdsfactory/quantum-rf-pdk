@@ -27,7 +27,7 @@ __all__ = [
 if not TYPE_CHECKING and int(_gf.__version__.split(".", 1)[0]) == 10:
     with contextlib.suppress(PackageNotFoundError):
         __version__ = _distribution_version("qpdk")
-    from qpdk import _v10
+    from qpdk import _v10, helper
     from qpdk._v10 import (
         LAYER as LAYER,
         LAYER_STACK as LAYER_STACK,
@@ -51,6 +51,7 @@ if not TYPE_CHECKING and int(_gf.__version__.split(".", 1)[0]) == 10:
         "__version__",
         "cells",
         "get_pdk",
+        "helper",
         "logger",
         "tech",
     ]

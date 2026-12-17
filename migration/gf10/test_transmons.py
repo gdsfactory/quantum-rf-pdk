@@ -8,7 +8,7 @@ import pytest
 
 import qpdk
 from qpdk import LAYER, PDK, cells
-from qpdk._v10.circuit import get_circuit_netlist
+from qpdk.helper import get_circuit_netlist
 
 double_pad_transmon = cells.double_pad_transmon
 double_pad_transmon_with_bbox = cells.double_pad_transmon_with_bbox

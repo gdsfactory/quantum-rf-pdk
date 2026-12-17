@@ -3,13 +3,21 @@
 import gdsfactory as gf
 import pytest
 
+import qpdk
 from qpdk._v10 import straight, straight_open
-from qpdk._v10.circuit import get_circuit_netlist
+from qpdk.helper import get_circuit_netlist
 
 
 def _net_pairs(netlist: dict) -> set[frozenset[str]]:
     """Return each netlist net as a set of its two endpoint names."""
     return {frozenset(net.values()) for net in netlist["nets"]}
+
+
+def test_public_helper_dispatch() -> None:
+    """Expose the v10 circuit helper through qpdk.helper after import qpdk."""
+    netlist = qpdk.helper.get_circuit_netlist(straight_open(length=15.0))
+    assert set(netlist["ports"]) == {"o1"}
+    assert all(name.isidentifier() for name in netlist["instances"])
 
 
 def test_connected_two_straights() -> None:
