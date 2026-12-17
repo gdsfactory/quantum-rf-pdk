@@ -217,6 +217,19 @@ jobs:
             echo "One or more test jobs failed"
             exit 1
           fi
+  test-gf10:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        with:
+          prune-cache: true
+          python-version: "3.13"
+      - name: Test gdsfactory 10 migration slice
+        working-directory: migration/gf10
+        run: uv run --locked --python 3.13 pytest -q
   test-gdsfactoryplus:
     runs-on: ubuntu-latest
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}

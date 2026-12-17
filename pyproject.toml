@@ -269,6 +269,7 @@ project-excludes = [
   "build/**",
   "dist/**",
   "qpdk/models/datasets/recipes/*.py",
+  "migration/gf10/**",
   "*.egg-info/**",
   ".venv/**",
 ]
@@ -454,6 +455,7 @@ combine-as-imports = true
 "qpdk/cells/__init__.py" = ["F403"]
 "qpdk/models/__init__.py" = ["F403"]
 "qpdk/**/__init__.py" = ["F403"]  # allowing star imports to aggregate cells
+"migration/gf10/test_cpw.py" = ["assert", "undocumented-public-function"]
 "qpdk/samples/**/*.py" = [
   "undocumented-public-module",
   "too-many-statements-in-try-clause",
