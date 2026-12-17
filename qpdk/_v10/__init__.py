@@ -189,7 +189,36 @@ def straight_open(
     return c
 
 
-PDK = Pdk(name="qpdk", prefix="qpdk._v10", layers=LAYER)
+from qpdk._v10.stack import (  # ruff: ignore[module-import-not-at-top-of-file]
+    LAYER_STACK as LAYER_STACK,
+    LAYER_STACK_3D as LAYER_STACK_3D,
+    LAYER_STACK_BACKSIDE as LAYER_STACK_BACKSIDE,
+    LAYER_STACK_BACKSIDE_NO_VACUUM as LAYER_STACK_BACKSIDE_NO_VACUUM,
+    LAYER_STACK_FLIP_CHIP as LAYER_STACK_FLIP_CHIP,
+    LAYER_STACK_FLIP_CHIP_BACKSIDE as LAYER_STACK_FLIP_CHIP_BACKSIDE,
+    LAYER_STACK_FLIP_CHIP_BACKSIDE_NO_VACUUM as LAYER_STACK_FLIP_CHIP_BACKSIDE_NO_VACUUM,
+    LAYER_STACK_FLIP_CHIP_NO_VACUUM as LAYER_STACK_FLIP_CHIP_NO_VACUUM,
+    LAYER_STACK_GATEMON as LAYER_STACK_GATEMON,
+    LAYER_STACK_GATEMON_NO_VACUUM as LAYER_STACK_GATEMON_NO_VACUUM,
+    LAYER_STACK_JOFET as LAYER_STACK_JOFET,
+    LAYER_STACK_JOFET_NO_VACUUM as LAYER_STACK_JOFET_NO_VACUUM,
+    LAYER_STACK_NO_VACUUM as LAYER_STACK_NO_VACUUM,
+    get_gatemon_layer_stack as get_gatemon_layer_stack,
+    get_jofet_layer_stack as get_jofet_layer_stack,
+    get_layer_material_properties as get_layer_material_properties,
+    get_layer_stack as get_layer_stack,
+    get_layer_stack_3d as get_layer_stack_3d,
+    get_level_geometry as get_level_geometry,
+    get_vacuum_gap as get_vacuum_gap,
+    material_properties as material_properties,
+)
+
+PDK = Pdk(
+    name="qpdk",
+    prefix="qpdk._v10",
+    layers=LAYER,
+    layer_stack=LAYER_STACK_3D,
+)
 
 
 def get_pdk() -> Pdk:
