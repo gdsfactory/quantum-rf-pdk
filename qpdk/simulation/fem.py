@@ -596,19 +596,4 @@ def tsv_stack(
 
 if _IS_V10:
     from qpdk._v10.fem import to_fem_regions
-
-    def to_flip_chip_regions(component: gf.Component) -> gf.Component:
-        """Raise because flip-chip extraction is not ported to gdsfactory 10."""
-        msg = (
-            "to_flip_chip_regions is not available for gdsfactory 10; "
-            "only single-chip to_fem_regions is ported"
-        )
-        raise NotImplementedError(msg)
-
-    def to_tsv_regions(component: gf.Component, chip: str = "bottom") -> gf.Component:
-        """Raise because TSV extraction is not ported to gdsfactory 10."""
-        msg = (
-            "to_tsv_regions is not available for gdsfactory 10; "
-            "only single-chip to_fem_regions is ported"
-        )
-        raise NotImplementedError(msg)
+    from qpdk._v10.fem_vertical import to_flip_chip_regions, to_tsv_regions
