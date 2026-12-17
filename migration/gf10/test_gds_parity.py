@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from pathlib import Path
 
 import gdsfactory as gf
@@ -11,6 +12,18 @@ import pytest
 import qpdk
 
 REF_DIR = Path(__file__).resolve().parents[2] / "tests" / "gds_ref"
+
+
+def _circle_region(radius: float) -> kdb.Region:
+    """Return the 144-gon region of a circle on the 1 nm grid."""
+    points = [
+        kdb.Point(
+            round(radius * 1000 * math.cos(index * math.pi / 72)),
+            round(radius * 1000 * math.sin(index * math.pi / 72)),
+        )
+        for index in range(144)
+    ]
+    return kdb.Region(kdb.Polygon(points))
 
 
 def _layer_regions(path: Path) -> tuple[float, dict[tuple[int, int], kdb.Region]]:
@@ -54,6 +67,25 @@ def test_gds_parity(fqn: str, tmp_path: Path) -> None:
     assert new_dbu == ref_dbu, f"{name}: dbu {new_dbu} != {ref_dbu}"
     for layer in sorted(ref_layers.keys() | new_layers.keys()):
         diff = ref_layers.get(layer, kdb.Region()) ^ new_layers.get(layer, kdb.Region())
+        if name == "flipmon_with_bbox" and layer == (2, 1):
+            # v9's horizontal hole cut intersects the outer polygon at y=110 um,
+            # leaving a spurious triangle.
+            new_region = new_layers.get(layer, kdb.Region())
+            annulus = _circle_region(150.0) - _circle_region(110.0)
+            assert (new_region ^ annulus).is_empty(), (
+                f"{name} layer {layer}: v10 differs from the ideal annulus"
+            )
+            spurious_triangle = kdb.Region(
+                kdb.Polygon([
+                    kdb.Point(-106066, 106066),
+                    kdb.Point(-101339, 110592),
+                    kdb.Point(-101957, 110000),
+                ])
+            )
+            assert (diff ^ spurious_triangle).is_empty(), (
+                f"{name} layer {layer}: diff is not the v9 artifact"
+            )
+            continue
         assert diff.is_empty(), f"{name} layer {layer}: diff area {diff.area()} dbu^2"
 
 
