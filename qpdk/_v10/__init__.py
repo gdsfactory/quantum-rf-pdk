@@ -195,3 +195,10 @@ PDK = Pdk(name="qpdk", prefix="qpdk._v10", layers=LAYER)
 def get_pdk() -> Pdk:
     """Return the QPDK gdsfactory 10 PDK value."""
     return PDK
+
+
+from qpdk._v10.devices import (  # ruff: ignore[module-import-not-at-top-of-file]
+    plate_capacitor_single as plate_capacitor_single,
+    straight_double_open as straight_double_open,
+    straight_shorted as straight_shorted,
+)
