@@ -26,6 +26,10 @@ cp -R "$REPO_ROOT/qpdk/_v10" "$STAGING/qpdk/_v10"
 cp "$REPO_ROOT/qpdk/helper.py" \
   "$REPO_ROOT/qpdk/hyperbolic.py" \
   "$STAGING/qpdk/"
+mkdir -p "$STAGING/qpdk/simulation"
+cp "$REPO_ROOT/qpdk/simulation/__init__.py" \
+  "$REPO_ROOT/qpdk/simulation/layout.py" \
+  "$STAGING/qpdk/simulation/"
 cp -R "$REPO_ROOT/qpdk/models" "$STAGING/qpdk/models"
 rm -rf "$STAGING/qpdk/models/datasets/recipes"
 find "$STAGING/qpdk" -type d \
@@ -59,6 +63,7 @@ from pathlib import Path
 import gdsfactory as gf
 
 import qpdk
+from qpdk.simulation.layout import prepare_metal_layout
 
 assert qpdk.__version__ == version("qpdk") == "0.4.4.dev10"
 assert Path(qpdk.__file__).is_relative_to(Path(sys.prefix))
@@ -78,6 +83,29 @@ assert Path(capacitor_gds).is_file()
 read = gf.import_gds(straight_gds)
 assert set(read.ports.names()) == {"o1", "o2"}
 assert read.ports["o1"].width == 10.0
+
+source = qpdk.PDK.cells["straight"](length=200.0)
+prepared = prepare_metal_layout(source, margin_draw=50.0, name="cpw_metal")
+assert prepared.name == "cpw_metal"
+assert set(prepared.ports.names()) == {"o1", "o2"}
+for port_name in source.ports.names():
+    source_port = source.ports[port_name]
+    prepared_port = prepared.ports[port_name]
+    assert prepared_port.center == source_port.center
+    assert prepared_port.width == source_port.width
+    assert prepared_port.orientation == source_port.orientation
+layers = {
+    layer: polygons
+    for layer, polygons in prepared.get_polygons(by="tuple").items()
+    if polygons
+}
+assert set(layers) == {(1, 0)}
+assert abs(prepared.area((1, 0)) - 34200.0) < 1e-6
+((x0, y0), (x1, y1)) = prepared.bbox
+assert abs(x0 + 50.0) < 1e-6
+assert abs(y0 + 61.0) < 1e-6
+assert abs(x1 - 250.0) < 1e-6
+assert abs(y1 - 61.0) < 1e-6
 PY
 
 VENV_MODELS="$STAGING/venv-models"
