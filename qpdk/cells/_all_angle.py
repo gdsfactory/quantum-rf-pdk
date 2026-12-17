@@ -14,21 +14,6 @@ __all__ = [
 ]
 
 _DEFAULT_BEND_RADIUS = 100.0
-_SIGNAL_PORTS = ("o1", "o2")
-
-
-def _map_signal_ports_to_electrical(component: gf.Component) -> gf.Component:
-    """Return a copy with the signal ports mapped to the electrical domain."""
-    if all(
-        name not in component.ports or component.ports[name].domain == "electrical"
-        for name in _SIGNAL_PORTS
-    ):
-        return component
-    result = component.copy()
-    for name in _SIGNAL_PORTS:
-        if name in result.ports:
-            result.set_port_domain(name, "electrical")
-    return result
 
 
 def _apply_profile_overrides(
@@ -119,7 +104,6 @@ def straight_all_angle(
         npoints=npoints,
         cross_section=xs,
     )
-    component = _map_signal_ports_to_electrical(component)
     if component.key:
         component = component.copy()
     component.info["length"] = length
@@ -161,7 +145,6 @@ def bend_euler_all_angle(
         cross_section=xs,
         allow_min_radius_violation=allow_min_radius_violation,
     )
-    component = _map_signal_ports_to_electrical(component)
     if component.key:
         component = component.copy()
     layer_tuple = tuple(component.ports["o1"].layer)
@@ -204,7 +187,6 @@ def bend_circular_all_angle(
         cross_section=xs,
         allow_min_radius_violation=allow_min_radius_violation,
     )
-    component = _map_signal_ports_to_electrical(component)
     if component.key:
         component = component.copy()
     layer_tuple = tuple(component.ports["o1"].layer)

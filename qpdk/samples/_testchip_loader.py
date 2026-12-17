@@ -11,6 +11,7 @@ import gdsfactory as gf
 import yaml
 from gdsfactory.read import from_yaml
 
+from qpdk import PDK
 from qpdk.cells.waveguides import bend_circular, bend_s, straight
 from qpdk.config import PATH
 
@@ -180,6 +181,17 @@ def _resolved_port_name(ports: Any, port_name: str) -> str:
     if alias is not None and alias in ports:
         return alias
     return port_name
+
+
+def _qualify_component_names(document: dict[str, Any]) -> None:
+    """Resolve short netlist component names in the QPDK cell registry."""
+    qpdk_names = {name.rsplit(".", 1)[-1]: name for name in PDK.cells}
+    for spec in (document.get("instances") or {}).values():
+        if not isinstance(spec, dict):
+            continue
+        component = spec.get("component")
+        if isinstance(component, str) and "." not in component:
+            spec["component"] = qpdk_names.get(component, component)
 
 
 def _instance_components(document: dict[str, Any]) -> dict[str, gf.Component]:
@@ -448,21 +460,23 @@ def _load_sample(
     if not path.is_absolute() and not path.is_file():
         path = PATH.samples / path
     document = yaml.safe_load(path.read_text())
-    components = _instance_components(document)
-    _normalize_port_references(document, components)
-    _resolve_placements(document, components)
-    bundles = document.pop("routes", None) or {}
-    connections = document.setdefault("connections", {})
-    for bundle in bundles.values():
-        for source, destination in ((bundle or {}).get("links") or {}).items():
-            connections.setdefault(
-                _rewrite_terminal(source, components),
-                _rewrite_terminal(destination, components),
-            )
-    cell_name = name or path.name.removesuffix(".pic.yml")
-    component = from_yaml(
-        document,
-        routing_strategies=_ROUTING_STRATEGIES,
-        name=cell_name,
-    )
-    return _apply_routes(component, bundles)
+    _qualify_component_names(document)
+    with gf.build(library="qpdk"):
+        components = _instance_components(document)
+        _normalize_port_references(document, components)
+        _resolve_placements(document, components)
+        bundles = document.pop("routes", None) or {}
+        connections = document.setdefault("connections", {})
+        for bundle in bundles.values():
+            for source, destination in ((bundle or {}).get("links") or {}).items():
+                connections.setdefault(
+                    _rewrite_terminal(source, components),
+                    _rewrite_terminal(destination, components),
+                )
+        cell_name = name or path.name.removesuffix(".pic.yml")
+        component = from_yaml(
+            document,
+            routing_strategies=_ROUTING_STRATEGIES,
+            name=cell_name,
+        )
+        return _apply_routes(component, bundles)

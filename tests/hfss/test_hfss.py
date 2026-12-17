@@ -31,6 +31,7 @@ from qpdk import PDK, logger
 from qpdk.cells.capacitor import interdigital_capacitor
 from qpdk.cells.resonator import resonator
 from qpdk.models.cpw import get_cpw_dimensions
+from qpdk.simulation.hfss import as_gplugins_layer_stack
 from qpdk.simulation.layout import prepare_metal_layout
 from qpdk.tech import (
     LAYER_STACK,
@@ -382,6 +383,25 @@ def test_layer_stack_materials_are_registered():
     assert stack_materials <= set(material_properties)
 
 
+def test_gplugins_layer_stack_adapter_matches_mapping_api():
+    """The HFSS boundary adapter exposes every stack API gplugins.ansys uses."""
+    stack = as_gplugins_layer_stack(LAYER_STACK)
+    layers = stack.layers
+    original_names = list(LAYER_STACK.layers.keys())
+
+    assert list(layers) == original_names
+    assert sorted(layers, key=len, reverse=True) == sorted(
+        original_names, key=len, reverse=True
+    )
+    assert "Substrate" in layers
+    assert layers["Substrate"].material == "Si"
+    for name, level in layers.items():
+        original = LAYER_STACK.layers[name]
+        assert level.material == original.material
+        assert level.thickness == original.thickness
+        assert level.zmin == original.zmin
+
+
 def test_layer_stack_gds_mapping():
     """QPDK's stack maps to one AEDT import box per GDS layer number.
 
@@ -394,9 +414,10 @@ def test_layer_stack_gds_mapping():
         for name, props in material_properties.items()
         if props["relative_permittivity"] == float("inf")
     }
-    solids = layer_stack_to_gds_mapping(LAYER_STACK)
+    stack = as_gplugins_layer_stack(LAYER_STACK)
+    solids = layer_stack_to_gds_mapping(stack)
     sheets = layer_stack_to_gds_mapping(
-        LAYER_STACK, thickness_override=0.0, override_materials=conductors
+        stack, thickness_override=0.0, override_materials=conductors
     )
 
     assert set(solids) == set(sheets) == {1, 10, 20, 25, 30, 31, 40, 98}
@@ -412,14 +433,14 @@ def test_layer_stack_gds_mapping():
 def test_layer_stack_flip_chip_gds_mapping_raises():
     """The flip-chip substrates share GDS layer 98 with a gap, so import refuses."""
     with pytest.raises(ValueError, match="'Substrate' and 'Substrate_top'"):
-        layer_stack_to_gds_mapping(LAYER_STACK_FLIP_CHIP)
+        layer_stack_to_gds_mapping(as_gplugins_layer_stack(LAYER_STACK_FLIP_CHIP))
 
 
 def test_object_names_to_materials_with_qpdk_stack():
     """Imported metals become ``pec`` and the substrate stays QPDK's ``Si``."""
     result = object_names_to_materials(
         ["signal1", "signal10", "signal25", "signal31", "signal98", "Substrate"],
-        LAYER_STACK,
+        as_gplugins_layer_stack(LAYER_STACK),
         material_properties,
     )
 
@@ -459,7 +480,9 @@ def test_hfss_import_and_draw(tmp_path: Path, ansys_install_path: Path):
         label="Hfss",
     ) as hfss_app:
         hfss_sim = HFSS(
-            hfss_app, layer_stack=LAYER_STACK, material_properties=material_properties
+            hfss_app,
+            layer_stack=as_gplugins_layer_stack(LAYER_STACK),
+            material_properties=material_properties,
         )
         # The helpers run against a real session here: the draw below is what proves
         # they left it alive, and the assertion catches a PyAEDT that renamed the
@@ -501,7 +524,9 @@ def test_hfss_eigenmode_setup(tmp_path: Path, ansys_install_path: Path):
         label="Hfss",
     ) as hfss_app:
         hfss_sim = HFSS(
-            hfss_app, layer_stack=LAYER_STACK, material_properties=material_properties
+            hfss_app,
+            layer_stack=as_gplugins_layer_stack(LAYER_STACK),
+            material_properties=material_properties,
         )
         _run_with_timeout(
             lambda: hfss_sim.import_component(comp), label="HFSS.import_component"
@@ -555,7 +580,9 @@ def test_q3d_import_and_net_assignment(tmp_path: Path, ansys_install_path: Path)
         label="Q3d",
     ) as q3d_app:
         q3d_sim = Q3D(
-            q3d_app, layer_stack=LAYER_STACK, material_properties=material_properties
+            q3d_app,
+            layer_stack=as_gplugins_layer_stack(LAYER_STACK),
+            material_properties=material_properties,
         )
         conductor_objects = _run_with_timeout(
             lambda: q3d_sim.import_component(comp), label="Q3D.import_component"
@@ -595,12 +622,14 @@ def test_q2d_cpw_from_qpdk_cross_section(tmp_path: Path, ansys_install_path: Pat
         label="Q2d",
     ) as q2d_app:
         q2d_sim = Q2D(
-            q2d_app, layer_stack=LAYER_STACK, material_properties=material_properties
+            q2d_app,
+            layer_stack=as_gplugins_layer_stack(LAYER_STACK),
+            material_properties=material_properties,
         )
         result = _run_with_timeout(
             lambda: q2d_sim.create_2d_cpw(
                 *get_cpw_dimensions(cross_section),
-                LAYER_STACK,
+                as_gplugins_layer_stack(LAYER_STACK),
                 substrate_level="Substrate",
                 conductor_level="M1",
             ),

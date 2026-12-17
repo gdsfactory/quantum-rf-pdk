@@ -5135,6 +5135,7 @@ source = { editable = "." }
 default-groups = ["dev", "lint", "stubs", "test"]
 dependencies = [
     { name = "gdsfactory" },
+    { name = "klayout" },
     { name = "loguru" },
     { name = "typing-extensions" },
 ]
@@ -5153,9 +5154,6 @@ delta = [
 ]
 dynamiqs = [
     { name = "dynamiqs" },
-]
-fem = [
-    { name = "klayout" },
 ]
 gdsfactoryplus = [
     { name = "jaxellip" },
@@ -5351,7 +5349,7 @@ requires-dist = [
     { name = "gplugins", extras = ["meshwell"], marker = "extra == 'models'", git = "https://github.com/gdsfactory/gplugins?rev=3de427ddf02d3e3c93558cdf47ff2af0018b9268" },
     { name = "jaxellip", marker = "extra == 'gdsfactoryplus'" },
     { name = "jaxellip", marker = "extra == 'models'" },
-    { name = "klayout", marker = "extra == 'fem'", specifier = "==0.30.9" },
+    { name = "klayout", specifier = "==0.30.9" },
     { name = "loguru" },
     { name = "mapbox-earcut", marker = "extra == 'graphics'" },
     { name = "netket", marker = "extra == 'netket'", specifier = ">=3.12" },

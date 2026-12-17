@@ -13,7 +13,7 @@ from contextlib import suppress
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
-from typing import Any, cast
+from typing import Protocol, cast
 
 import cloudpickle
 import gdsfactory as gf
@@ -56,6 +56,14 @@ from qpdk.simulation.palace_run import (
 )
 from qpdk.simulation.trial import _summarise, main as run_trial, result_path
 from qpdk.tech import LAYER, Chip
+
+
+class _LayerMapItems(Protocol):
+    """Runtime interface of the gdsfactory 10 layer map used by these tests."""
+
+    def items(self) -> list[tuple[str, tuple[int, int]]]:
+        """Return each layer name with its (layer, datatype) tuple."""
+        ...
 
 
 def _layer(layer: gf.typings.LayerSpec) -> tuple[int, int]:
@@ -304,7 +312,8 @@ def test_to_fem_regions_rejects_fully_etched_area():
 )
 def test_fem_layers_do_not_collide_with_mask_layers(fem_layers):
     """FEM regions must not land on real mask layers."""
-    mask_layers = {tuple(layer) for layer in cast(Any, LAYER).values()}
+    layer_map = cast(_LayerMapItems, LAYER)
+    mask_layers = {tuple(layer) for layer in dict(layer_map.items()).values()}
     assert mask_layers, "no mask layers found; the check would be vacuous"
     for name, layer in fem_layers.items():
         assert layer not in mask_layers, f"{name} collides with a mask layer"

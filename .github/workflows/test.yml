@@ -233,7 +233,33 @@ jobs:
         run: uv run --project ../.. --locked --python 3.13 --extra models --extra fem pytest -q
       - name: Build root package
         run: uv build --wheel
-      - name: Smoke test root package wheel
+      - name: Check wheel metadata has no lock-only sources
+        run: |
+          uv run --no-sync python - <<'PY'
+          import zipfile
+          from pathlib import Path
+
+          (wheel,) = Path("dist").glob("*.whl")
+          with zipfile.ZipFile(wheel) as zf:
+              metadata = zf.read(
+                  next(
+                      name
+                      for name in zf.namelist()
+                      if name.endswith(".dist-info/METADATA")
+                  )
+              ).decode()
+          requires = [
+              line
+              for line in metadata.splitlines()
+              if line.startswith("Requires-Dist:")
+          ]
+          assert any("gdsfactory==10.0.0rc3" in line for line in requires), requires
+          assert all(" @ " not in line for line in requires), requires
+          print("\n".join(requires))
+          PY
+      - name: Smoke test root package wheel against lock-pinned environment
+        # The lock-only git sources are not in wheel metadata; the release
+        # workflow verifies a clean metadata install before publishing.
         env:
           SMOKE_DIR: ${{ runner.temp }}/qpdk-wheel-smoke
         run: |
@@ -263,8 +289,9 @@ jobs:
           PY
   test-gdsfactoryplus:
     runs-on: ubuntu-latest
-    # Root uv.lock has no gdsfactoryplus until it supports gdsfactory 10.
-    if: ${{ vars.QPDK_ENABLE_GFP == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    # Fail closed until the root gdsfactory 10 lock can include the
+    # gdsfactoryplus SDK; fork PRs stay skipped as before.
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -286,8 +313,9 @@ jobs:
     runs-on: ubuntu-latest
     name: GDSFactory+ test result
     needs: [test-gdsfactoryplus]
-    # Root uv.lock has no gdsfactoryplus until it supports gdsfactory 10.
-    if: ${{ always() && vars.QPDK_ENABLE_GFP == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    # Required check: always run for same-repo PRs and merge queues and fail
+    # closed when the SDK job did not succeed. Fork PRs stay skipped.
+    if: ${{ always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
     steps:
       - name: Check GDSFactory+ test result
         run: |

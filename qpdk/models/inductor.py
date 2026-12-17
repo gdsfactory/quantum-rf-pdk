@@ -251,8 +251,6 @@ def _get_wire_width_and_gap(
     # Local import: qpdk/__init__.py imports the models before defining PDK.
     from qpdk import PDK  # ruff: ignore[import-outside-top-level]
 
-    if isinstance(cross_section, str) and cross_section == "cpw":
-        cross_section = "coplanar_waveguide"
     # Scoped lookup: activating the PDK would repoint gf.get_cross_section
     # for every later name-based lookup in the process.
     xs = PDK.get_cross_section(cross_section)

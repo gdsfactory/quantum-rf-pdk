@@ -61,8 +61,67 @@ jobs:
     permissions:
       contents: read
     uses: ./.github/workflows/build.yml
-  release_environment:
+  verify_wheel:
     needs: [check_and_tag, build]
+    if: needs.check_and_tag.outputs.new_tag_created == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        with:
+          prune-cache: true
+          python-version: "3.13"
+      - name: Verify wheel installs from its public metadata
+        env:
+          SMOKE_DIR: ${{ runner.temp }}/qpdk-wheel-verify
+        run: |
+          set -euo pipefail
+          wheel=(dist/qpdk-*.whl)
+          if [[ ${#wheel[@]} -ne 1 ]]; then
+            echo "expected one wheel in dist, found ${#wheel[@]}" >&2
+            exit 1
+          fi
+          mkdir -p "$SMOKE_DIR"
+          uv venv "$SMOKE_DIR/venv" --python 3.13
+          # Phase gate: resolve only what the wheel metadata asks for, as a
+          # PyPI consumer would. No lock requirements are preinstalled, so this
+          # fails closed while the lock-only sources are not released on PyPI.
+          uv pip install --python "$SMOKE_DIR/venv/bin/python" --quiet "${wheel[0]}"
+          uv pip check --python "$SMOKE_DIR/venv/bin/python"
+          cd "$SMOKE_DIR"
+          "$SMOKE_DIR/venv/bin/python" -I - <<'PY'
+          import sys
+          from pathlib import Path
+
+          import gdsfactory as gf
+          import klayout.db
+
+          import qpdk
+
+          assert Path(qpdk.__file__).is_relative_to(Path(sys.prefix))
+          assert any(key.rsplit(".", 1)[-1] == "straight" for key in qpdk.PDK.cells)
+          qpdk.PDK.activate()
+          gf.open_store(Path.cwd() / "store.gdsf")
+          straight = qpdk.cells.straight()
+          gds_path = Path.cwd() / "straight.gds"
+          straight.write_gds(gds_path)
+          assert gds_path.is_file()
+          PY
+      - name: Verify extras with lock-only sources resolve from PyPI
+        env:
+          SMOKE_DIR: ${{ runner.temp }}/qpdk-wheel-verify
+        run: |
+          set -euo pipefail
+          wheel=(dist/qpdk-*.whl)
+          uv pip install --dry-run --python "$SMOKE_DIR/venv/bin/python" \
+            "${wheel[0]}[comsol,hfss,models]"
+  release_environment:
+    needs: [check_and_tag, build, verify_wheel]
     if: needs.check_and_tag.outputs.new_tag_created == 'true'
     runs-on: ubuntu-latest
     permissions:
@@ -113,7 +172,7 @@ jobs:
     secrets:
       ZENODO_ACCESS_TOKEN: ${{ secrets.ZENODO_ACCESS_TOKEN }}
   release_pypi:
-    needs: [check_and_tag, build]
+    needs: [check_and_tag, build, verify_wheel]
     if: needs.check_and_tag.outputs.new_tag_created == 'true'
     runs-on: ubuntu-latest
     environment:

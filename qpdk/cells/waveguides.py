@@ -37,7 +37,6 @@ straight_all_angle = _straight_all_angle
 
 _DEFAULT_CROSS_SECTION = cpw
 _DEFAULT_RADIUS = 100.0
-_SIGNAL_PORTS = ("o1", "o2")
 
 
 @gf.cell(symbol="symbols/straight.svg", tags=["waveguides"])
@@ -137,20 +136,6 @@ def straight_open(
 _DEFAULT_BEND_RADIUS = 100.0
 
 
-def _map_signal_ports_to_electrical(component: gf.Component) -> gf.Component:
-    """Return a copy with the signal ports mapped to the electrical domain."""
-    if all(
-        name not in component.ports or component.ports[name].domain == "electrical"
-        for name in _SIGNAL_PORTS
-    ):
-        return component
-    result = component.copy()
-    for name in _SIGNAL_PORTS:
-        if name in result.ports:
-            result.set_port_domain(name, "electrical")
-    return result
-
-
 def _apply_profile_overrides(
     xs: gf.CrossSection,
     layer: LayerSpec | None,
@@ -233,7 +218,7 @@ def bend_euler(
         layer=layer,
         width=width,
     )
-    component = gf.c.bend_euler(
+    return gf.c.bend_euler(
         radius=radius,
         angle=angle,
         p=p,
@@ -243,7 +228,6 @@ def bend_euler(
         angular_step=angular_step,
         allow_min_radius_violation=allow_min_radius_violation,
     )
-    return _map_signal_ports_to_electrical(component)
 
 
 @gf.cell(symbol="symbols/bend_circular.svg", tags=["waveguides", "bend", "circular"])
@@ -286,7 +270,7 @@ def bend_circular(
             ),
             xs.radius_min,
         )
-    component = gf.c.bend_circular(
+    return gf.c.bend_circular(
         angle=angle,
         radius=radius,
         npoints=npoints,
@@ -294,7 +278,6 @@ def bend_circular(
         angular_step=angular_step,
         allow_min_radius_violation=allow_min_radius_violation,
     )
-    return _map_signal_ports_to_electrical(component)
 
 
 @gf.cell(symbol="symbols/bend_s.svg", tags=["waveguides", "bend", "s"])
@@ -319,13 +302,12 @@ def bend_s(
         layer=None,
         width=width,
     )
-    component = gf.c.bend_s(
+    return gf.c.bend_s(
         size=size,
         npoints=npoints,
         cross_section=xs,
         allow_min_radius_violation=allow_min_radius_violation,
     )
-    return _map_signal_ports_to_electrical(component)
 
 
 def _side_positions(
