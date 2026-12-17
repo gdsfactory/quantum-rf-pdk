@@ -80,9 +80,11 @@ def geometry(
     )
     first = device.add_ref(pad)
     second = device.add_ref(pad)
-    second.drotate(180)
+    second.rotate(180)
     second.dmove((float(point["width"]) + float(point["gap"]), 0.0))
-    device.center = (0.0, 0.0)
+    center = device.dcenter
+    for ref in (first, second):
+        ref.dmove((-center[0], -center[1]))
     device.add_port("o1", port=first.ports["o1"])
     device.add_port("o2", port=second.ports["o1"])
     bounds = device.dbbox(gf.get_layer(LAYER.M1_DRAW))
@@ -157,9 +159,11 @@ def generate(
     )
 
     def solve(**point: float | str) -> dict:
+        """Build the cell, add its ground frame, and run one extraction."""
         component, (left, bottom, right, top) = geometry(**point)
 
         def rectangle(pad: float) -> gf.Component:
+            """Return a box around the electrode bounds plus padding."""
             result = gf.Component()
             result.add_polygon(
                 [
@@ -190,8 +194,8 @@ def generate(
             "point": point,
             "terminals": TERMINALS,
             "polygons_um": [
-                p.tolist()
-                for p in component.get_polygons_points(by="tuple")[
+                [[float(x), float(y)] for x, y in polygon]
+                for polygon in component.get_polygons_points(by="tuple")[
                     gf.get_layer_tuple(LAYER.M1_DRAW)
                 ]
             ],

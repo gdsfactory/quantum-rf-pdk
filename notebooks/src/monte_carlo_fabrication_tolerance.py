@@ -39,7 +39,7 @@
 # file and a corresponding gdsfactory+ schematic.
 #
 # The workflow is:
-# 1. Load the component from the YAML netlist with gdsfactory.
+# 1. Load the component from its registered QPDK cell factory.
 # 2. Extract the netlist for circuit simulation.
 # 3. Build a SAX circuit using the QPDK model library.
 # 4. Evaluate the S-parameters over a frequency range.
@@ -86,9 +86,14 @@ from qpdk import PATH, PDK
 from qpdk.helper import display_dataframe, get_circuit_netlist
 from qpdk.models import models
 from qpdk.models.cpw import cpw_parameters
+from qpdk.samples.resonator_test_chip_yaml import resonator_test_chip_yaml
 from qpdk.tech import coplanar_waveguide
 
-PDK.activate()
+if hasattr(gf, "open_store"):
+    # Pin the project store before building so referenced child cells land in it too.
+    gf.open_store(gf.store_path())
+else:
+    PDK.activate()
 
 
 def ray_get_with_progress(
@@ -125,12 +130,13 @@ def ray_get_with_progress(
 # ## Load the component
 #
 # The resonator test chip is defined in a `.pic.yml` file that lives alongside
-# the QPDK sample scripts.  It contains 16 quarter-wave coupled resonators
-# (8 per probeline), four launchers, and CPW routing between all elements.
+# the QPDK sample scripts.  The `resonator_test_chip_yaml` cell factory
+# materializes it in the gdsfactory store.  It contains 16 quarter-wave coupled
+# resonators (8 per probeline), four launchers, and CPW routing between all
+# elements.
 
 # %%
-yaml_path = PATH.samples / "resonator_test_chip_yaml.pic.yml"
-chip = gf.read.from_yaml(yaml_path)
+chip = resonator_test_chip_yaml()
 chip.plot()
 
 # %% [markdown]
@@ -153,12 +159,20 @@ for name, inst in netlist["instances"].items():
 # ## Build the SAX circuit
 #
 # QPDK ships a `models` dictionary that maps every component name to a SAX
-# model function.  We pass the netlist and models to `sax.circuit`.
+# model function.  We pass the netlist and the models its components use to
+# `sax.circuit`.
 
 # %%
+# Only the referenced models are sent to Ray: some jitted QPDK models capture
+# the native CrossSection class, which cloudpickle cannot rebuild in a worker.
+circuit_models = {
+    name: models[name]
+    for name in {instance["component"] for instance in netlist["instances"].values()}
+}
+
 circuit_fn, circuit_info = sax.circuit(
     netlist=netlist,
-    models=models,
+    models=circuit_models,
     on_internal_port="ignore",
 )
 
@@ -510,7 +524,7 @@ s21_nom_db = np.asarray(20 * jnp.log10(jnp.abs(s21)))
 
 # Put large objects in the Ray Object Store to avoid serializing them repeatedly
 netlist_ref = ray.put(netlist)
-models_ref = ray.put(models)
+models_ref = ray.put(circuit_models)
 freq_ref = ray.put(freq)
 
 # Launch tasks in parallel

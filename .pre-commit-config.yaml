@@ -1,4 +1,4 @@
-exclude: ^uv\.lock$
+exclude: ^(uv\.lock$|\.gdsf/)
 # Hook priorities for prek parallel execution:
 # 10: Initial formatters, independent checkers, and read-only linters.
 # 20: Primary formatters and dependent linters (must run after group 10 fixes).
@@ -19,12 +19,6 @@ repos:
       - id: check-pyproject-sections
         priority: 10
       - id: check-package-init
-        priority: 10
-      - id: check-cells-structure
-        priority: 10
-      - id: check-tech-structure
-        priority: 10
-      - id: check-pdk-object
         priority: 10
       - id: check-test-structure
         priority: 10
@@ -354,4 +348,11 @@ repos:
         entry: uv run --script .github/check-schematic-sources.py
         language: system
         files: ^qpdk/samples/.*\.(gsch|pic\.yml)$
+        pass_filenames: false
+      - id: check-pdk-v10
+        priority: 10
+        name: Validate QPDK gdsfactory 10 structure and declarations
+        entry: uv run --locked --no-sync python .github/check_pdk_v10.py
+        language: system
+        always_run: true
         pass_filenames: false

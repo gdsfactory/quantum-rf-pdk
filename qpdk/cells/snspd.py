@@ -6,14 +6,50 @@ from typing import Literal
 
 import gdsfactory as gf
 import numpy as np
-from gdsfactory.component import Component
 from gdsfactory.typings import LayerSpec, Port, Size
 
-from qpdk.cells._schematic import snspd_schematic
-from qpdk.tech import LAYER
+from qpdk.tech import LAYER, _resolve_layer
+
+_DBU = gf.kcl.dbu
 
 
-@gf.cell(tags=["detectors"], schematic_function=snspd_schematic)
+def _snap_grid(value: float) -> float:
+    """Snap a length in µm to the layout grid."""
+    return float(gf.snap.snap_to_grid(value))
+
+
+def _check_hairpin_fits(
+    hairpin: gf.Component,
+    layer: tuple[int, int],
+    *,
+    wire_width: float,
+    wire_pitch: float,
+    length: float,
+) -> None:
+    """Reject hairpins with a collapsed grid gap or an overlong realized span.
+
+    Raises:
+        ValueError: If the snapped arm spacing has no gap or the realized
+            hairpin extent exceeds the requested meander half-width.
+    """
+    arm_spacing = abs(hairpin.ports["e1"].center[1] - hairpin.ports["e2"].center[1])
+    if arm_spacing <= _snap_grid(wire_width):
+        raise ValueError(
+            f"wire_pitch={wire_pitch} leaves no gap above wire_width={wire_width} "
+            "on the grid."
+        )
+    (xmin, _), (xmax, _) = hairpin.dbbox_bounds(layer)
+    realized_length = xmax - xmin
+    if realized_length > length + 2 * _DBU:
+        raise ValueError(
+            f"size width {2 * length:g} is too small for the hairpin: "
+            f"realized hairpin spans {realized_length:g} µm, "
+            f"but size allows {length:g} µm. Increase size width or reduce "
+            "wire_pitch, wire_width, or turn_ratio."
+        )
+
+
+@gf.cell(symbol="symbols/snspd.svg", tags=["detectors"])
 def snspd(
     wire_width: float = 0.2,
     wire_pitch: float = 0.6,
@@ -23,7 +59,7 @@ def snspd(
     terminals_same_side: bool = False,
     layer: LayerSpec = LAYER.NbTiN,
     port_type: Literal["electrical", "optical"] = "electrical",
-) -> Component:
+) -> gf.Component:
     """Creates an optimally-rounded SNSPD.
 
     .. svgbob::
@@ -67,10 +103,6 @@ def snspd(
     if num_squares is not None:
         if num_squares <= 0:
             raise ValueError(f"num_squares={num_squares} must be a positive integer.")
-        # num_squares overrides size: build a square SNSPD with the requested
-        # total number of squares. The meander count below is quantized to
-        # whole wire pitches, so the achieved square count (reported in
-        # `info["num_squares"]`) is close to but not exactly the request.
         xy = np.sqrt(num_squares * wire_pitch * wire_width)
         size = (xy, xy)
 
@@ -78,6 +110,8 @@ def snspd(
 
     if xsize <= 0 or ysize <= 0:
         raise ValueError(f"size={size} dimensions must be positive.")
+    if wire_width <= 0:
+        raise ValueError(f"wire_width={wire_width} must be positive.")
     if wire_pitch <= wire_width:
         raise ValueError(
             f"wire_pitch={wire_pitch} must be greater than wire_width={wire_width}."
@@ -96,24 +130,34 @@ def snspd(
             "3 meanders. Increase `size` or `num_squares`, or decrease `wire_pitch`."
         )
 
-    D = Component()
+    resolved_layer = _resolve_layer(layer)
     hairpin = gf.c.optimal_hairpin(
         width=wire_width,
         pitch=wire_pitch,
         turn_ratio=turn_ratio,
         length=xsize / 2,
         num_pts=20,
-        layer=layer,
+        layer=resolved_layer,
+    )
+    _check_hairpin_fits(
+        hairpin,
+        resolved_layer,
+        wire_width=wire_width,
+        wire_pitch=wire_pitch,
+        length=xsize / 2,
+    )
+    component = gf.Component()
+
+    start_nw = component.add_ref(
+        gf.c.compass(size=(xsize / 2, wire_width), layer=resolved_layer)
     )
 
-    start_nw = D.add_ref(gf.c.compass(size=(xsize / 2, wire_width), layer=layer))
-
-    hp_prev = D.add_ref(hairpin)
+    hp_prev = component.add_ref(hairpin)
     hp_prev.connect("e1", start_nw.ports["e3"])
     alternate = True
     last_port: Port | None = None
     for _n in range(2, num_meanders):
-        hp = D.add_ref(hairpin)
+        hp = component.add_ref(hairpin)
         if alternate:
             hp.connect("e2", hp_prev.ports["e2"])
         else:
@@ -122,20 +166,23 @@ def snspd(
         hp_prev = hp
         alternate = not alternate
 
-    finish_se = D.add_ref(gf.c.compass(size=(xsize / 2, wire_width), layer=layer))
+    finish_se = component.add_ref(
+        gf.c.compass(size=(xsize / 2, wire_width), layer=resolved_layer)
+    )
     if last_port is not None:
         finish_se.connect("e3", last_port)
 
-    # The nanowire geometry itself only makes electrical connections
-    # (`optimal_hairpin` has electrical ports), so honor `port_type` on the
-    # exposed terminal ports.
     port_prefix = "e" if port_type == "electrical" else "o"
-    D.add_port(port=start_nw.ports["e1"], name=f"{port_prefix}1", port_type=port_type)
-    D.add_port(port=finish_se.ports["e1"], name=f"{port_prefix}2", port_type=port_type)
+    component.add_port(
+        port=start_nw.ports["e1"], name=f"{port_prefix}1", port_type=port_type
+    )
+    component.add_port(
+        port=finish_se.ports["e1"], name=f"{port_prefix}2", port_type=port_type
+    )
 
-    D.info["num_squares"] = num_meanders * (xsize / wire_width)
-    D.info["area"] = xsize * ysize
-    D.info["xsize"] = xsize
-    D.info["ysize"] = ysize
-    D.flatten()
-    return D
+    component.info["num_squares"] = num_meanders * (xsize / wire_width)
+    component.info["area"] = xsize * ysize
+    component.info["xsize"] = xsize
+    component.info["ysize"] = ysize
+    component.flatten()
+    return component

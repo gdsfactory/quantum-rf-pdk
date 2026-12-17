@@ -17,6 +17,8 @@
 import gdsfactory as gf
 import numpy as np
 
+from qpdk import LAYER
+
 # %% [markdown]
 # ## Sample Function
 #
@@ -29,7 +31,7 @@ def sample4_pack():
     """Returns a component with a packed set of ellipses."""
     rng = np.random.default_rng()
     ellipses = [
-        gf.components.ellipse(radii=tuple(rng.random(2) * n + 2), layer="M1_DRAW")
+        gf.components.ellipse(radii=tuple(rng.random(2) * n + 2), layer=LAYER.M1_DRAW)
         for n in range(80)
     ]
     bins = gf.pack(

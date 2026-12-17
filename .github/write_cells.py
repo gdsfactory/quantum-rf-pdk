@@ -3,6 +3,7 @@
 # ruff: file-ignore[jinja2-autoescape-false, print]
 
 import base64
+import contextlib
 import functools
 import inspect
 import json
@@ -10,7 +11,6 @@ import traceback
 from pathlib import Path
 
 import gdsfactory as gf
-import kwasm.cli
 import kwasm.embed
 import matplotlib as mpl
 import matplotlib.pyplot as plt
@@ -19,6 +19,7 @@ from jinja2 import Environment, FileSystemLoader
 
 import qpdk
 from qpdk.config import PATH
+from qpdk.samples._testchip_loader import _load_sample
 
 mpl.use("Agg")
 
@@ -142,23 +143,61 @@ OTHER_SAMPLE_SECTION = {
 skip_plot: set[str] = {"transform_component"}
 skip_settings: set[str] = set()
 
-qpdk.PDK.activate()
-cells = {
-    name: factory
-    for name, factory in qpdk.PDK.cells.items()
-    if getattr(getattr(factory, "func", factory), "__module__", "").startswith(
-        "qpdk.cells"
-    )
-}
+
+def _is_gf10() -> bool:
+    """Return whether the installed gdsfactory is version 10 or newer."""
+    try:
+        major = int(gf.__version__.split(".", 1)[0])
+    except (AttributeError, ValueError):
+        return hasattr(gf, "open_store")
+    return major >= 10
+
+
+def _factory_module(factory) -> str:
+    """Return the defining module of a cell factory, unwrapping partials."""
+    while isinstance(factory, functools.partial):
+        factory = factory.func
+    wrapped = getattr(factory, "func", factory)
+    return getattr(wrapped, "__module__", "")
+
+
+def _open_store_if_needed() -> None:
+    """Open the gdsfactory 10 project store before building cells."""
+    if not _is_gf10():
+        return
+    open_store = getattr(gf, "open_store", None)
+    store_path = getattr(gf, "store_path", None)
+    if callable(open_store) and callable(store_path):
+        open_store(store_path())
+
+
+if not _is_gf10():
+    qpdk.PDK.activate()
+
+cells: dict[str, object] = {}
+for qualified_name in sorted(qpdk.PDK.cells):
+    factory = qpdk.PDK.cells[qualified_name]
+    if not _factory_module(factory).startswith("qpdk.cells"):
+        continue
+    leaf = str(qualified_name).rsplit(".", 1)[-1]
+    cells[leaf] = factory
 samples = qpdk.get_sample_functions()
 
-# ``@gf.cell(tags=...)`` stores the tags on the kfactory wrapper, not on the
-# function the PDK hands out, so map the undecorated function back to them.
-_tags_by_function = {
-    id(wrapped._f_orig): sorted(wrapped.tags)
-    for factories in (gf.kcl.factories, gf.kcl.virtual_factories)
-    for wrapped in factories._all
-}
+
+@functools.cache
+def _legacy_tags() -> dict[int, list[str]]:
+    """Return the gdsfactory 9 kfactory wrapper tag table when available."""
+    tags_by_function: dict[int, list[str]] = {}
+    try:
+        factories = (gf.kcl.factories, gf.kcl.virtual_factories)
+    except Exception:
+        factories = ()
+    for collection in factories:
+        for wrapped in getattr(collection, "_all", ()):
+            original = getattr(wrapped, "_f_orig", None)
+            if original is not None:
+                tags_by_function[id(original)] = sorted(wrapped.tags)
+    return tags_by_function
 
 
 def cell_tags(factory) -> list[str]:
@@ -169,7 +208,10 @@ def cell_tags(factory) -> list[str]:
     """
     while isinstance(factory, functools.partial):
         factory = factory.func
-    return _tags_by_function.get(id(inspect.unwrap(factory)), [])
+    tags = getattr(factory, "tags", None)
+    if tags is not None:
+        return sorted(str(tag) for tag in tags)
+    return _legacy_tags().get(id(inspect.unwrap(factory)), [])
 
 
 def _subsection_title(tag: str) -> str:
@@ -271,6 +313,127 @@ def group_samples(items: list[dict]) -> list[dict]:
     return grouped
 
 
+def _layer_value_pair(value: object) -> list[int] | None:
+    """Return a ``[layer, datatype]`` pair from a layer map value."""
+    if hasattr(value, "layer") and hasattr(value, "datatype"):
+        return [int(value.layer), int(value.datatype)]
+    if isinstance(value, (tuple, list)) and len(value) == 2:
+        try:
+            return [int(value[0]), int(value[1])]
+        except (TypeError, ValueError):
+            return None
+    return None
+
+
+def _pdk_layer_maps() -> tuple[dict[str, list[int]], dict[int, list[int]]]:
+    """Return QPDK layer names and indices as ``[layer, datatype]`` maps."""
+    layers = getattr(qpdk.PDK, "layers", None) or getattr(qpdk, "LAYER", None)
+    name_map: dict[str, list[int]] = {}
+    index_map: dict[int, list[int]] = {}
+    if layers is None:
+        return name_map, index_map
+    items_attr = getattr(layers, "items", None)
+    items = None
+    if callable(items_attr):
+        try:
+            items = list(items_attr())
+        except Exception:
+            items = None
+    if items is not None:
+        for name, value in items:
+            pair = _layer_value_pair(value)
+            if pair is not None:
+                name_map[str(name)] = pair
+        return name_map, index_map
+    try:
+        members = list(layers)
+    except Exception:
+        return name_map, index_map
+    for member in members:
+        pair = _layer_value_pair(member)
+        if pair is not None:
+            name_map[str(getattr(member, "name", member))] = pair
+        value = getattr(member, "value", None)
+        if isinstance(value, int) and pair is not None:
+            index_map[value] = pair
+    return name_map, index_map
+
+
+def _resolve_layer_spec(
+    value: object,
+    name_map: dict[str, list[int]],
+    index_map: dict[int, list[int]],
+) -> object:
+    """Resolve a layer name, index or pair to a ``[layer, datatype]`` pair."""
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        return name_map.get(value, value)
+    if isinstance(value, int):
+        return index_map.get(value, [value, 0])
+    if isinstance(value, (tuple, list)) and len(value) == 2:
+        try:
+            return [int(value[0]), int(value[1])]
+        except (TypeError, ValueError):
+            return list(value)
+    return value
+
+
+def _normalize_layerstack(
+    value: object,
+    name_map: dict[str, list[int]],
+    index_map: dict[int, list[int]],
+) -> object:
+    """Replace layer names and indices in layer stack data with layer pairs."""
+    if isinstance(value, dict):
+        result: dict[str, object] = {}
+        for key, item in value.items():
+            if key in {"layer", "derived_layer", "layer1", "layer2"}:
+                if isinstance(item, dict):
+                    result[key] = _normalize_layerstack(item, name_map, index_map)
+                else:
+                    result[key] = _resolve_layer_spec(item, name_map, index_map)
+            elif key == "background_exclude_layers" and isinstance(item, list):
+                result[key] = [
+                    _normalize_layerstack(entry, name_map, index_map)
+                    if isinstance(entry, dict)
+                    else _resolve_layer_spec(entry, name_map, index_map)
+                    for entry in item
+                ]
+            else:
+                result[key] = _normalize_layerstack(item, name_map, index_map)
+        return result
+    if isinstance(value, list):
+        return [_normalize_layerstack(item, name_map, index_map) for item in value]
+    return value
+
+
+def _layerstack_document() -> dict:
+    """Return the PDK layer stack as kwasm-compatible JSON data."""
+    stack = getattr(qpdk.PDK, "layer_stack", None)
+    if stack is None:
+        stack = getattr(qpdk, "LAYER_STACK_3D", None)
+    if stack is None:
+        msg = "QPDK PDK has no layer stack to export for kwasm"
+        raise RuntimeError(msg)
+    if hasattr(stack, "to_dict"):
+        raw = stack.to_dict()
+    elif hasattr(stack, "model_dump"):
+        raw = stack.model_dump()
+    else:
+        raw = stack
+    if not isinstance(raw, dict):
+        msg = f"unexpected layer stack data type {type(raw).__name__}"
+        raise TypeError(msg)
+    document = raw if "layers" in raw else {"layers": raw}
+    name_map, index_map = _pdk_layer_maps()
+    normalized = _normalize_layerstack(document, name_map, index_map)
+    if not isinstance(normalized, dict):
+        msg = "normalized layer stack is not a mapping"
+        raise TypeError(msg)
+    return normalized
+
+
 def _setup_kwasm_viewer() -> None:
     """Create the kwasm viewer HTML and GDS output directory.
 
@@ -295,8 +458,8 @@ def _setup_kwasm_viewer() -> None:
     template = template.replace("KWASM_NETLIST_B64", "")
     # The legacy template has no layer stack slot, so set the option
     # ``Kwasm.mount`` reads right before the viewer is mounted.
-    kwasm.cli.export_layerstack("qpdk", output=str(layerstack_path))
-    layerstack = json.loads(layerstack_path.read_text(encoding="utf-8"))
+    layerstack = _layerstack_document()
+    layerstack_path.write_text(json.dumps(layerstack, indent=2), encoding="utf-8")
     mount = "window.viewer = Kwasm.mount("
     if template.count(mount) != 1:
         msg = f"kwasm viewer template no longer contains {mount!r} exactly once"
@@ -312,12 +475,42 @@ def _generate_artifacts(
     c, name: str, gds_out: Path = gds_dir, png_out: Path = png_dir
 ) -> None:
     """Generate GDS and PNG plot for the component."""
-    c.draw_ports()
     c.write_gds(gds_out / f"{name}.gds")
+    png_path = png_out / f"{name}.png"
+    if _is_gf10():
+        c.plot(
+            out=png_path,
+            show=False,
+            theme="light",
+            layer_views=qpdk.PDK.layer_views,
+            layer_stack=qpdk.PDK.layer_stack,
+        )
+        return
     fig, ax = plt.subplots()
     c.plot(ax=ax)
-    fig.savefig(png_out / f"{name}.png", dpi=150, bbox_inches="tight")
+    fig.savefig(png_path, dpi=150, bbox_inches="tight")
     plt.close(fig)
+
+
+def _schematic_sample_factory(name: str) -> tuple[object, str | None]:
+    """Return the QPDK registry factory for a YAML-only sample, else the QPDK loader.
+
+    Returns:
+        ``(factory, registry_name)`` where ``registry_name`` is the PDK cell
+        name when the sample is registered, or ``None`` for the QPDK loader.
+    """
+    matches = [
+        qualified
+        for qualified in qpdk.PDK.cells
+        if qualified == name or qualified.rsplit(".", 1)[-1] == name
+    ]
+    if len(matches) == 1:
+        with contextlib.suppress(Exception):
+            return qpdk.PDK.cells[matches[0]], str(matches[0])
+    loader = functools.partial(
+        _load_sample, PATH.samples / f"{name}.pic.yml", name=name
+    )
+    return loader, None
 
 
 def _write_gds(
@@ -359,6 +552,7 @@ def get_kwargs(sig: inspect.Signature) -> str:
     ])
 
 
+_open_store_if_needed()
 _setup_kwasm_viewer()
 
 # Generate cells.rst
@@ -409,17 +603,14 @@ for path in sorted(PATH.samples.glob("*.pic.yml")):
     if path.with_name(f"{name}.py").exists():
         continue
     print(name)
-    has_gds = _write_gds(
-        name,
-        functools.partial(gf.get_component, name),
-        sample_gds_dir,
-        sample_png_dir,
-    )
+    factory, factory_name = _schematic_sample_factory(name)
+    has_gds = _write_gds(name, factory, sample_gds_dir, sample_png_dir)
     samples_items.append({
         "name": name,
         "short_name": name,
         "has_gds": has_gds,
         "schematic": True,
+        "factory_name": factory_name,
     })
 
 template = env.get_template("samples.rst.j2")

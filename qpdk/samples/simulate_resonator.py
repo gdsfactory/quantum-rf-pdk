@@ -28,7 +28,7 @@ from qpdk.cells.airbridge import cpw_with_airbridges
 from qpdk.cells.launcher import launcher
 from qpdk.cells.resonator import resonator_coupled
 from qpdk.config import PATH
-from qpdk.tech import LAYER, LAYER_STACK, route_bundle_sbend_cpw
+from qpdk.tech import LAYER, LAYER_STACK
 
 # %% [markdown]
 # ## System geometry
@@ -66,16 +66,33 @@ def resonator_simulation(coupling_gap: float = 12.0) -> gf.Component:
     launcher_left.move((-width_offset, 0))
     launcher_right.move((width_offset, 0))
 
-    route_bundle_sbend_cpw(
+    gf.route(
         c,
-        [launcher_left["o1"], launcher_right["o1"]],
-        [res_ref["coupling_o1"], res_ref["coupling_o2"]],
-        cross_section=cpw_with_airbridges(
-            airbridge_spacing=250.0, airbridge_padding=20.0
-        ),
+        [
+            gf.Spine(
+                gf.route_spine(launcher_left["o1"], res_ref["coupling_o1"]),
+                launcher_left["o1"],
+                res_ref["coupling_o1"],
+            ),
+            gf.Spine(
+                gf.route_spine(launcher_right["o1"], res_ref["coupling_o2"]),
+                launcher_right["o1"],
+                res_ref["coupling_o2"],
+            ),
+        ],
+        cpw_with_airbridges(airbridge_spacing=250.0, airbridge_padding=20.0),
     )
 
-    c.kdb_cell.shapes(gf.get_layer(LAYER.SIM_AREA)).insert(c.bbox().enlarged(0, 100))
+    bbox = c.bbox()
+    c.add_polygon(
+        [
+            (bbox.left, bbox.bottom - 100),
+            (bbox.right, bbox.bottom - 100),
+            (bbox.right, bbox.top + 100),
+            (bbox.left, bbox.top + 100),
+        ],
+        layer=LAYER.SIM_AREA,
+    )
 
     c.add_ports(launcher_left.ports, prefix="left_")
     c.add_ports(launcher_right.ports, prefix="right_")

@@ -65,7 +65,8 @@ def test_invalid_geometry_and_terminal_selection(
     scripts = Path(__file__).resolve().parents[2] / "qpdk/models/datasets/recipes"
     monkeypatch.syspath_prepend(str(scripts))
     helper = importlib.import_module("_readout")
-    settings = importlib.import_module("_experiment").Settings()
+    experiment = importlib.import_module("_experiment")
+    settings = experiment.Settings()
     with pytest.raises(ValueError, match="dimensions must be positive"):
         helper.geometry(
             dict(
@@ -84,7 +85,7 @@ def test_invalid_geometry_and_terminal_selection(
     )
     with pytest.raises(ValueError, match="exactly one electrode"):
         helper.select_metal(
-            component.get_region(LAYER.M1_DRAW),
+            experiment.component_region(component, LAYER.M1_DRAW),
             component.ports["missing"],
             component.kcl.dbu,
         )

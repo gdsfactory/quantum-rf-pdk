@@ -48,10 +48,10 @@ def jofet_switch_branch(
     branch = c.add_ref(
         jofet_dc_witness(pad_size=pad_size, pad_offset=pad_offset, kelvin=False),
         name="jofet",
-    ).dmirror_x()
+    ).mirror_x()
     for name, terminal in TERMINALS.items():
         c.add_port(name, port=branch.ports[terminal])
-    c.info.update(branch.cell.info.model_dump())
+    c.info.update(branch.cell.info)
     return c
 
 

@@ -5,11 +5,10 @@ from __future__ import annotations
 import itertools
 import math
 
+import gdsfactory as gf
 import numpy as np
 import pytest
-from klayout import db as kdb
 
-from qpdk import PDK
 from qpdk.cells.hyperbolic import (
     hyperbolic_edge_resonator,
     hyperbolic_lattice,
@@ -18,17 +17,78 @@ from qpdk.cells.hyperbolic import (
 from qpdk.hyperbolic import hyperbolic_tiling
 from qpdk.tech import LAYER
 
-PDK.activate()
-
 _LAYERS = (LAYER.M1_DRAW, LAYER.M1_ETCH)
+_WORK = (0, 0)
 
 
-def _region(cell, trans=None) -> kdb.Region:
-    region = kdb.Region()
+def _region(cell: gf.Component) -> gf.Component:
+    """Return a flat component holding the merged metal and etch polygons."""
+    region = gf.Component()
     for layer in _LAYERS:
-        region += kdb.Region(cell.kdb_cell.begin_shapes_rec(cell.kcl.layer(*layer)))
-    region.merge()
-    return region.transformed(trans) if trans is not None else region
+        layer_tuple = gf.get_layer_tuple(layer)
+        polygons = cell.get_polygons(merge=True, by="tuple", layers=[layer_tuple]).get(
+            layer_tuple, []
+        )
+        for polygon in polygons:
+            region.add_polygon(polygon, layer=_WORK)
+    return gf.merge(region, layer=_WORK)
+
+
+def _boolean(a: gf.Component, b: gf.Component, operation: str) -> gf.Component:
+    """Return a native boolean operation between two work-layer components."""
+    return gf.boolean(
+        a, b, operation=operation, layer=_WORK, layer1=_WORK, layer2=_WORK
+    )
+
+
+def _is_empty(region: gf.Component) -> bool:
+    """Return whether a work-layer component holds no geometry."""
+    return not region.get_polygons(merge=True, layer=_WORK)
+
+
+def _offset(region: gf.Component, distance: float) -> gf.Component:
+    """Return a copy of a work-layer region offset by distance in micrometres."""
+    out = region.copy()
+    out.offset(layer=_WORK, distance=distance)
+    return out
+
+
+def _bounds(region: gf.Component) -> tuple[float, float, float, float]:
+    """Return xmin, ymin, xmax and ymax of a work-layer component."""
+    (xmin, ymin), (xmax, ymax) = region.dbbox_bounds(_WORK)
+    return xmin, ymin, xmax, ymax
+
+
+def _bboxes_overlap(a: gf.Component, b: gf.Component) -> bool:
+    """Return whether the bounding boxes of two components overlap."""
+    ax0, ay0, ax1, ay1 = _bounds(a)
+    bx0, by0, bx1, by1 = _bounds(b)
+    return ax0 < bx1 and bx0 < ax1 and ay0 < by1 and by0 < ay1
+
+
+def _disk(center: tuple[float, float], radius: float) -> gf.Component:
+    """Return a work-layer polygonal disk approximating a circular keepout."""
+    angles = np.linspace(0.0, 2.0 * np.pi, 256, endpoint=False)
+    points = [
+        (
+            center[0] + radius * float(np.cos(angle)),
+            center[1] + radius * float(np.sin(angle)),
+        )
+        for angle in angles
+    ]
+    disk = gf.Component()
+    disk.add_polygon(points, layer=_WORK)
+    return gf.merge(disk, layer=_WORK)
+
+
+def _has_polygons(component: gf.Component, layer: gf.typings.LayerSpec) -> bool:
+    """Return whether a component has any polygon on the given layer."""
+    layer_tuple = gf.get_layer_tuple(layer)
+    return bool(
+        component.get_polygons(merge=True, by="tuple", layers=[layer_tuple]).get(
+            layer_tuple, []
+        )
+    )
 
 
 @pytest.mark.parametrize("q", [3, 4, 5])
@@ -60,10 +120,8 @@ def test_vertex_coupler_uses_cross_section_layers() -> None:
     c = hyperbolic_vertex_coupler(
         pin_radius=5.0, pin_gap=0.5, cross_section="superinductor_cross_section"
     )
-    nbtin = c.kdb_cell.shapes(c.kcl.layer(*LAYER.NbTiN))
-    m1 = c.kdb_cell.shapes(c.kcl.layer(*LAYER.M1_DRAW))
-    assert not nbtin.is_empty()
-    assert m1.is_empty()
+    assert _has_polygons(c, LAYER.NbTiN)
+    assert not _has_polygons(c, LAYER.M1_DRAW)
 
 
 @pytest.mark.parametrize(
@@ -98,15 +156,16 @@ def test_edge_resonator_stays_in_region() -> None:
     """Metal and gaps stay inside the region shrunk by ``margin - half width``."""
     region = ((0.0, 0.0), (500.0, 600.0), (1000.0, 0.0), (500.0, -400.0))
     c = hyperbolic_edge_resonator(length=6000.0, region=region, margin=25.0)
-    allowed = kdb.Region(
-        kdb.DPolygon(list(itertools.starmap(kdb.DPoint, region))).to_itype(c.kcl.dbu)
-    ).sized(-int((25.0 - 11.0 - 0.01) / c.kcl.dbu))
+    allowed = gf.Component()
+    allowed.add_polygon(list(region), layer=_WORK)
+    allowed = gf.merge(allowed, layer=_WORK)
+    allowed.offset(layer=_WORK, distance=-(25.0 - 11.0 - 0.01))
     # The end straights leave the region at its tips, so ignore 70 µm there.
-    tips = kdb.Region()
+    tips = gf.Component()
     for x, y in ((0.0, 0.0), (1000.0, 0.0)):
-        tips += kdb.Region(kdb.DBox(x - 70, y - 70, x + 70, y + 70).to_itype(c.kcl.dbu))
-    outside = _region(c) - allowed - tips
-    assert outside.is_empty()
+        tips.add_rectangle(_WORK, x - 70, y - 70, x + 70, y + 70)
+    outside = _boolean(_boolean(_region(c), allowed, "not"), tips, "not")
+    assert _is_empty(outside)
 
 
 def test_edge_resonator_outside_region_raises() -> None:
@@ -137,7 +196,8 @@ def test_edge_resonator_rejects_concave_region() -> None:
 
 
 @pytest.fixture(scope="module")
-def lattice():
+def lattice() -> gf.Component:
+    """Build the default hyperbolic lattice once for the read-only tests."""
     return hyperbolic_lattice()
 
 
@@ -205,41 +265,34 @@ def test_lattice_has_no_overlaps(kwargs: dict) -> None:
     tiling = hyperbolic_tiling(
         kwargs.get("p", 7), kwargs.get("q", 3), kwargs.get("shells", 1)
     )
-    dbu = lattice.kcl.dbu
-    regions = {inst.name: _region(inst.cell, inst.trans) for inst in lattice.insts}
-    centres = {
-        v: lattice.insts[f"c{v}"].dcplx_trans.disp for v in range(tiling.num_vertices)
-    }
-    centres = {v: (d.x, d.y) for v, d in centres.items()}
+    regions = {inst.name: _region(inst.to_component()) for inst in lattice.insts}
+    centres = {v: lattice.insts[f"c{v}"].origin for v in range(tiling.num_vertices)}
     vertices = {f"r{e}": {i, j} for e, (i, j) in enumerate(tiling.edges.tolist())}
     vertices |= {f"c{v}": {v} for v in range(tiling.num_vertices)}
-    grow = int(10.0 / dbu)
-    grown = {name: region.sized(grow) for name, region in regions.items()}
+    grow = 10.0
+    grown = {name: _offset(region, grow) for name, region in regions.items()}
     for a, b in itertools.combinations(sorted(vertices), 2):
-        if not grown[a].bbox().overlaps(grown[b].bbox()):
+        if not _bboxes_overlap(grown[a], grown[b]):
             continue
         shared = vertices[a] & vertices[b]
         if shared and not (a.startswith("r") and b.startswith("r")):
             continue  # a resonator and its own coupler
-        overlap = grown[a] & grown[b]
+        overlap = _boolean(grown[a], grown[b], "and")
         for v in shared:
             # Resonators on one coupler meet at its pins; spare a disk there.
-            x, y = centres[v]
-            overlap -= kdb.Region(
-                kdb.DPolygon.ellipse(
-                    kdb.DBox(x - 100, y - 100, x + 100, y + 100), 64
-                ).to_itype(dbu)
-            )
-        assert overlap.is_empty(), (a, b)
+            overlap = _boolean(overlap, _disk(centres[v], 100.0), "not")
+        assert _is_empty(overlap), (a, b)
 
     # Boundary stubs and probe feeds are drawn flat in the top cell.
-    flat = kdb.Region()
+    flat = gf.Component()
     for layer in _LAYERS:
-        flat += kdb.Region(lattice.kdb_cell.shapes(lattice.kcl.layer(*layer)))
-    flat = flat.merged().sized(grow)
+        layer_tuple = gf.get_layer_tuple(layer)
+        for polygon in lattice.polygons(layer_tuple):
+            flat.add_polygon(polygon, layer=_WORK)
+    flat = _offset(gf.merge(flat, layer=_WORK), grow)
     for name, region in grown.items():
         if name.startswith("r"):
-            assert (flat & region).is_empty(), name
+            assert _is_empty(_boolean(flat, region, "and")), name
 
 
 def test_lattice_probe_pins_validated() -> None:

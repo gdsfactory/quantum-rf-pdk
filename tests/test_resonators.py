@@ -26,6 +26,21 @@ from qpdk.cells.waveguides import bend_circular
 from qpdk.tech import LAYER, get_etch_section
 
 MAX_EXAMPLES = 20
+_WORK = (0, 0)
+
+
+def _instance_keys(netlist: dict, leaf: str) -> list[str]:
+    """Return netlist instance keys whose component leaf matches."""
+    return sorted(
+        name
+        for name, instance in netlist["instances"].items()
+        if instance["component"].rsplit(".", 1)[-1] == leaf
+    )
+
+
+def _net_pairs(netlist: dict) -> set[frozenset[str]]:
+    """Return each recorded net as its pair of endpoint names."""
+    return {frozenset(net.values()) for net in netlist["nets"]}
 
 
 def _offset_point(port: Any, distance: float) -> tuple[float, float]:
@@ -38,13 +53,20 @@ def _offset_point(port: Any, distance: float) -> tuple[float, float]:
 
 
 def _etch_covers(component: gf.Component, point: tuple[float, float]) -> bool:
-    """Whether the merged M1_ETCH region covers a point given in um."""
-    # kdb points are integers in database units, 1 nm for this PDK
-    probe = gf.kdb.Point(round(point[0] * 1000), round(point[1] * 1000))
-    region = gf.kdb.Region(
-        component.begin_shapes_rec(gf.get_layer(LAYER.M1_ETCH))
-    ).merged()
-    return any(polygon.inside(probe) for polygon in region.each())
+    """Whether the merged M1_ETCH geometry covers a point given in um."""
+    probe = gf.Component()
+    probe.add_rectangle(
+        _WORK, point[0] - 1e-3, point[1] - 1e-3, point[0] + 1e-3, point[1] + 1e-3
+    )
+    overlap = gf.boolean(
+        component,
+        probe,
+        operation="and",
+        layer=_WORK,
+        layer1=gf.get_layer_tuple(LAYER.M1_ETCH),
+        layer2=_WORK,
+    )
+    return overlap.area(_WORK) > 0
 
 
 class TestResonators:
@@ -96,6 +118,7 @@ class TestResonators:
         start_with_bend: bool,
         end_with_bend: bool,
     ) -> None:
+        """Check generated resonator metadata and ports across parameter sweeps."""
         bend_factory = partial(bend_circular, angle=180, angular_step=4)
 
         # Ensure total length is sufficient to accommodate all bends
@@ -162,6 +185,7 @@ class TestResonators:
         coupling_straight_length: float,
         coupling_gap: float,
     ) -> None:
+        """Check coupled resonator metadata, ports and coupling parameters."""
         bend_factory = partial(bend_circular, angle=180, angular_step=4)
 
         # Ensure total length is sufficient to accommodate all bends
@@ -229,18 +253,14 @@ class TestQuarterWaveResonatorCoupled:
         )
         netlist = component.get_netlist()
 
-        assert "straight" not in {
-            instance["component"] for instance in netlist["instances"].values()
-        }
-        assert frozenset({"coupler_straight,o4", "resonator_meander,o1"}) in {
-            frozenset(net.values()) for net in netlist["nets"]
-        }
-
-        meander = next(
-            instance
-            for instance in netlist["instances"].values()
-            if instance["component"] == "resonator_meander"
+        assert not _instance_keys(netlist, "straight")
+        coupler_key = _instance_keys(netlist, "coupler_straight")[0]
+        meander_key = _instance_keys(netlist, "resonator_meander")[0]
+        assert frozenset({f"{coupler_key},o4", f"{meander_key},o1"}) in _net_pairs(
+            netlist
         )
+
+        meander = netlist["instances"][meander_key]
         assert component.info["length"] == pytest.approx(4000.0, abs=1.0)
         assert meander["settings"]["length"] == pytest.approx(
             component.info["length"] - 200.0, abs=0.01
@@ -250,7 +270,8 @@ class TestQuarterWaveResonatorCoupled:
     def test_short_resonator_reports_original_length() -> None:
         """Validation refers to the requested device rather than a sub-section."""
         with pytest.raises(
-            ValueError, match="Resonator length 1800 is too short for 6 meanders"
+            ValueError,
+            match=r"Resonator length 1800(?:\.0)? is too short for 6 meanders",
         ):
             quarter_wave_resonator_coupled(length=1800, meanders=6)
 
@@ -271,11 +292,15 @@ class TestQuarterWaveResonatorCoupled:
         }
         assert component.info["resonator_type"] == "quarter_wave"
         netlist = component.get_netlist()
-        assert {
-            instance["component"] for instance in netlist["instances"].values()
-        } == {"resonator_coupled", "short"}
-        assert {frozenset(net.values()) for net in netlist["nets"]} == {
-            frozenset({"resonator_coupled,resonator_o2", "short,o1"})
+        leaves = {
+            instance["component"].rsplit(".", 1)[-1]
+            for instance in netlist["instances"].values()
+        }
+        assert leaves == {"resonator_coupled", "short"}
+        coupled_key = _instance_keys(netlist, "resonator_coupled")[0]
+        short_key = _instance_keys(netlist, "short")[0]
+        assert _net_pairs(netlist) == {
+            frozenset({f"{coupled_key},resonator_o2", f"{short_key},o1"})
         }
 
     @staticmethod
@@ -298,31 +323,31 @@ class TestQuarterWaveResonatorCoupled:
         }
 
         netlist = c.get_netlist()
-        assert {
-            instance["component"] for instance in netlist["instances"].values()
-        } == {
+        leaves = {
+            instance["component"].rsplit(".", 1)[-1]
+            for instance in netlist["instances"].values()
+        }
+        assert leaves == {
             "coupler_straight",
             "open_2_port",
             "resonator_meander",
             "short",
         }
-        assert {frozenset(net.values()) for net in netlist["nets"]} == {
-            frozenset({
-                "coupler_straight,o4",
-                "resonator_meander,o1",
-            }),
-            frozenset({
-                "coupler_straight,o1",
-                "open_2_port,o1",
-            }),
-            frozenset({"resonator_meander,o2", "short,o1"}),
+        coupler_key = _instance_keys(netlist, "coupler_straight")[0]
+        open_key = _instance_keys(netlist, "open_2_port")[0]
+        meander_key = _instance_keys(netlist, "resonator_meander")[0]
+        short_key = _instance_keys(netlist, "short")[0]
+        assert _net_pairs(netlist) == {
+            frozenset({f"{coupler_key},o4", f"{meander_key},o1"}),
+            frozenset({f"{coupler_key},o1", f"{open_key},o1"}),
+            frozenset({f"{meander_key},o2", f"{short_key},o1"}),
         }
         assert c.info["resonator_type"] == "quarter_wave"
 
         # Pin the etch geometry, not just the settings literals above: an
         # open end is capped by an etch patch past the trace end, a shorted
         # end is bare. The patch extends one etch-section width outwards.
-        etch_width = get_etch_section(gf.get_cross_section("cpw")).width
+        etch_width = get_etch_section("cpw").width
         port = c.ports["resonator_o1"]
         assert _etch_covers(c, _offset_point(port, -etch_width / 2))
 

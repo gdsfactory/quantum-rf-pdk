@@ -62,11 +62,13 @@ from typing import Annotated, Any
 
 import gdsfactory as gf
 import jax.numpy as jnp
+import klayout.db as kdb
 import typer
 from _experiment import (
     Geometry,
     Recipe,
     Settings,
+    component_region,
     generate,
     run_cli,
     stack_geometry,
@@ -105,7 +107,7 @@ def _levels() -> dict[str, tuple[float, float]]:
     }
 
 
-def layout(point: dict[str, float | str]) -> dict[str, gf.kdb.Region]:
+def layout(point: dict[str, float | str]) -> dict[str, kdb.Region]:
     """Build the cell and return its contact, gate, stem and channel regions.
 
     Returns:
@@ -126,30 +128,30 @@ def layout(point: dict[str, float | str]) -> dict[str, gf.kdb.Region]:
     else:
         raise ValueError(f"Unknown layout {point['layout']!r}")
     dbu = cell.kcl.dbu
-    contacts = cell.get_region(LAYER.GRAPHENE_CONTACT).merged()
+    contacts = component_region(cell, LAYER.GRAPHENE_CONTACT)
     if contacts.count() != 2:
         raise ValueError("Expected separate source and drain contacts")
     d, s = (
-        gf.kdb.Region(polygon)
+        kdb.Region(polygon)
         for polygon in sorted(contacts.each(), key=lambda p: -p.bbox().center().x)
     )
-    gate = cell.get_region(LAYER.TOP_GATE).merged()
+    gate = component_region(cell, LAYER.TOP_GATE)
     levels = _levels()
     # TopGateChannel: TOP_GATE outside the contacts grown by the ALD film
     t_ald = levels["GateOxide"][1] - levels["GrapheneContact"][1]
     stem = (gate - contacts.sized(round(t_ald / dbu))).merged()
     # Graphene under the contacts is screened by them and is not drawn, so
     # the contact shells stay closed where the sheet meets them
-    sheet = (cell.get_region(LAYER.GRAPHENE) - contacts).merged()
+    sheet = (component_region(cell, LAYER.GRAPHENE) - contacts).merged()
     return {"d": d, "s": s, "gate": gate, "stem": stem, "sheet": sheet}
 
 
-def _plate(regions: dict[str, gf.kdb.Region], dbu: float) -> gf.kdb.Region:
+def _plate(regions: dict[str, kdb.Region], dbu: float) -> kdb.Region:
     """Return the back-gate plate covering every region plus PLATE_MARGIN."""
-    box = gf.kdb.Region()
+    box = kdb.Region()
     for region in regions.values():
         box += region
-    return gf.kdb.Region(box.bbox().enlarged(round(PLATE_MARGIN / dbu)))
+    return kdb.Region(box.bbox().enlarged(round(PLATE_MARGIN / dbu)))
 
 
 def _with_joined(
@@ -167,6 +169,7 @@ def _with_joined(
     """
 
     def wrapped(sim: Any) -> None:
+        """Run the mesh and rename the extra conductor surface groups."""
         mesh(sim)
         groups = sim._last_mesh_result.groups
         shells = groups["conductor_surfaces"]

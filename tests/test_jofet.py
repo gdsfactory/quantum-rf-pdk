@@ -13,12 +13,18 @@ import pytest
 from gdsfactory.component import Component
 from gdsfactory.port import Port
 from gdsfactory.technology import DerivedLayer
+from gdsfactory.typings import LayerSpec
 from hypothesis import given, settings, strategies as st
 
 from qpdk import PDK
 from qpdk.cells.jofet import jofet, jofet_dc_witness, jofet_gate_access
 from qpdk.samples.jofet_switch_branch import TERMINALS, jofet_switch_branch
-from qpdk.tech import LAYER, LAYER_STACK_JOFET, get_jofet_layer_stack
+from qpdk.tech import (
+    LAYER,
+    LAYER_STACK_JOFET,
+    get_jofet_layer_stack,
+    get_level_geometry,
+)
 
 PDK.activate()
 
@@ -37,9 +43,21 @@ CELLS = {
 }
 
 
-def _region(c: Component, layer: tuple[int, int]) -> kdb.Region:
+def _region(c: Component, layer: LayerSpec) -> kdb.Region:
     """Merged region of ``layer`` in ``c``, hierarchy flattened."""
-    return kdb.Region(c.begin_shapes_rec(c.kcl.layout.layer(*layer))).merged()
+    layer_tuple = gf.get_layer_tuple(layer)
+    dbu = float(c.kcl.dbu)
+    region = kdb.Region()
+    polygons = c.get_polygons(by="tuple").get(layer_tuple, [])
+    for polygon in polygons:
+        points = [
+            kdb.Point(round(float(x) / dbu), round(float(y) / dbu)) for x, y in polygon
+        ]
+        if len(points) > 1 and points[0] == points[-1]:
+            points.pop()
+        if len(points) >= 3:
+            region.insert(kdb.Polygon(points))
+    return region.merged()
 
 
 def _probe(port: Port, *, inward: bool) -> kdb.Region:
@@ -67,7 +85,8 @@ def _polygon_index(r: kdb.Region, port: Port) -> int:
 
 
 def _port_layer(name: str) -> tuple[int, int]:
-    return LAYER.TOP_GATE if name == "g" else LAYER.GRAPHENE_CONTACT
+    """Return the drawn layer of the JoFET terminal called ``name``."""
+    return gf.get_layer_tuple(LAYER.TOP_GATE if name == "g" else LAYER.GRAPHENE_CONTACT)
 
 
 def test_jofet_dimensions() -> None:
@@ -114,7 +133,7 @@ def test_ports_on_drawn_lead_edges(name: str) -> None:
     c = CELLS[name]()
     for port in c.ports:
         layer = _port_layer(port.name)
-        assert port.layer == c.kcl.layout.layer(*layer)
+        assert tuple(port.layer) == layer
         assert port.port_type == "electrical"
         r = _region(c, layer)
         assert not (r & _probe(port, inward=True)).is_empty(), port.name
@@ -135,11 +154,11 @@ def test_ports_on_cell_boundary(name: str) -> None:
 
 @pytest.mark.parametrize("name", ["jofet", "jofet_gate_access"])
 def test_terminal_order(name: str) -> None:
-    """Cells and their schematic agree on the d, s, g terminal order."""
+    """Cells and their circuit interface agree on the d, s, g terminal order."""
     c = CELLS[name]()
     assert [p.name for p in c.ports] == ["d", "s", "g"]
-    schematic = gf.kcl.factories[name].get_schematic()
-    ports = cast("list[dict[str, str]]", schematic.info["ports"])
+    circuit = c.get_circuit()
+    ports = cast("list[dict[str, str]]", circuit["interface"])
     assert [p["name"] for p in ports] == ["d", "s", "g"]
 
 
@@ -169,6 +188,7 @@ def _jofet_nm(draw: st.DrawFn) -> dict[str, int]:
 
 
 def _um(**nm: int) -> dict[str, Any]:
+    """Return ``nm`` dimensions converted to micrometres."""
     return {name: value * DBU for name, value in nm.items()}
 
 
@@ -193,6 +213,7 @@ def _assert_device(c: Component, dims: dict[str, int]) -> None:
 
 
 def _assert_ports_on_leads(c: Component) -> None:
+    """Assert each port has metal on its inward probe and none outside."""
     for port in c.ports:
         r = _region(c, _port_layer(port.name))
         assert not (r & _probe(port, inward=True)).is_empty(), port.name
@@ -285,7 +306,16 @@ def test_witness_properties(
 def test_witness_matches_gate_access_inside_its_box() -> None:
     """Inside the gate-access bounding box, the witness draws nothing extra."""
     witness, access = jofet_dc_witness(), jofet_gate_access()
-    box = kdb.Region(access.ibbox())
+    bounds = access.dbbox()
+    to_dbu = access.kcl.to_dbu
+    box = kdb.Region(
+        kdb.Box(
+            round(to_dbu(bounds.left)),
+            round(to_dbu(bounds.bottom)),
+            round(to_dbu(bounds.right)),
+            round(to_dbu(bounds.top)),
+        )
+    )
     for layer in (LAYER.GRAPHENE, LAYER.GRAPHENE_CONTACT, LAYER.TOP_GATE):
         assert (
             (_region(witness, layer) & box) ^ (_region(access, layer) & box)
@@ -316,6 +346,7 @@ def test_witness_without_kelvin() -> None:
     ],
 )
 def test_jofet_rejects_invalid_dimensions(kwargs: dict, match: str) -> None:
+    """Off-grid, non-positive or overlapping dimensions are rejected."""
     with pytest.raises(ValueError, match=match):
         jofet(**kwargs)
 
@@ -361,11 +392,15 @@ def test_check_detects_a_channel_short() -> None:
 
 def test_gate_stem_scales_clearance_to_database_units() -> None:
     """The gate stem keeps its physical clearance on a different layout grid."""
-    stem = get_jofet_layer_stack(dbu=0.002).layers["TopGateChannel"].layer
+    stack = get_jofet_layer_stack(dbu=0.002)
+    stem = stack.layers["TopGateChannel"].layer
     assert isinstance(stem, DerivedLayer)
     c = jofet_gate_access()
     contacts = _region(c, LAYER.GRAPHENE_CONTACT)
-    channel = stem.get_shapes(c).merged() & kdb.Region(kdb.Box(-350, -100, 350, 100))
+    geometry = get_level_geometry(c, stack.layers["TopGateChannel"])
+    channel = _region(geometry, LAYER.TOP_GATE) & kdb.Region(
+        kdb.Box(-350, -100, 350, 100)
+    )
     assert channel.separation_check(contacts, 15).is_empty()
     assert not channel.separation_check(contacts, 16).is_empty()
 
@@ -375,7 +410,8 @@ def test_extruded_gate_clears_contacts() -> None:
     level = LAYER_STACK_JOFET.layers["TopGateChannel"]
     assert isinstance(level.layer, DerivedLayer)
     c = jofet_gate_access()
-    low = level.layer.get_shapes(c).merged()
+    geometry = get_level_geometry(c, level)
+    low = _region(geometry, LAYER.TOP_GATE)
     contacts = _region(c, LAYER.GRAPHENE_CONTACT)
     assert not low.is_empty()
     assert (low & contacts).is_empty()

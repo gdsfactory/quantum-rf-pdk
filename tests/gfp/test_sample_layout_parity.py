@@ -9,18 +9,18 @@ and then only by zero-area marker artifacts such as labels.
 
 from __future__ import annotations
 
+import importlib.util
 import json
+import os
 from pathlib import Path
 
 import gdsfactory as gf
 import pytest
-from conftest import import_gfp_module
+from conftest import GFP_REQUIRED_ENV, import_gfp_module
+from gdsfactory.typings import LayerSpec
 
 from qpdk import PDK
 from qpdk.tech import LAYER, NON_METADATA_LAYERS
-
-converter = import_gfp_module("gdsfactoryplus.nyancir_to_dschematic")
-materializer = import_gfp_module("gdsfactoryplus.dschematic_to_gds")
 
 _SAMPLE_DIR = Path(__file__).parents[2] / "qpdk/samples"
 _SAMPLE_STEMS = tuple(
@@ -30,16 +30,67 @@ _SAMPLE_STEMS = tuple(
 )
 _POSITION_TOLERANCE_UM = 1e-6
 _FABRICATION_LAYERS = {tuple(layer) for layer in NON_METADATA_LAYERS}
+_WORK_LAYER = (0, 0)
+
+
+def _require_gfp_sdk(*, allow_module_level: bool = False) -> None:
+    """Skip or fail when no GDSFactory+ SDK can install with gdsfactory 10."""
+    if importlib.util.find_spec("gdsfactoryplus") is not None:
+        return
+    reason = (
+        "GDSFactory+ has no release compatible with gdsfactory 10; "
+        "install a compatible SDK build to run these integration tests"
+    )
+    if os.environ.get(GFP_REQUIRED_ENV) == "1":
+        pytest.fail(reason)
+    pytest.skip(reason, allow_module_level=allow_module_level)
+
+
+_require_gfp_sdk(allow_module_level=True)
+converter = import_gfp_module("gdsfactoryplus.nyancir_to_dschematic")
+materializer = import_gfp_module("gdsfactoryplus.dschematic_to_gds")
+
+
+def _layer_region(component: gf.Component, layer: LayerSpec) -> gf.Component:
+    """Return flattened geometry on one layer as a work-layer component."""
+    layer_tuple = gf.get_layer_tuple(layer)
+    region = gf.Component()
+    polygons = component.get_polygons(merge=True, by="tuple", layers=[layer_tuple]).get(
+        layer_tuple, []
+    )
+    for polygon in polygons:
+        region.add_polygon(polygon, layer=_WORK_LAYER)
+    return region
+
+
+def _region_is_empty(region: gf.Component) -> bool:
+    """Return whether a work-layer region holds no geometry."""
+    return not region.get_polygons(merge=True, layer=_WORK_LAYER)
+
+
+def _xor_region(left: gf.Component, right: gf.Component) -> gf.Component:
+    """Return the geometry where two work-layer regions differ."""
+    return gf.boolean(
+        left,
+        right,
+        operation="xor",
+        layer=_WORK_LAYER,
+        layer1=_WORK_LAYER,
+        layer2=_WORK_LAYER,
+    )
 
 
 def _layer_tuples(cell: gf.Component) -> set[tuple[int, int]]:
-    layout = cell.kcl.layout
-    return {(info.layer, info.datatype) for info in layout.layer_infos()}
+    """Return the layer tuples that carry geometry on a component."""
+    return {(int(layer[0]), int(layer[1])) for layer in cell.get_polygons(by="tuple")}
 
 
-def _port_layer(cell: gf.Component, layer: int) -> tuple[int, int]:
-    info = cell.kcl.layout.get_info(layer)
-    return info.layer, info.datatype
+def _port_layer(port: gf.Port) -> tuple[int, int]:
+    """Return a port's layer as a (layer, datatype) pair."""
+    layer = port.layer
+    if layer is None:
+        raise AssertionError(f"Port {port.name} has no layer")
+    return int(layer[0]), int(layer[1])
 
 
 @pytest.mark.gfp
@@ -78,10 +129,7 @@ def test_sample_layout_matches_pic_yml(stem: str) -> None:
         assert actual.width == port.width, (stem, port.name)
         assert actual.orientation == port.orientation, (stem, port.name)
         assert actual.port_type == port.port_type, (stem, port.name)
-        assert _port_layer(cell, actual.layer) == _port_layer(fallback, port.layer), (
-            stem,
-            port.name,
-        )
+        assert _port_layer(actual) == _port_layer(port), (stem, port.name)
 
     for key, route in json.loads(schematic.read_text()).items():
         if route["type"] != "polyline":
@@ -103,20 +151,18 @@ def test_sample_layout_matches_pic_yml(stem: str) -> None:
             ), (stem, key, side)
 
     for layer in sorted(_layer_tuples(cell) | _layer_tuples(fallback)):
-        actual = gf.kdb.Region(cell.begin_shapes_rec(cell.kcl.layout.layer(*layer)))
-        expected = gf.kdb.Region(
-            fallback.begin_shapes_rec(fallback.kcl.layout.layer(*layer))
+        difference = _xor_region(
+            _layer_region(cell, layer), _layer_region(fallback, layer)
         )
-        difference = actual ^ expected
-        # Label-only layers report a non-empty region with zero area.
-        if difference.area() == 0 and layer not in _FABRICATION_LAYERS:
+        # Label-only layers report non-empty polygons with zero area.
+        if _region_is_empty(difference):
             continue
-        assert difference.is_empty(), (
-            f"{stem}: layer {layer} differs from {stem}.pic.yml "
-            f"(XOR area {difference.area()} dbu²)"
+        area = difference.area(_WORK_LAYER)
+        message = (
+            f"{stem}: layer {layer} differs from {stem}.pic.yml (XOR area {area} um²)"
         )
+        assert layer not in _FABRICATION_LAYERS, message
+        assert area == 0, message
 
-    error = gf.kdb.Region(
-        cell.begin_shapes_rec(cell.kcl.layout.layer(*LAYER.ERROR_PATH))
-    )
-    assert error.is_empty(), f"{stem}: GF+ left error markers behind"
+    error = _layer_region(cell, LAYER.ERROR_PATH)
+    assert _region_is_empty(error), f"{stem}: GF+ left error markers behind"

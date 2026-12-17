@@ -8,7 +8,6 @@ import jax.numpy as jnp
 import numpy as np
 import pytest
 
-from qpdk import PDK
 from qpdk.cells.waveguides import (
     bend_circular,
     coupler_ring as coupler_ring_cell,
@@ -52,26 +51,52 @@ def _layout_path_lengths(**kwargs: float) -> tuple[float, float]:
 
     The lower path is straight along the port axis. The upper path is the
     centre-line length of the conductor layer (area divided by width) minus
-    the lower path.
+    the lower path. The cell covers the default radius and extension; other
+    values assemble the same access geometry from the QPDK primitives.
 
     Returns:
         The lower and upper path lengths in µm.
     """
-    PDK.activate()
-    component = gf.c.coupler_ring(
-        length_x=kwargs.pop("length_x", 20),
-        gap=kwargs.pop("gap", 16),
-        cross_section="cpw",
-        bend=bend_circular,
-        straight=straight_cell,
-        **kwargs,
-    )
-    ports = {port.name: port.dcenter for port in component.ports}
-    lower = ports["o4"][0] - ports["o1"][0]
+    length_x = kwargs.pop("length_x", 20)
+    gap = kwargs.pop("gap", 16)
+    radius = kwargs.pop("radius", None)
+    length_extension = kwargs.pop("length_extension", None)
     width, _ = get_cpw_dimensions("cpw")
-    region = component.get_region(gf.get_layer(LAYER.WG)).merged()
-    centre_line_total = region.area() * component.kcl.dbu**2 / width
-    return lower, centre_line_total - lower
+    if radius is None and length_extension is None:
+        component = coupler_ring_cell(length_x=length_x, gap=gap, cross_section="cpw")
+        ports = {port.name: port.dcenter for port in component.ports}
+        lower = ports["o4"][0] - ports["o1"][0]
+        return lower, component.area(LAYER.WG) / width - lower
+
+    xs = coplanar_waveguide()
+    if radius is None:
+        radius = 100.0
+    if length_extension is None:
+        length_extension = 3.0 + radius
+    bend_radius = radius if xs.radius_min is None else max(radius, xs.radius_min)
+
+    component = gf.Component()
+    right_straight = component << straight_cell(
+        length=length_extension, cross_section=xs
+    )
+    right_bend = component << bend_circular(radius=bend_radius, cross_section=xs)
+    right_bend.movey(gap + width)
+    middle_lower = component << straight_cell(length=length_x, cross_section=xs)
+    middle_lower.move((-length_x, 0.0))
+    middle_upper = component << straight_cell(length=length_x, cross_section=xs)
+    middle_upper.move((-length_x, gap + width))
+    left_straight = component << straight_cell(
+        length=length_extension, cross_section=xs
+    )
+    left_straight.mirror_x(0.0)
+    left_straight.move((-length_x, 0.0))
+    left_bend = component << bend_circular(radius=bend_radius, cross_section=xs)
+    left_bend.mirror_x(0.0)
+    left_bend.movey(gap + width)
+    left_bend.move((-length_x, 0.0))
+    lower = right_straight.ports["o2"].dcenter[0] - left_straight.ports["o2"].dcenter[0]
+    component.flatten()
+    return lower, component.area(LAYER.WG) / width - lower
 
 
 def _model_path_lengths(
@@ -103,7 +128,6 @@ class TestCouplerRingAccessLengths:
     @staticmethod
     def test_default_cell_lengths() -> None:
         """The default cell has a 226 µm lower and about 334.16 µm upper path."""
-        PDK.activate()
         ports = {port.name: port.dcenter for port in coupler_ring_cell().ports}
         assert ports["o4"][0] - ports["o1"][0] == pytest.approx(226.0, abs=1e-6)
         assert _model_path_lengths() == pytest.approx((226.0, 334.1593), abs=0.01)
@@ -273,6 +297,6 @@ class TestCPWCouplingCapacitance:
     @staticmethod
     def test_missing_etch_section_raises() -> None:
         """Test that a cross-section without an etch section raises ValueError."""
-        xs = gf.cross_section.cross_section(width=10.0)
+        xs = gf.cross_section.cross_section(width=10.0, domain="electrical")
         with pytest.raises(ValueError, match="etch"):
             cpw_cpw_coupling_capacitance(5e9, length=100.0, gap=5.0, cross_section=xs)

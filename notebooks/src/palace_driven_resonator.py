@@ -31,7 +31,7 @@
 # ````{only} html
 # ```{mermaid}
 # flowchart TB
-#     A["Layout<br>(resonator_coupled, S-bend feeds)"]
+#     A["Layout<br>(resonator_coupled, CPW feeds)"]
 #     B["FEM regions<br>(M1_ETCH mask to conductor)"]
 #     C["Sapphire / aluminium / vacuum stack"]
 #     D["Driven setup and mesh<br>(gsim, Gmsh)"]
@@ -100,9 +100,9 @@ import klayout.db as kdb
 import matplotlib.pyplot as plt
 import matplotlib_inline
 import numpy as np
-from gsim.common.stack import Layer, LayerStack
-from gsim.common.stack.materials import MATERIALS_DB
-from gsim.palace import DrivenSim, SParams, load_sparams, plot_fields_2d
+from gsim.common.stack import Layer, LayerStack  # pyrefly: ignore[missing-import]
+from gsim.common.stack.materials import MATERIALS_DB  # pyrefly: ignore[missing-import]
+from gsim.palace import DrivenSim, SParams, load_sparams, plot_fields_2d  # pyrefly: ignore[missing-import]
 from matplotlib import font_manager
 from scipy.optimize import curve_fit
 
@@ -115,7 +115,7 @@ from qpdk.models.constants import c_0
 from qpdk.models.cpw import cpw_epsilon_eff, get_cpw_dimensions
 from qpdk.simulation import FEM_LAYERS, to_fem_regions
 from qpdk.simulation.palace_run import verify_port_connectivity
-from qpdk.tech import LAYER, route_bundle_sbend_cpw
+from qpdk.tech import LAYER
 
 PDK.activate()
 
@@ -186,8 +186,8 @@ logger.info(f"ε_eff = {eps_eff:.3f}, quarter-wave length {RESONATOR_LENGTH:.1f}
 #
 # The layout is the {func}`~qpdk.cells.resonator_coupled` cell: a meandering
 # quarter-wave resonator below a short coupling section of the feedline. Two
-# S-bends (``qpdk.tech.route_bundle_sbend_cpw``) lift each feed end clear of the
-# resonator, and the CPW cross-section carries airbridges every 150 µm
+# CPW routes (`gf.route` with `gf.route_spine`) lift each feed end clear of the
+# resonator, with airbridges every 150 µm
 # (``qpdk.cells.airbridge.cpw_with_airbridges``). Each feed ends in a
 # straight stub with an etched cap, where the CPW port goes. A ``SIM_AREA``
 # rectangle bounds the substrate and vacuum volumes.
@@ -195,15 +195,15 @@ logger.info(f"ε_eff = {eps_eff:.3f}, quarter-wave length {RESONATOR_LENGTH:.1f}
 # - The far end of the meander is not etched, so the resonator trace meets the
 #   ground plane there. This is the short.
 # - ``feed_o1`` and ``feed_o2`` are the two ports.
-# - The resonator, the S-bends and the feed stubs all sit inside one box, which
-#   keeps the model compact.
+# - The resonator, the CPW routes and the feed stubs all sit inside one box,
+#   which keeps the model compact.
 
 # %%
 RESONATOR_MEANDERS = 4
 COUPLING_LENGTH = 200.0  # µm
 COUPLING_GAP = 10.0  # µm, edge to edge
-FEED_DX = 150.0  # µm, horizontal run of each S-bend
-FEED_DY = 60.0  # µm, vertical offset of each S-bend
+FEED_DX = 150.0  # µm, horizontal run of each CPW route
+FEED_DY = 60.0  # µm, vertical offset of each CPW route
 FEED_STUB = 100.0  # µm, straight CPW at each port
 ETCH_CAP = 10.0  # µm of etch behind each port
 GROUND_MARGIN = 300.0  # µm of ground plane around the layout
@@ -218,7 +218,7 @@ def resonator_sim_component(
     coupling_gap: float = COUPLING_GAP,
     ground_margin: float = GROUND_MARGIN,
 ) -> gf.Component:
-    """Coupled quarter-wave resonator with S-bend feeds and a simulation area.
+    """Coupled quarter-wave resonator with CPW feeds and a simulation area.
 
     Args:
         length: Resonator length in µm.
@@ -249,11 +249,16 @@ def resonator_sim_component(
     ))
     right.dmove((right_coupling.x + FEED_DX, right_coupling.y + FEED_DY))
 
-    route_bundle_sbend_cpw(
+    gf.route(
         c,
-        [left.ports["o2"], right.ports["o1"]],
-        [left_coupling, right_coupling],
-        cross_section=cpw_with_airbridges(
+        [
+            gf.Spine(gf.route_spine(start, finish), start, finish)
+            for start, finish in (
+                (left.ports["o2"], left_coupling),
+                (right.ports["o1"], right_coupling),
+            )
+        ],
+        cpw_with_airbridges(
             airbridge_spacing=AIRBRIDGE_SPACING, airbridge_padding=AIRBRIDGE_PADDING
         ),
     )
@@ -263,8 +268,13 @@ def resonator_sim_component(
         cap = c << straight(length=ETCH_CAP, cross_section="etch")
         cap.connect("o1", port, allow_layer_mismatch=True)
 
-    c.kdb_cell.shapes(gf.get_layer(LAYER.SIM_AREA)).insert(
-        c.bbox().enlarged(ground_margin, ground_margin)
+    bbox = c.bbox()
+    c.add_rectangle(
+        LAYER.SIM_AREA,
+        bbox.left - ground_margin,
+        bbox.bottom - ground_margin,
+        bbox.right + ground_margin,
+        bbox.top + ground_margin,
     )
     short = res.ports["resonator_o2"]
     c.info["resonator_length"] = res.cell.info["length"]
@@ -303,15 +313,28 @@ component.plot()
 # two islands (ground and feedline), both feed ports sit on the feedline, and the
 # resonator's far end sits on the ground island.
 
+
 # %%
-without_bridges = component.remove_layers([LAYER.AB_DRAW, LAYER.AB_VIA])
+def _layer_region(component: gf.Component, layer: tuple[int, int]) -> kdb.Region:
+    """Return a flattened layer's geometry as a merged KLayout region."""
+    dbu = float(component.kcl.dbu)
+    region = kdb.Region()
+    polygons = component.get_polygons(by="tuple", layers=[layer]).get(layer, [])
+    for polygon in polygons:
+        points = [
+            kdb.Point(round(float(x) / dbu), round(float(y) / dbu)) for x, y in polygon
+        ]
+        if len(points) > 1 and points[0] == points[-1]:
+            points.pop()
+        region.insert(kdb.Polygon(points))
+    return region.merged()
+
+
+without_bridges = component.copy()
+without_bridges.remove_layers([LAYER.AB_DRAW, LAYER.AB_VIA])
 regions = to_fem_regions(without_bridges)
 
-metal = kdb.Region(
-    regions.kdb_cell.begin_shapes_rec(
-        regions.kdb_cell.layout().layer(*FEM_LAYERS["SUPERCONDUCTOR"])
-    )
-).merged()
+metal = _layer_region(regions, FEM_LAYERS["SUPERCONDUCTOR"])
 islands = list(metal)
 assert len(islands) == 2, f"expected ground and feedline, got {len(islands)} islands"
 
@@ -683,7 +706,7 @@ else:
 # %% [markdown]
 # ## Summary
 #
-# - {func}`~qpdk.cells.resonator_coupled`, S-bend feeds with airbridges and a
+# - {func}`~qpdk.cells.resonator_coupled`, CPW feeds with airbridges and a
 #   ``SIM_AREA`` box give a compact layout, and
 #   {func}`~qpdk.simulation.to_fem_regions` turns its ``M1_ETCH`` mask into
 #   conductor geometry. The airbridges are dropped in the conversion.

@@ -1,4 +1,4 @@
-r"""Flux-driven Josephson parametric amplifier (JPA) components.
+r"""Flux-driven Josephson parametric amplifier (JPA) components for gdsfactory 10.
 
 A flux-driven JPA is a :math:`\lambda/4` CPW resonator used in reflection:
 its open end is capacitively coupled to a single feed line and its far end is
@@ -16,29 +16,78 @@ References:
 
 from __future__ import annotations
 
+import math
 from functools import partial
 
 import gdsfactory as gf
-from gdsfactory.component import Component
+from gdsfactory.component import Component, Instance
 from gdsfactory.typings import ComponentSpec, CrossSectionSpec
-from kfactory import kdb
-from kfactory.conf import CheckInstances
 
-from qpdk.cells._schematic import squid_termination_schematic
 from qpdk.cells.capacitor import interdigital_capacitor
 from qpdk.cells.junction import josephson_junction, squid_junction
 from qpdk.cells.resonator import resonator
+from qpdk.cells.transmon import _apply_affine, _open_ring
 from qpdk.cells.waveguides import bend_circular, straight, straight_shorted
-from qpdk.tech import LAYER, get_etch_section
+from qpdk.tech import LAYER, _resolve_cross_section, _resolve_layer, get_etch_section
 
 __all__ = ["cpw_jpa", "squid_termination"]
 
 
-@gf.cell(
-    check_instances=CheckInstances.IGNORE,
-    tags=["junctions", "terminations"],
-    schematic_function=squid_termination_schematic,
-)
+def _round_to_nm(value: float) -> float:
+    """Round a length in µm to the nearest nanometre, ties away from zero."""
+    return math.copysign(math.floor(abs(value) * 1000 + 0.5) / 1000, value)
+
+
+def _polygon_bounds(
+    points: list[tuple[float, float]],
+) -> tuple[float, float, float, float]:
+    """Return xmin, xmax, ymin and ymax of a polygon in µm."""
+    xs = [float(x) for x, _ in points]
+    ys = [float(y) for _, y in points]
+    return min(xs), max(xs), min(ys), max(ys)
+
+
+def _patch_boxes(
+    junction: Component,
+    transform: tuple[float, float, bool, float, float],
+) -> list[tuple[float, float, float, float]]:
+    """Return bounding boxes of the merged JJ_PATCH contacts under a transform."""
+    layer = _resolve_layer(LAYER.JJ_PATCH)
+    polygons = junction.get_polygons(by="tuple").get(layer, [])
+    if not polygons:
+        return []
+    patches = gf.Component()
+    for polygon in polygons:
+        points = [
+            (round(x, 3), round(y, 3))
+            for x, y in (
+                _apply_affine(vertex, transform) for vertex in _open_ring(polygon)
+            )
+        ]
+        patches.add_polygon(points, layer=layer)
+    merged = gf.merge(patches, layer=layer)
+    return [_polygon_bounds(polygon) for polygon in merged.polygons(layer)]
+
+
+def _rotate_45(point: tuple[float, float]) -> tuple[float, float]:
+    """Rotate a point counterclockwise by 45 degrees about the origin."""
+    scale = math.sqrt(0.5)
+    x, y = point
+    return (x - y) * scale, (x + y) * scale
+
+
+def _termination_xmax(termination_ref: Instance) -> float:
+    """Return the rotated SQUID bbox right edge in the world frame."""
+    cell = termination_ref.cell
+    if "squid_bbox_xmax" in cell.info:
+        origin_x, _ = termination_ref.origin
+        if termination_ref.angle % 360 == 0 and not termination_ref.mirrored:
+            bbox_xmax = origin_x + float(cell.info["squid_bbox_xmax"])
+            return max(bbox_xmax, termination_ref.dxmax)
+    return termination_ref.dxmax
+
+
+@gf.cell(tags=["junctions", "terminations"])
 def squid_termination(
     length: float = 10.0,
     cross_section: CrossSectionSpec = "cpw",
@@ -88,45 +137,75 @@ def squid_termination(
             lies wholly over the pocket.
     """
     c = Component()
-    xs = gf.get_cross_section(cross_section)
+    xs = _resolve_cross_section(cross_section)
     etch_section = get_etch_section(xs)
     pocket_width = xs.width + 2 * etch_section.width
 
-    lead_ref = c << straight(length=length, cross_section=cross_section)
+    lead_ref = c << straight(length=length, cross_section=xs)
 
     junction = gf.get_component(junction_spec)
-    squid_ref = c << junction
-    squid_ref.dcplx_trans *= kdb.DCplxTrans(1, 45, False, 0, 0)
-    squid_ref.dcenter = (0.0, 0.0)
+    junction_polygons = junction.get_polygons(by="tuple")
+    points = [
+        point
+        for polygons in junction_polygons.values()
+        for polygon in polygons
+        for point in polygon
+    ]
+    if not points:
+        raise ValueError(
+            "junction_spec must have JJ_PATCH contacts on both sides of its "
+            "centre after the 45° rotation."
+        )
+    local_xmin = min(point[0] for point in points)
+    local_xmax = max(point[0] for point in points)
+    local_ymin = min(point[1] for point in points)
+    local_ymax = max(point[1] for point in points)
+    rotated_bounds = [
+        _rotate_45(point)
+        for point in (
+            (local_xmin, local_ymin),
+            (local_xmax, local_ymin),
+            (local_xmin, local_ymax),
+            (local_xmax, local_ymax),
+        )
+    ]
+    rotated_xmin = min(point[0] for point in rotated_bounds)
+    rotated_xmax = max(point[0] for point in rotated_bounds)
+    rotated_ymin = min(point[1] for point in rotated_bounds)
+    rotated_ymax = max(point[1] for point in rotated_bounds)
+    center_x = (rotated_xmin + rotated_xmax) / 2
+    center_y = (rotated_ymin + rotated_ymax) / 2
+    centered_tx = _round_to_nm(-center_x)
+    centered_ty = _round_to_nm(-center_y)
+    centered_transform = (1.0, 45.0, False, centered_tx, centered_ty)
 
     # The lead has no JJ_PATCH shapes, so these are the SQUID contacts.
-    patches = kdb.Region(c.begin_shapes_rec(gf.get_layer(LAYER.JJ_PATCH)))
-    boxes = [patch.bbox().to_dtype(c.kcl.dbu) for patch in patches.merged()]
-    lead_side = [box.center().x for box in boxes if box.center().x < 0]
-    ground_side = [box.center().x for box in boxes if box.center().x > 0]
+    boxes = _patch_boxes(junction, centered_transform)
+    lead_side = [box for box in boxes if (box[0] + box[1]) / 2 < 0]
+    ground_side = [box for box in boxes if (box[0] + box[1]) / 2 > 0]
     if not lead_side or not ground_side:
         raise ValueError(
             "junction_spec must have JJ_PATCH contacts on both sides of its "
             "centre after the 45° rotation."
         )
     if any(
-        box.center().x < 0 and max(abs(box.top), abs(box.bottom)) > xs.width / 2
+        (box[0] + box[1]) / 2 < 0 and max(abs(box[2]), abs(box[3])) > xs.width / 2
         for box in boxes
     ):
         raise ValueError(
             "The lead-side JJ_PATCH contacts of junction_spec extend beyond the "
             f"centre conductor width ({xs.width} µm), so some would float."
         )
-    lead_contact_x = sum(lead_side) / len(lead_side)
+    lead_contact_x = sum((box[0] + box[1]) / 2 for box in lead_side) / len(lead_side)
     junction_gap = gf.snap.snap_to_grid(
-        sum(ground_side) / len(ground_side) - lead_contact_x
+        sum((box[0] + box[1]) / 2 for box in ground_side) / len(ground_side)
+        - lead_contact_x
     )
     shift = length - lead_contact_x
-    squid_ref.dmove((shift, 0.0))
     if any(
-        box.left + shift >= length
-        if box.center().x < 0
-        else box.right + shift <= length + junction_gap
+        box[0] + shift >= length
+        if (box[0] + box[1]) / 2 < 0
+        else box[1] + shift <= length + junction_gap
         for box in boxes
     ):
         raise ValueError(
@@ -135,29 +214,51 @@ def squid_termination(
             "that every patch reaches the lead or the ground plane."
         )
 
-    pocket = gf.c.rectangle(size=(junction_gap, pocket_width), layer=etch_section.layer)
+    final_tx = centered_tx + shift
+    final_ty = centered_ty
+    # Keep the SQUID as an exact reference so the v10 hierarchy and netlist
+    # survive the non-Manhattan placement.
+    c.add_ref_off_grid(
+        junction,
+        x=final_tx,
+        y=final_ty,
+        angle=45.0,
+        reflection=False,
+        mag=1.0,
+    )
+
+    pocket = gf.c.rectangle(
+        size=(junction_gap, pocket_width),
+        layer=_resolve_layer(etch_section.layer),
+    )
     pocket_ref = c << pocket
     pocket_ref.dmove((length, -pocket_width / 2))
 
     # Port widths must be an even number of database units.
-    port_width = 2 * round(squid_ref.size_info.height / (2 * c.kcl.dbu)) * c.kcl.dbu
+    dbu = c.kcl.dbu
+    height = rotated_ymax - rotated_ymin
+    port_width = 2 * round(height / (2 * dbu)) * dbu
     c.add_port("o1", port=lead_ref.ports["o1"])
     c.add_port(
         name="squid",
-        center=squid_ref.dcenter,
+        center=(
+            _round_to_nm(center_x + final_tx),
+            _round_to_nm(center_y + final_ty),
+        ),
         width=port_width,
         orientation=0,
-        layer=LAYER.JJ_AREA,
+        layer=_resolve_layer(LAYER.JJ_AREA),
         port_type="placement",
     )
     c.info["length"] = length
     c.info["pocket_width"] = pocket_width
     c.info["junction_gap"] = junction_gap
-    c.info["loop_area"] = junction.settings.get("loop_area")
+    c.info["loop_area"] = junction.settings.get("loop_area", None)
+    c.info["squid_bbox_xmax"] = _round_to_nm(rotated_xmax + final_tx)
     return c
 
 
-@gf.cell(check_instances=CheckInstances.IGNORE, tags=["resonators", "junctions"])
+@gf.cell(tags=["resonators", "junctions"])
 def cpw_jpa(
     length: float = 4680.0,
     meanders: int = 6,
@@ -214,7 +315,7 @@ def cpw_jpa(
                      │  meander     │
         o1 ──║║──────┘  λ/4 line    │
             Cc                      │
-                     ┌──────────────┘   ┬ pump short
+                     ┌──────────────┐   ┬ pump short
                      └──────── X  ║ │
                                   ║ │
                                   ║ │
@@ -233,6 +334,8 @@ def cpw_jpa(
         termination_spec: One-port SQUID termination, see
             :func:`squid_termination`. It must provide a ``squid`` port and
             the ``length``, ``pocket_width`` and ``loop_area`` info entries.
+            The optional ``squid_bbox_xmax`` info entry gives the rotated SQUID
+            bounding-box right edge used to place the pump.
         pump_length: Length of the pump CPW line in µm.
         pump_gap: Width in µm of the ground-plane strip between the
             ground-side SQUID contacts and the pump line slot.
@@ -246,7 +349,7 @@ def cpw_jpa(
         ValueError: If ``length`` does not exceed the termination lead length.
     """
     c = Component()
-    xs = gf.get_cross_section(cross_section)
+    xs = _resolve_cross_section(cross_section)
 
     termination = gf.get_component(termination_spec, cross_section=cross_section)
     resonator_length = length - termination.info["length"]
@@ -256,9 +359,8 @@ def cpw_jpa(
             f"({termination.info['length']})."
         )
 
-    capacitor_ref = c << gf.get_component(
-        coupling_capacitor_spec, cross_section=cross_section
-    )
+    capacitor = gf.get_component(coupling_capacitor_spec, cross_section=cross_section)
+    capacitor_ref = c << capacitor
     resonator_ref = c << resonator(
         length=resonator_length,
         meanders=meanders,
@@ -276,24 +378,29 @@ def cpw_jpa(
     # the resonator, from below the termination; the meander lies above.
     squid_port = termination_ref.ports["squid"]
     pump_axis_x = (
-        termination_ref.dxmax + pump_gap + get_etch_section(xs).width + xs.width / 2
+        _termination_xmax(termination_ref)
+        + pump_gap
+        + get_etch_section(xs).width
+        + xs.width / 2
     )
     pump_ref = c << straight_shorted(length=pump_length, cross_section=cross_section)
-    pump_ref.dcplx_trans = kdb.DCplxTrans(
-        1, 90, False, pump_axis_x, squid_port.dy + pump_offset
-    ) * kdb.DCplxTrans(-pump_length, 0)
+    pump_ref.rotate(90)
+    pump_ref.move((
+        pump_axis_x,
+        squid_port.dy + pump_offset - pump_length,
+    ))
 
     c.add_port("o1", port=capacitor_ref.ports["o1"])
     c.add_port("o2", port=pump_ref.ports["o1"])
 
-    capacitor_settings = capacitor_ref.cell.settings
+    capacitor_settings = capacitor.settings
     c.info["length"] = length
-    c.info["cross_section"] = xs.name
+    c.info["cross_section"] = xs.name.rsplit(".", 1)[-1]
     c.info["resonator_type"] = "quarter_wave"
-    c.info["coupling_fingers"] = capacitor_settings.get("fingers")
-    c.info["coupling_finger_length"] = capacitor_settings.get("finger_length")
-    c.info["coupling_finger_gap"] = capacitor_settings.get("finger_gap")
-    c.info["coupling_thickness"] = capacitor_settings.get("thickness")
+    c.info["coupling_fingers"] = capacitor_settings.get("fingers", None)
+    c.info["coupling_finger_length"] = capacitor_settings.get("finger_length", None)
+    c.info["coupling_finger_gap"] = capacitor_settings.get("finger_gap", None)
+    c.info["coupling_thickness"] = capacitor_settings.get("thickness", None)
     c.info["squid_loop_area"] = termination.info["loop_area"]
     c.info["pump_gap"] = pump_gap
     c.info["pump_offset"] = pump_offset

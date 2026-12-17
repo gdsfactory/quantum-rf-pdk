@@ -126,6 +126,7 @@ from typing import Any
 
 import gdsfactory as gf
 import numpy as np
+from gdsfactory.technology import LayerLevel
 from gplugins.elmer import run_capacitive_simulation_elmer
 from matplotlib import font_manager, pyplot as plt
 from matplotlib.patches import Patch, Polygon as MplPolygon
@@ -202,6 +203,16 @@ except ImportError:
 
 
 # %%
+def _expanded_bounds(bounds: Any, margin: float) -> tuple[float, float, float, float]:
+    """Return left, bottom, right and top of bounds grown by margin."""
+    return (
+        bounds.left - margin,
+        bounds.bottom - margin,
+        bounds.right + margin,
+        bounds.top + margin,
+    )
+
+
 @gf.cell
 def interdigital_capacitor_for_elmer(
     fingers: int = 4,
@@ -245,24 +256,27 @@ def interdigital_capacitor_for_elmer(
 
     c.flatten()
     device = c.bbox()
-    ground_inner = device.enlarged(ground_clearance, ground_clearance)
-    ground_outer = device.enlarged(ground_outer_pad, ground_outer_pad)
-    domain = device.enlarged(domain_pad, domain_pad)
-    ground_sections = (
-        (
-            ground_outer.left,
-            ground_outer.bottom,
-            ground_outer.right,
-            ground_inner.bottom,
-        ),
-        (ground_outer.left, ground_inner.top, ground_outer.right, ground_outer.top),
-        (ground_outer.left, ground_inner.bottom, ground_inner.left, ground_inner.top),
-        (ground_inner.right, ground_inner.bottom, ground_outer.right, ground_inner.top),
+    inner_left, inner_bottom, inner_right, inner_top = _expanded_bounds(
+        device, ground_clearance
     )
-    for section in ground_sections:
-        c.kdb_cell.shapes(gf.get_layer(LAYER.M1_DRAW)).insert(gf.kdb.DBox(*section))
-    c.kdb_cell.shapes(gf.get_layer(LAYER.SIM_AREA)).insert(domain)
-    c.kdb_cell.shapes(gf.get_layer(LAYER.M1_ETCH)).insert(domain)
+    outer_left, outer_bottom, outer_right, outer_top = _expanded_bounds(
+        device, ground_outer_pad
+    )
+    domain_left, domain_bottom, domain_right, domain_top = _expanded_bounds(
+        device, domain_pad
+    )
+    ground_sections = (
+        (outer_left, outer_bottom, outer_right, inner_bottom),
+        (outer_left, inner_top, outer_right, outer_top),
+        (outer_left, inner_bottom, inner_left, inner_top),
+        (inner_right, inner_bottom, outer_right, inner_top),
+    )
+    for x0, y0, x1, y1 in ground_sections:
+        c.add_rectangle(LAYER.M1_DRAW, x0, y0, x1, y1)
+    c.add_rectangle(
+        LAYER.SIM_AREA, domain_left, domain_bottom, domain_right, domain_top
+    )
+    c.add_rectangle(LAYER.M1_ETCH, domain_left, domain_bottom, domain_right, domain_top)
     return c
 
 
@@ -270,11 +284,17 @@ component = interdigital_capacitor_for_elmer()
 colors = plt.rcParams["axes.prop_cycle"].by_key()["color"]
 ground_color, signal_color = colors[:2]
 metal_shapes = []
-for polygon in component.get_polygons(by="name", layers=[LAYER.M1_DRAW])["M1_DRAW"]:
-    metal = polygon.to_dtype(component.kcl.dbu)
-    vertices = [(point.x, point.y) for point in metal.each_point_hull()]
+draw_polygons = component.get_polygons(by="tuple", layers=[LAYER.M1_DRAW]).get(
+    gf.get_layer_tuple(LAYER.M1_DRAW), []
+)
+for polygon in draw_polygons:
+    vertices = [(float(x), float(y)) for x, y in polygon]
+    lower = np.min(vertices, axis=0)
+    upper = np.max(vertices, axis=0)
     is_signal = any(
-        metal.bbox().contains(gf.kdb.DPoint(*port.center)) for port in component.ports
+        lower[0] <= port.center[0] <= upper[0]
+        and lower[1] <= port.center[1] <= upper[1]
+        for port in component.ports
     )
     metal_shapes.append((vertices, is_signal))
 
@@ -347,14 +367,27 @@ print(f"Terminals: {[port.name for port in component.ports]}")
 SUBSTRATE_DOMAIN_UM = 60.0
 VACUUM_DOMAIN_UM = 40.0
 
-layer_stack = LAYER_STACK.model_copy(deep=True)
-layer_stack.layers = {
-    name: layer_stack.layers[name] for name in ("M1", "Substrate", "Vacuum")
-}
-layer_stack.layers["Substrate"].zmin = -SUBSTRATE_DOMAIN_UM
-layer_stack.layers["Substrate"].thickness = SUBSTRATE_DOMAIN_UM
-layer_stack.layers["Vacuum"].zmin = 0.0
-layer_stack.layers["Vacuum"].thickness = VACUUM_DOMAIN_UM
+layer_stack = LAYER_STACK.filter(("M1", "Substrate", "Vacuum"))
+substrate = layer_stack.layers["Substrate"]
+layer_stack.layers["Substrate"] = LayerLevel(
+    name=substrate.name,
+    layer=substrate.layer,
+    thickness=SUBSTRATE_DOMAIN_UM,
+    zmin=-SUBSTRATE_DOMAIN_UM,
+    material=substrate.material,
+    mesh_order=substrate.mesh_order,
+    background=substrate.background,
+)
+vacuum = layer_stack.layers["Vacuum"]
+layer_stack.layers["Vacuum"] = LayerLevel(
+    name=vacuum.name,
+    layer=vacuum.layer,
+    thickness=VACUUM_DOMAIN_UM,
+    zmin=0.0,
+    material=vacuum.material,
+    mesh_order=vacuum.mesh_order,
+    background=vacuum.background,
+)
 
 material_spec = material_properties
 

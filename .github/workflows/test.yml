@@ -149,7 +149,7 @@ jobs:
           path: htmlcov
   upload-coverage:
     needs: [test-code, test-palace]
-    if: ${{ !cancelled() && needs.test-code.result == 'success' && needs.test-palace.result == 'success' }}
+    if: ${{ !cancelled() && needs.test-code.result == 'success' && (needs.test-palace.result == 'success' || needs.test-palace.result == 'skipped') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -222,6 +222,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          lfs: true
           persist-credentials: false
       - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
         with:
@@ -229,10 +230,41 @@ jobs:
           python-version: "3.13"
       - name: Test gdsfactory 10 migration slice
         working-directory: migration/gf10
-        run: uv run --locked --python 3.13 pytest -q
+        run: uv run --project ../.. --locked --python 3.13 --extra models --extra fem pytest -q
+      - name: Build root package
+        run: uv build --wheel
+      - name: Smoke test root package wheel
+        env:
+          SMOKE_DIR: ${{ runner.temp }}/qpdk-wheel-smoke
+        run: |
+          mkdir -p "$SMOKE_DIR"
+          uv export --locked --no-dev --no-emit-project --no-hashes -o "$SMOKE_DIR/requirements.txt"
+          uv venv "$SMOKE_DIR/venv" --python 3.13
+          uv pip install --python "$SMOKE_DIR/venv/bin/python" --quiet \
+            -r "$SMOKE_DIR/requirements.txt" dist/qpdk-*.whl
+          uv pip check --python "$SMOKE_DIR/venv/bin/python"
+          cd "$SMOKE_DIR"
+          "$SMOKE_DIR/venv/bin/python" -I - <<'PY'
+          import sys
+          from pathlib import Path
+
+          import gdsfactory as gf
+
+          import qpdk
+
+          assert Path(qpdk.__file__).is_relative_to(Path(sys.prefix))
+          assert any(key.rsplit(".", 1)[-1] == "straight" for key in qpdk.PDK.cells)
+          qpdk.PDK.activate()
+          gf.open_store(Path.cwd() / "store.gdsf")
+          straight = qpdk.cells.straight()
+          gds_path = Path.cwd() / "straight.gds"
+          straight.write_gds(gds_path)
+          assert gds_path.is_file()
+          PY
   test-gdsfactoryplus:
     runs-on: ubuntu-latest
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+    # Root uv.lock has no gdsfactoryplus until it supports gdsfactory 10.
+    if: ${{ vars.QPDK_ENABLE_GFP == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -254,11 +286,8 @@ jobs:
     runs-on: ubuntu-latest
     name: GDSFactory+ test result
     needs: [test-gdsfactoryplus]
-    # always() suppresses the implicit success(), so the fork gate alone decides:
-    # on fork PRs this job is skipped, which makes the required check neutral
-    # ("skipped") for branch protection; on the main repo it must run, and the
-    # check below then fails on any failed, cancelled or skipped test job.
-    if: ${{ always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    # Root uv.lock has no gdsfactoryplus until it supports gdsfactory 10.
+    if: ${{ always() && vars.QPDK_ENABLE_GFP == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
     steps:
       - name: Check GDSFactory+ test result
         run: |
@@ -531,6 +560,8 @@ jobs:
   test-palace:
     timeout-minutes: 20
     runs-on: ubuntu-24.04
+    # Root uv.lock has no gsim until it supports gdsfactory 10.
+    if: ${{ vars.QPDK_ENABLE_GSIM == 'true' }}
     env:
       MPLBACKEND: Agg
       OMP_NUM_THREADS: "1"

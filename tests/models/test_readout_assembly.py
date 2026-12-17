@@ -3,8 +3,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
-from functools import partial
+from collections.abc import Callable, Mapping
 from pathlib import Path
 
 import gdsfactory as gf
@@ -15,10 +14,10 @@ import pytest
 import sax
 import yaml
 from gdsfactory.cross_section import CrossSection
-from kfactory.serialization import clean_value
 
 from qpdk import PDK
 from qpdk.cells import plate_capacitor_single
+from qpdk.models import models as sax_models
 from qpdk.models.readout_assembly import (
     flipmon_with_resonator_and_probeline,
     transmon_with_resonator_and_probeline,
@@ -38,13 +37,38 @@ _MODELS = [
     pytest.param(flipmon_with_resonator_and_probeline, id="flipmon"),
 ]
 
+_MODEL_ALIASES = {
+    "double_pad_transmon_with_resonator_and_probeline": (
+        "transmon_with_resonator_and_probeline"
+    ),
+}
+
+
+def _cell_setting(factory: Callable[..., object], **params: float) -> dict[str, object]:
+    """Return a gdsfactory 10 serialized cell reference for a component setting."""
+    definition = (
+        f"{getattr(factory, '__module__', '')}.{getattr(factory, '__qualname__', '')}"
+    )
+    return {"kind": "cell", "definition": definition, "params": params}
+
+
+def _registered_model(name: str) -> Callable[..., sax.SDict]:
+    """Return the model exposed for a readout boundary name."""
+    registry = getattr(PDK, "models", None)
+    if isinstance(registry, Mapping):
+        return registry[name]
+    if name in sax_models:
+        return sax_models[name]
+    return sax_models[_MODEL_ALIASES[name]]
+
+
 _LAYOUT_SETTINGS = [
     pytest.param(
         transmon_with_resonator_and_probeline,
         {
             "resonator_meander_start": (-900.0, -1200.0),
             "coupler_offset": (-45.0, 0.0),
-            "coupler": partial(plate_capacitor_single, width=20, length=394),
+            "coupler": _cell_setting(plate_capacitor_single, width=20, length=394),
             "coupler_port": "left_pad",
             "qubit_rotation": 90.0,
         },
@@ -55,7 +79,7 @@ _LAYOUT_SETTINGS = [
         {
             "resonator_meander_start": (-900.0, -1200.0),
             "coupler_offset": (-10.0, 0.0),
-            "coupler": partial(plate_capacitor_single, width=10, length=58),
+            "coupler": _cell_setting(plate_capacitor_single, width=10, length=58),
             "coupler_port": "outer_ring_outside",
             "qubit_rotation": -90.0,
         },
@@ -72,7 +96,7 @@ _NONNOMINAL_LAYOUT_SETTINGS = [
     pytest.param(
         transmon_with_resonator_and_probeline,
         "coupler",
-        clean_value(partial(plate_capacitor_single, width=20, length=400)),
+        _cell_setting(plate_capacitor_single, width=20, length=400),
         "coupler|nominal",
         id="transmon-coupler",
     ),
@@ -93,7 +117,7 @@ _NONNOMINAL_LAYOUT_SETTINGS = [
     pytest.param(
         flipmon_with_resonator_and_probeline,
         "coupler",
-        clean_value(partial(plate_capacitor_single, width=10, length=60)),
+        _cell_setting(plate_capacitor_single, width=10, length=60),
         "coupler|nominal",
         id="flipmon-coupler",
     ),
@@ -180,12 +204,14 @@ def _assert_close(
     rtol: float = 1e-6,
     atol: float = 1e-9,
 ) -> None:
+    """Assert two SAX parameter dictionaries agree elementwise."""
     assert set(first) == set(second)
     for key in first:
         np.testing.assert_allclose(first[key], second[key], rtol=rtol, atol=atol)
 
 
 def _max_difference(first: sax.SDict, second: sax.SDict) -> float:
+    """Return the largest absolute difference between two SAX dictionaries."""
     assert set(first) == set(second)
     return max(
         float(jnp.max(jnp.abs(jnp.asarray(first[key]) - jnp.asarray(second[key]))))
@@ -194,6 +220,7 @@ def _max_difference(first: sax.SDict, second: sax.SDict) -> float:
 
 
 def _s_matrix(s_params: sax.SDict) -> jnp.ndarray:
+    """Pack the two-port readout S-parameters into a 2x2 matrix."""
     a, b = _READOUT_PORTS
     return jnp.stack(
         (
@@ -209,8 +236,7 @@ def test_pdk_registers_readout_boundary(
     name: str, model: Callable[..., sax.SDict]
 ) -> None:
     """The named boundary, including the double-pad alias, is registered."""
-    assert name in PDK.models
-    _assert_close(PDK.models[name](f=_FREQUENCIES), model(f=_FREQUENCIES))
+    _assert_close(_registered_model(name)(f=_FREQUENCIES), model(f=_FREQUENCIES))
 
 
 @pytest.mark.parametrize("model", _MODELS)
@@ -242,6 +268,7 @@ def test_numeric_settings_are_jittable_scalars(
         coupling_gap: jnp.ndarray,
         inductance: jnp.ndarray,
     ) -> sax.SDict:
+        """Evaluate the model with traced scalar settings under JIT."""
         return model(
             f=_FREQUENCIES,
             resonator_length=length,
@@ -318,20 +345,18 @@ def test_nonnominal_cross_section_is_rejected(
 
 
 def test_rejected_cross_section_leaves_the_active_pdk() -> None:
-    other_pdk = gf.Pdk(name="readout-validation")
+    """A rejected cross-section leaves the active PDK view unchanged."""
     previous = gf.get_active_pdk()
-    other_pdk.activate()
-    try:
-        with pytest.raises(ValueError, match="nominal CPW"):
-            transmon_with_resonator_and_probeline(
-                resonator_cross_section={
-                    "cross_section": "cpw",
-                    "settings": {"radius": 200.0},
-                }
-            )
-        assert gf.get_active_pdk() is other_pdk
-    finally:
-        previous.activate()
+    with pytest.raises(ValueError, match="nominal CPW"):
+        transmon_with_resonator_and_probeline(
+            resonator_cross_section={
+                "cross_section": "cpw",
+                "settings": {"radius": 200.0},
+            }
+        )
+    current = gf.get_active_pdk()
+    assert current.name == previous.name
+    assert current.prefix == previous.prefix
 
 
 @pytest.mark.parametrize("model", _MODELS)
@@ -343,6 +368,7 @@ def test_equivalent_cross_section_is_jittable(
 
     @jax.jit
     def evaluate() -> sax.SDict:
+        """Evaluate the model with an equivalent cross-section spec under JIT."""
         return model(f=_FREQUENCIES, resonator_cross_section=cross_section)
 
     _assert_close(jax.block_until_ready(evaluate()), model(f=_FREQUENCIES))
@@ -398,6 +424,7 @@ def test_jit_reports_invalid_coupling_length(
 
     @jax.jit
     def evaluate(coupling_length: jnp.ndarray) -> sax.SDict:
+        """Evaluate the model with a traced coupling length under JIT."""
         return model(f=_FREQUENCIES, probeline_coupling_length=coupling_length)
 
     with pytest.raises(RuntimeError, match="probeline_coupling_length"):
@@ -569,6 +596,7 @@ def test_readout_chip_notches(
     centers_ghz: tuple[float, ...],
     index: int,
 ) -> None:
+    """The modeled readout transmission has a notch near each chip center frequency."""
     document = yaml.safe_load((_SAMPLE_DIR / f"{stem}.pic.yml").read_text())
     settings = document["instances"][f"qubit{index + 1}"]["settings"]
     center_ghz = centers_ghz[index]

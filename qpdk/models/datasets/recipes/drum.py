@@ -81,12 +81,13 @@ from itertools import pairwise
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
-import gdsfactory as gf
+import klayout.db as kdb
 import typer
 from _experiment import (
     Geometry,
     Recipe,
     Settings,
+    component_region,
     generate,
     run_cli,
     stack_geometry,
@@ -95,7 +96,12 @@ from _experiment import (
 from qpdk import PDK, logger
 from qpdk.cells import drum_lc_resonator, meander_inductor
 from qpdk.models.drum import DRUM_INDUCTOR_TURNS
-from qpdk.tech import LAYER, LAYER_STACK
+from qpdk.tech import (
+    LAYER,
+    LAYER_STACK,
+    _resolve_cross_section,
+    get_etch_section,
+)
 
 GRID = {
     "coupling_gap": [3.0, 6.0, 12.0],
@@ -153,10 +159,10 @@ def terminal_weights(n_turns: int = N_TURNS, segments: int = SEGMENTS) -> list[f
     return [1.0, 0.0, 0.0, *segment_weights(n_turns, segments)]
 
 
-def _box(x0: float, y0: float, x1: float, y1: float, dbu: float) -> gf.kdb.Region:
+def _box(x0: float, y0: float, x1: float, y1: float, dbu: float) -> kdb.Region:
     """Return a box region from µm coordinates."""
-    return gf.kdb.Region(
-        gf.kdb.Box(
+    return kdb.Region(
+        kdb.Box(
             round(min(x0, x1) / dbu),
             round(min(y0, y1) / dbu),
             round(max(x0, x1) / dbu),
@@ -165,12 +171,10 @@ def _box(x0: float, y0: float, x1: float, y1: float, dbu: float) -> gf.kdb.Regio
     )
 
 
-def _pick(
-    metal: gf.kdb.Region, x: float, y: float, dbu: float, name: str
-) -> gf.kdb.Region:
+def _pick(metal: kdb.Region, x: float, y: float, dbu: float, name: str) -> kdb.Region:
     """Select the single polygon under a point."""
-    probe = gf.kdb.Region(
-        gf.kdb.Box(
+    probe = kdb.Region(
+        kdb.Box(
             round(x / dbu) - 2,
             round(y / dbu) - 2,
             round(x / dbu) + 2,
@@ -206,9 +210,9 @@ def layout(point: dict[str, float]) -> dict[str, Any]:
         coupling_pad_size=point["coupling_pad_size"],
     )
     dbu = cell.kcl.dbu
-    feed_xs = gf.get_cross_section("cpw")
-    feed_gap = max(section.width for section in feed_xs.sections if section.offset)
-    wire_xs = gf.get_cross_section("meander_inductor_cross_section")
+    feed_xs = _resolve_cross_section("cpw")
+    feed_gap = get_etch_section(feed_xs).width
+    wire_xs = _resolve_cross_section("meander_inductor_cross_section")
     w = wire_xs.width
 
     # Rebuild the meander placement of drum_lc_resonator
@@ -230,7 +234,7 @@ def layout(point: dict[str, float]) -> dict[str, Any]:
 
     # Slits: ground lead, node end of the last run, and block boundaries
     reach = (pitch - w) / 2  # half the space between runs
-    cuts = gf.kdb.Region()
+    cuts = kdb.Region()
     cuts += _box(
         left - 5.0 - CUT / 2,
         run_y[0] - reach,
@@ -258,11 +262,11 @@ def layout(point: dict[str, float]) -> dict[str, Any]:
         bounds.top + GROUND_MARGIN,
         dbu,
     )
-    etch = cell.get_region(LAYER.M1_ETCH)
+    etch = component_region(cell, LAYER.M1_ETCH)
     span = feed_xs.width + 2 * feed_gap
     etch += _box(o1.dx - feed_gap, -span / 2, o1.dx, span / 2, dbu)
     etch += _box(o2.dx, -span / 2, o2.dx + feed_gap, span / 2, dbu)
-    metal = (((box - etch) | cell.get_region(LAYER.M1_DRAW)) - cuts).merged()
+    metal = (((box - etch) | component_region(cell, LAYER.M1_DRAW)) - cuts).merged()
 
     pad_x = right - point["coupling_pad_size"] / 2
     probes = {
@@ -286,13 +290,13 @@ def layout(point: dict[str, float]) -> dict[str, Any]:
     if not (metal - covered).is_empty():
         raise ValueError("Floating metal would be grounded silently")
 
-    membrane = cell.get_region(LAYER.VG_TOP).merged()
+    membrane = component_region(cell, LAYER.VG_TOP)
     if membrane.count() != 1:
         raise ValueError("Expected one drum membrane")
     disc = membrane.bbox().to_dtype(dbu)
     # The membrane must cover the bottom electrode, which belongs to node
-    centre = gf.kdb.Region(
-        gf.kdb.Box(
+    centre = kdb.Region(
+        kdb.Box(
             round(disc.center().x / dbu),
             round(disc.center().y / dbu),
             round(disc.center().x / dbu) + 1,
@@ -321,6 +325,7 @@ def _with_box(
     """Add a gmsh Box size field to gsim's 3D refinement fields."""
 
     def wrapped(sim: Any) -> None:
+        """Apply the gap box refinement around the body mesh call."""
         import gmsh  # ruff: ignore[import-outside-top-level]
         from gsim.palace.mesh import (  # ruff: ignore[import-outside-top-level]
             gmsh_utils,
@@ -330,6 +335,7 @@ def _with_box(
         added = []
 
         def finalize_with_box(field_ids: list[int]) -> None:
+            """Append the box size field before finalizing the mesh fields."""
             field = max(field_ids) + 1
             gmsh.model.mesh.field.add("Box", field)
             for key, value in box.items():

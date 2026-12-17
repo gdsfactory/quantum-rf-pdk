@@ -7,7 +7,7 @@ from collections.abc import Callable
 import gdsfactory as gf
 import hypothesis.strategies as st
 import pytest
-from gdsfactory.technology import LayerStack
+from gdsfactory.technology import LayerLevel, LayerStack
 from hypothesis import given, settings
 
 from qpdk.cells import waveguides as waveguide_cells
@@ -103,7 +103,7 @@ def test_layer_stack_geometry(
     is in µm), e.g. ``70e-9`` instead of ``70e-9 * 1e6``, as well as dropping
     the ``* 1e6`` factor entirely.
     """
-    assert set(layer_stack.layers) == set(expected)
+    assert set(layer_stack.layers.keys()) == set(expected)
     for name, level in layer_stack.layers.items():
         thickness, zmin = expected[name]
         assert level.thickness == pytest.approx(thickness), name
@@ -146,9 +146,10 @@ _VIEWER_BOOLEAN_OPERATIONS = {"and", "or", "xor", "not"}
 
 
 def _derived_layer_operations(spec: object) -> list[str]:
+    """Return every boolean operation nested in a serialized layer spec."""
     if not isinstance(spec, dict):
         return []
-    operations = [spec["operation"]] if "operation" in spec else []
+    operations = [str(spec["operation"])] if "operation" in spec else []
     for key in ("layer1", "layer2"):
         operations += _derived_layer_operations(spec.get(key))
     return operations
@@ -185,29 +186,57 @@ def _derived_layer_operations(spec: object) -> list[str]:
 )
 def test_layer_stack_loads_in_3d_viewer(layer_stack: LayerStack) -> None:
     """Derived layers use operation names the GDSFactory+ 3D viewer can parse."""
-    dumped = json.loads(json.dumps(layer_stack.model_dump()))
-    for name, level in dumped["layers"].items():
+    dumped = json.loads(json.dumps(layer_stack.to_dict()))
+    for name, level in dumped.items():
         for operation in _derived_layer_operations(level["layer"]):
             assert operation in _VIEWER_BOOLEAN_OPERATIONS, (name, operation)
 
 
 def test_layer_material_properties_rejects_unknown_material() -> None:
-    stack = LAYER_STACK.model_copy(deep=True)
-    stack.layers["Substrate"].material = "unobtainium"
+    """An unknown level material raises KeyError naming the material."""
+    stack = LAYER_STACK.model_copy()
+    substrate = stack.layers["Substrate"]
+    stack.layers["Substrate"] = LayerLevel(
+        name=substrate.name,
+        layer=substrate.layer,
+        thickness=substrate.thickness,
+        zmin=substrate.zmin,
+        material="unobtainium",
+        mesh_order=substrate.mesh_order,
+        background=substrate.background,
+    )
     with pytest.raises(KeyError, match="unobtainium"):
         get_layer_material_properties("Substrate", stack)
 
 
 def test_preview_stack_does_not_modify_simulation_stacks() -> None:
+    """Editing the preview stack leaves the module stacks intact."""
     stack = get_layer_stack_3d()
-    stack.layers["M1"].thickness = 1
-    stack.layers["hBN"].thickness = 1
+    m1 = stack.layers["M1"]
+    stack.layers["M1"] = LayerLevel(
+        name=m1.name,
+        layer=m1.layer,
+        thickness=1,
+        zmin=m1.zmin,
+        material=m1.material,
+        mesh_order=m1.mesh_order,
+    )
+    hbn = stack.layers["hBN"]
+    stack.layers["hBN"] = LayerLevel(
+        name=hbn.name,
+        layer=hbn.layer,
+        thickness=1,
+        zmin=hbn.zmin,
+        material=hbn.material,
+        mesh_order=hbn.mesh_order,
+    )
     assert LAYER_STACK.layers["M1"].thickness == pytest.approx(0.2)
     assert LAYER_STACK_GATEMON.layers["hBN"].thickness == pytest.approx(0.03)
     assert not LAYER_STACK.layers["M1_ground"].background
 
 
 def test_preview_junction_patches_use_the_base_datum() -> None:
+    """Preview junction patches sit at the same z datum as their base levels."""
     assert (
         LAYER_STACK_3D.layers["Reconnection"].zmin
         == LAYER_STACK.layers["JosephsonJunction"].zmin
@@ -236,6 +265,7 @@ def test_gatemon_stack_isolates_gate_from_contacts() -> None:
 
 
 def test_gatemon_stack_rejects_missing_dielectric() -> None:
+    """A non-positive hBN thickness raises ValueError."""
     with pytest.raises(ValueError, match="positive"):
         get_gatemon_layer_stack(hbn_thickness=0)
 
@@ -266,8 +296,12 @@ def test_gatemon_stack_rejects_missing_dielectric() -> None:
 def test_waveguide_width_is_a_cross_section_setting(
     factory: Callable[..., object],
 ) -> None:
-    """Keep width out of the public waveguide cell and model APIs."""
-    assert "width" not in inspect.signature(factory).parameters
+    """Keep width off public APIs unless the bend exposes an explicit override."""
+    parameters = inspect.signature(factory).parameters
+    if factory in {waveguide_cells.bend_circular, waveguide_cells.bend_s}:
+        assert parameters["width"].default is None
+    else:
+        assert "width" not in parameters
 
 
 @given(width_units=st.integers(min_value=500, max_value=10_000))

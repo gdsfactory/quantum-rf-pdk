@@ -22,7 +22,12 @@ from qpdk.models.cpw import (
 )
 from qpdk.models.generic import shunt_admittance, tee
 from qpdk.models.jit import jit
-from qpdk.tech import CHIP_LAYERS, Chip, coplanar_waveguide, launcher_cross_section_big
+from qpdk.tech import (
+    MODEL_CHIP_LAYERS as CHIP_LAYERS,
+    Chip,
+    coplanar_waveguide,
+    launcher_cross_section_big,
+)
 
 
 def straight(
