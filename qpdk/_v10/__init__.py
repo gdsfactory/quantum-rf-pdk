@@ -291,6 +291,13 @@ from qpdk._v10.lines import (  # ruff: ignore[module-import-not-at-top-of-file]
     short as short,
     tee as tee,
 )
+from qpdk._v10.membranes import (  # ruff: ignore[module-import-not-at-top-of-file]
+    NANOWIRE_WIDTH_RANGE as NANOWIRE_WIDTH_RANGE,
+    drum_lc_resonator as drum_lc_resonator,
+    nanowire_resonator as nanowire_resonator,
+    vacuum_gap_capacitor as vacuum_gap_capacitor,
+    validate_nanowire_layout as validate_nanowire_layout,
+)
 from qpdk._v10.resonators import (  # ruff: ignore[module-import-not-at-top-of-file]
     quarter_wave_resonator_coupled as quarter_wave_resonator_coupled,
     resonator as resonator,
