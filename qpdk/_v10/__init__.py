@@ -324,3 +324,10 @@ from qpdk._v10.vertical import (  # ruff: ignore[module-import-not-at-top-of-fil
     indium_bump_array as indium_bump_array,
     tsv as tsv,
 )
+from qpdk._v10.vortex import (  # ruff: ignore[module-import-not-at-top-of-file]
+    cpw_bulge as cpw_bulge,
+    neck_termination as neck_termination,
+    resonator_half_wave_bulge as resonator_half_wave_bulge,
+    resonator_quarter_wave_neck as resonator_quarter_wave_neck,
+    vortex_trapping_threshold as vortex_trapping_threshold,
+)
