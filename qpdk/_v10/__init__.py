@@ -197,6 +197,10 @@ def get_pdk() -> Pdk:
     return PDK
 
 
+from qpdk._v10.bridges import (  # ruff: ignore[module-import-not-at-top-of-file]
+    airbridge as airbridge,
+    cpw_with_airbridges as cpw_with_airbridges,
+)
 from qpdk._v10.devices import (  # ruff: ignore[module-import-not-at-top-of-file]
     plate_capacitor_single as plate_capacitor_single,
     straight_double_open as straight_double_open,
