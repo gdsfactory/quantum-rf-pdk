@@ -29,6 +29,8 @@ cp "$REPO_ROOT/qpdk/helper.py" \
 mkdir -p "$STAGING/qpdk/simulation"
 cp "$REPO_ROOT/qpdk/simulation/__init__.py" \
   "$REPO_ROOT/qpdk/simulation/layout.py" \
+  "$REPO_ROOT/qpdk/simulation/fem.py" \
+  "$REPO_ROOT/qpdk/simulation/palace_run.py" \
   "$STAGING/qpdk/simulation/"
 cp -R "$REPO_ROOT/qpdk/models" "$STAGING/qpdk/models"
 rm -rf "$STAGING/qpdk/models/datasets/recipes"
@@ -45,6 +47,9 @@ fi
 
 REQUIREMENTS="$STAGING/requirements.txt"
 (cd "$SCRIPT_DIR" && uv export --locked --no-dev --no-emit-project --no-hashes -o "$REQUIREMENTS")
+
+FEM_REQUIREMENTS="$STAGING/fem-requirements.txt"
+(cd "$SCRIPT_DIR" && uv export --locked --extra fem --no-dev --no-emit-project --no-hashes -o "$FEM_REQUIREMENTS")
 
 MODELS_REQUIREMENTS="$STAGING/models-requirements.txt"
 (cd "$SCRIPT_DIR" && uv export --locked --extra models --no-dev --no-emit-project --no-hashes -o "$MODELS_REQUIREMENTS")
@@ -63,6 +68,7 @@ from pathlib import Path
 import gdsfactory as gf
 
 import qpdk
+from qpdk.simulation import FEM_LAYERS, to_fem_regions
 from qpdk.simulation.layout import prepare_metal_layout
 
 assert qpdk.__version__ == version("qpdk") == "0.4.4.dev10"
@@ -83,6 +89,24 @@ assert Path(capacitor_gds).is_file()
 read = gf.import_gds(straight_gds)
 assert set(read.ports.names()) == {"o1", "o2"}
 assert read.ports["o1"].width == 10.0
+
+extraction_input = gf.Component(name="fem_smoke")
+extraction_ref = extraction_input << straight
+extraction_input.add_ports(extraction_ref.ports)
+extraction_input.add_polygon(
+    [(-1.0, -15.0), (13.0, -15.0), (13.0, 15.0), (-1.0, 15.0)],
+    layer=qpdk.LAYER.get_layer_tuple(qpdk.LAYER.SIM_AREA),
+)
+extracted = to_fem_regions(extraction_input)
+assert set(extracted.get_polygons(by="tuple")) == set(FEM_LAYERS.values())
+assert set(extracted.ports.names()) == {"o1", "o2"}
+assert abs(extracted.area(FEM_LAYERS["SUPERCONDUCTOR"]) - 276.0) < 1e-6
+assert abs(extracted.area(FEM_LAYERS["SUBSTRATE"]) - 420.0) < 1e-6
+assert abs(
+    extracted.area(FEM_LAYERS["VACUUM"])
+    - extracted.area(FEM_LAYERS["SUBSTRATE"])
+) < 1e-6
+assert len(extracted.insts) == 0
 
 source = qpdk.PDK.cells["straight"](length=200.0)
 prepared = prepare_metal_layout(source, margin_draw=50.0, name="cpw_metal")
@@ -106,6 +130,61 @@ assert abs(x0 + 50.0) < 1e-6
 assert abs(y0 + 61.0) < 1e-6
 assert abs(x1 - 250.0) < 1e-6
 assert abs(y1 - 61.0) < 1e-6
+PY
+
+VENV_FEM="$STAGING/venv-fem"
+uv venv "$VENV_FEM" --python 3.13 --quiet
+uv pip install --python "$VENV_FEM/bin/python" --quiet \
+  -r "$FEM_REQUIREMENTS" "${WHEEL}[fem]"
+uv pip check --python "$VENV_FEM/bin/python"
+
+"$VENV_FEM/bin/python" -I - <<'PY'
+from pathlib import Path
+
+import gdsfactory as gf
+
+import qpdk
+from qpdk.simulation import FEM_LAYERS, to_fem_regions, verify_lumped_port_sheet
+
+gf.open_store(Path.cwd() / "fem-store.gdsf")
+length = 100.0
+width = 10.0
+gap = 6.0
+cross_section = qpdk.cells.coplanar_waveguide(width=width, gap=gap)
+layout = gf.Component(name="cpw_fem_smoke")
+straight_ref = layout << qpdk.cells.straight(
+    length=length, cross_section=cross_section
+)
+layout.add_ports(straight_ref.ports)
+etch_layer = qpdk.LAYER.get_layer_tuple(qpdk.LAYER.M1_ETCH)
+for x0 in (-2.0, length):
+    for y0 in (width / 2, -(width / 2 + gap)):
+        layout.add_polygon(
+            [(x0, y0), (x0 + 2.0, y0), (x0 + 2.0, y0 + gap), (x0, y0 + gap)],
+            layer=etch_layer,
+        )
+sim_layer = qpdk.LAYER.get_layer_tuple(qpdk.LAYER.SIM_AREA)
+layout.add_polygon(
+    [(-1.0, -24.0), (length + 1.0, -24.0), (length + 1.0, 24.0), (-1.0, 24.0)],
+    layer=sim_layer,
+)
+layout.add_port(
+    name="gap_sheet",
+    center=(length / 2, (width + gap) / 2),
+    width=4.0,
+    orientation=90.0,
+    layer=qpdk.LAYER.get_layer_tuple(qpdk.LAYER.M1_DRAW),
+    port_type="electrical",
+)
+extracted = to_fem_regions(layout)
+assert abs(extracted.area(FEM_LAYERS["SUPERCONDUCTOR"]) - 3672.0) < 1e-6
+verify_lumped_port_sheet(extracted, "gap_sheet", gap)
+try:
+    verify_lumped_port_sheet(extracted, "gap_sheet", gap + 4.0)
+except ValueError as error:
+    assert "overlaps conductor" in str(error)
+else:
+    raise AssertionError("overlapping CPW slot sheet was accepted")
 PY
 
 VENV_MODELS="$STAGING/venv-models"

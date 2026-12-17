@@ -11,6 +11,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+fem = [
+  "klayout==0.30.9",
+]
 models = [
   "polars>=2,<3",
   "sax>=0.18.2,<1",
