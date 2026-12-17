@@ -334,6 +334,11 @@ from qpdk._v10.transmons import (  # ruff: ignore[module-import-not-at-top-of-fi
     flipmon_with_bbox as flipmon_with_bbox,
     xmon_transmon as xmon_transmon,
 )
+from qpdk._v10.unimon import (  # ruff: ignore[module-import-not-at-top-of-file]
+    unimon as unimon,
+    unimon_arm as unimon_arm,
+    unimon_coupled as unimon_coupled,
+)
 from qpdk._v10.vertical import (  # ruff: ignore[module-import-not-at-top-of-file]
     indium_bump as indium_bump,
     indium_bump_array as indium_bump_array,
