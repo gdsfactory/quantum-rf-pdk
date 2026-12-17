@@ -1,6 +1,8 @@
 """Quantum pdk."""
 
+import contextlib
 import sys
+from importlib.metadata import PackageNotFoundError, version as _distribution_version
 from typing import TYPE_CHECKING
 
 import gdsfactory as _gf
@@ -23,6 +25,8 @@ __all__ = [
 ]
 
 if not TYPE_CHECKING and int(_gf.__version__.split(".", 1)[0]) == 10:
+    with contextlib.suppress(PackageNotFoundError):
+        __version__ = _distribution_version("qpdk")
     from qpdk import _v10
     from qpdk._v10 import (
         LAYER as LAYER,

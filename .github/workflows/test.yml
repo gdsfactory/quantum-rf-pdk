@@ -230,6 +230,9 @@ jobs:
       - name: Test gdsfactory 10 migration slice
         working-directory: migration/gf10
         run: uv run --locked --python 3.13 pytest -q
+      - name: Test gdsfactory 10 preview wheel
+        working-directory: migration/gf10
+        run: bash test-wheel.sh
   test-gdsfactoryplus:
     runs-on: ubuntu-latest
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
