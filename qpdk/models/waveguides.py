@@ -22,7 +22,55 @@ from qpdk.models.cpw import (
 )
 from qpdk.models.generic import shunt_admittance, tee
 from qpdk.models.jit import jit
-from qpdk.tech import CHIP_LAYERS, Chip, coplanar_waveguide, launcher_cross_section_big
+from qpdk.tech import coplanar_waveguide
+
+try:
+    from qpdk.tech import CHIP_LAYERS, Chip, launcher_cross_section_big
+except ImportError:
+    from functools import partial
+    from types import SimpleNamespace
+    from typing import Literal
+
+    from qpdk._v10.launcher import launcher_cross_section_big
+    from qpdk.tech import LAYER
+
+    Chip = Literal["bottom", "top"]
+    CHIP_LAYERS = {
+        "bottom": SimpleNamespace(
+            front_draw=LAYER.M1_DRAW,
+            front_etch=LAYER.M1_ETCH,
+            back_draw=LAYER.MB_DRAW,
+            back_etch=LAYER.MB_ETCH,
+            tsv=LAYER.TSV,
+            front_cross_section=partial(
+                coplanar_waveguide,
+                waveguide_layer=LAYER.M1_DRAW,
+                etch_layer=LAYER.M1_ETCH,
+            ),
+            back_cross_section=partial(
+                coplanar_waveguide,
+                waveguide_layer=LAYER.MB_DRAW,
+                etch_layer=LAYER.MB_ETCH,
+            ),
+        ),
+        "top": SimpleNamespace(
+            front_draw=LAYER.M2_DRAW,
+            front_etch=LAYER.M2_ETCH,
+            back_draw=LAYER.MB2_DRAW,
+            back_etch=LAYER.MB2_ETCH,
+            tsv=LAYER.TSV2,
+            front_cross_section=partial(
+                coplanar_waveguide,
+                waveguide_layer=LAYER.M2_DRAW,
+                etch_layer=LAYER.M2_ETCH,
+            ),
+            back_cross_section=partial(
+                coplanar_waveguide,
+                waveguide_layer=LAYER.MB2_DRAW,
+                etch_layer=LAYER.MB2_ETCH,
+            ),
+        ),
+    }
 
 
 def straight(

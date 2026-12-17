@@ -2,8 +2,11 @@
 
 # ruff: file-ignore[module-import-not-at-top-of-file]
 
+import gdsfactory as _gf
 import jax
 import sax
+
+_GF10 = int(_gf.__version__.split(".", 1)[0]) == 10
 
 from qpdk.models.capacitor import (
     interdigital_capacitor,
@@ -17,13 +20,15 @@ from qpdk.models.hyperbolic import (
     hyperbolic_vertex_coupler,
     hyperbolic_vertex_coupler_capacitances,
 )
-from qpdk.models.inductor import (
-    lumped_element_resonator,
-    meander_inductor,
-    meander_inductor_fullwave_model,
-    meander_inductor_ground_capacitance,
-    meander_inductor_inductance_analytical,
-)
+
+if not _GF10:
+    from qpdk.models.inductor import (
+        lumped_element_resonator,
+        meander_inductor,
+        meander_inductor_fullwave_model,
+        meander_inductor_ground_capacitance,
+        meander_inductor_inductance_analytical,
+    )
 from qpdk.models.jofet import (
     JofetParameters,
     graphene_quantum_capacitance,
@@ -46,11 +51,13 @@ from qpdk.models.junction import (
     squid_junction,
     squid_termination,
 )
-from qpdk.models.nanowire import (
-    grounded_pad_capacitance_analytical,
-    nanowire_pad_capacitances_analytical,
-    nanowire_resonator,
-)
+
+if not _GF10:
+    from qpdk.models.nanowire import (
+        grounded_pad_capacitance_analytical,
+        nanowire_pad_capacitances_analytical,
+        nanowire_resonator,
+    )
 
 sax.set_port_naming_strategy("optical")
 
@@ -75,24 +82,26 @@ from qpdk.models.cpw import (
     propagation_constant,
     transmission_line_s_params,
 )
-from qpdk.models.drum import (
-    drum_capacitance_reduction,
-    drum_capacitances,
-    drum_effective_mass,
-    drum_electromechanical_coupling,
-    drum_lc_resonator,
-    drum_lc_resonator_fem_model,
-    drum_single_photon_coupling,
-    drum_zero_point_motion,
-    vacuum_gap_capacitance_analytical,
-    vacuum_gap_capacitor,
-)
-from qpdk.models.esr import (
-    esr_lc_resonator,
-    esr_lc_resonator_parameters,
-    esr_mode_volume,
-    thin_strip_magnetic_field,
-)
+
+if not _GF10:
+    from qpdk.models.drum import (
+        drum_capacitance_reduction,
+        drum_capacitances,
+        drum_effective_mass,
+        drum_electromechanical_coupling,
+        drum_lc_resonator,
+        drum_lc_resonator_fem_model,
+        drum_single_photon_coupling,
+        drum_zero_point_motion,
+        vacuum_gap_capacitance_analytical,
+        vacuum_gap_capacitor,
+    )
+    from qpdk.models.esr import (
+        esr_lc_resonator,
+        esr_lc_resonator_parameters,
+        esr_mode_volume,
+        thin_strip_magnetic_field,
+    )
 from qpdk.models.gatemon import (
     andreev_bound_state_energies,
     gatemon,
@@ -165,10 +174,12 @@ from qpdk.models.qubit import (
     transmon_with_resonator,
     xmon_transmon,
 )
-from qpdk.models.readout_assembly import (
-    flipmon_with_resonator_and_probeline,
-    transmon_with_resonator_and_probeline,
-)
+
+if not _GF10:
+    from qpdk.models.readout_assembly import (
+        flipmon_with_resonator_and_probeline,
+        transmon_with_resonator_and_probeline,
+    )
 from qpdk.models.resonator import (
     quarter_wave_resonator_coupled,
     resonator,
@@ -427,3 +438,6 @@ models = {
     for k, v in globals().items()
     if k in __all__ and k != "models" and _is_sax_model(v)
 }
+
+if _GF10:
+    __all__ = [name for name in __all__ if name in globals()]

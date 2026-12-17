@@ -10,9 +10,16 @@ dependencies = [
   "typing-extensions>=4.12.0",
 ]
 
+[project.optional-dependencies]
+models = [
+  "polars>=2,<3",
+  "sax>=0.18.2,<1",
+]
+
 [dependency-groups]
 dev = [
   "klayout==0.30.9",
+  "polars>=2,<3",
   "pytest>=8",
   "sax>=0.18.2,<1",
 ]
