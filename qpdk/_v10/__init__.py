@@ -197,6 +197,11 @@ def get_pdk() -> Pdk:
     return PDK
 
 
+from qpdk._v10.bends import (  # ruff: ignore[module-import-not-at-top-of-file]
+    bend_circular as bend_circular,
+    bend_euler as bend_euler,
+    bend_s as bend_s,
+)
 from qpdk._v10.bridges import (  # ruff: ignore[module-import-not-at-top-of-file]
     airbridge as airbridge,
     cpw_with_airbridges as cpw_with_airbridges,
