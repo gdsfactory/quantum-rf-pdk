@@ -2,6 +2,7 @@
 
 from functools import cache
 
+import gdsfactory as gf
 import jax
 import jax.numpy as jnp
 import sax
@@ -19,6 +20,8 @@ from qpdk.models.datasets import Dataset, GridInterpolator, s_parameters_model
 from qpdk.models.generic import inductor, lc_resonator
 from qpdk.models.jit import jit
 from qpdk.tech import get_meander_wire_gap
+
+_GF10 = int(gf.__version__.split(".", 1)[0]) == 10
 
 
 def meander_inductor_fullwave_model(n_turns: int = 5) -> sax.Model:
@@ -251,6 +254,9 @@ def _get_wire_width_and_gap(
     # Local import: qpdk/__init__.py imports the models before defining PDK.
     from qpdk import PDK  # ruff: ignore[import-outside-top-level]
 
+    # The gdsfactory 10 PDK declares coplanar_waveguide; cpw is only an alias.
+    if _GF10 and isinstance(cross_section, str) and cross_section == "cpw":
+        cross_section = "coplanar_waveguide"
     # Scoped lookup: activating the PDK would repoint gf.get_cross_section
     # for every later name-based lookup in the process.
     xs = PDK.get_cross_section(cross_section)
