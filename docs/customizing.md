@@ -84,7 +84,7 @@ then conflict here in a known way, and the diff of this commit is your checklist
 | Tooling paths       | `pyproject.toml`: coverage `source`, pytest `testpaths`, ruff per-file ignores                |
 | GDSFactory+ project | `pyproject.toml`: `[tool.gdsfactoryplus]` `name`, `pdk.name`, `sidebar`, `project.identifier` |
 | Layer map class     | `LayerMapQPDK` in `qpdk/tech.py`                                                              |
-| PDK object          | `name="qpdk"` in `get_pdk()`, and the `QPdk` / `_QPdkMeta` classes, `qpdk/__init__.py`        |
+| PDK object          | `name="qpdk"` in `get_pdk()`, `QPdk`/`_QPdkMeta` in `qpdk/_v9.py`, v10 prefix `qpdk._v10`     |
 | FEM stacks          | `pdk_name="qpdk"` in `qpdk/simulation/fem.py`                                                 |
 | KLayout technology  | `<name>` in `qpdk/klayout/tech.lyt`, `KLayoutTechnology(name=...)` in `qpdk/tech.py`          |
 | KLayout install     | `src` and `dest` in `qpdk/install_tech.py`                                                    |
@@ -93,8 +93,9 @@ then conflict here in a known way, and the diff of this commit is your checklist
 | Repo metadata       | Repository URLs in `.github/` (issue templates, release drafter, lychee), `AGENTS.md`         |
 | Citation metadata   | `CITATION.cff`, `.github/zenodo/metadata.json`: author, ORCIDs, affiliations, URLs and DOI    |
 
-The `justfile` reads the package name from `pdk := env('pdk', 'qpdk')`. Set `pdk=<your_pdk>` in `.env` or change the
-default. Only the `install-tech` and `show` recipes read this variable.
+The gdsfactory 10 PDK is created in `qpdk/_v10/__init__.py`. The `justfile` reads the package name from
+`pdk := env('pdk', 'qpdk')`. Set `pdk=<your_pdk>` in `.env` or change the default. Only the `install-tech` and `show`
+recipes read this variable.
 
 Internal names that users never see can stay, for example `docs/_ext/qpdk_*.py` and the `qpdk.mplstyle` figure style.
 Each name you keep is one less line that can conflict.
@@ -213,8 +214,12 @@ GDS layers carry explicit metal and dielectric regions rather than fabrication m
 
 ## Cell library
 
-`qpdk/cells/__init__.py` star-imports every cell module. `get_pdk()` then collects every public function decorated with
-`@gf.cell` or annotated to return a `Component`. A cell is registered under its **name in `qpdk.cells`**.
+`qpdk/__init__.py` selects the implementation for the installed gdsfactory major version: `qpdk/_v9.py` for gdsfactory 9
+and `qpdk/_v10/__init__.py` for the gdsfactory 10 migration slice. Under gdsfactory 9, `qpdk/cells/__init__.py`
+star-imports every cell module and `get_pdk()` collects every public function decorated with `@gf.cell` or annotated to
+return a `Component`. A cell is registered under its **name in `qpdk.cells`**. Under gdsfactory 10, `qpdk.cells` and
+`qpdk.tech` point at `qpdk/_v10/__init__.py` for now, and its `Pdk` uses prefix `qpdk._v10` so its cell and
+cross-section declarations are registered from that module.
 
 Sample layouts in `qpdk/samples/*.pic.yml` are also registered by filename when no Python cell already owns that name. A
 paired `.gsch` and `.pic.yml` sample needs no Python wrapper. The docs include these samples with links to both source
@@ -240,8 +245,8 @@ Before you remove a cell, check which cells import it, for example with `git gre
 
 The PDK derives model registration from the SAX descriptors in each cell's schematic. Declare the model once with
 `sax_model(...)` in `qpdk/cells/_schematic.py` and pass the schematic through `@gf.cell(schematic_function=...)`. The
-PDK imports that model directly and derives aliases from the declaration. `SAX_MODEL_ALIASES` in `qpdk/__init__.py`
-reports these aliases and is no longer a list to maintain.
+PDK imports that model directly and derives aliases from the declaration. `SAX_MODEL_ALIASES` in `qpdk/_v9.py`,
+re-exported from `qpdk`, reports these aliases and is no longer a list to maintain.
 
 Virtual cells and partial aliases use a matching `<cell_name>_schematic` declaration in `qpdk/cells/_schematic.py`,
 since `gf.vcell` and partial factories cannot accept `schematic_function`. Discovery reads that declaration without
@@ -328,7 +333,9 @@ Each path belongs to your fork, to QPDK, or to both. The table shows what to do 
 | `qpdk/models/datasets/data/`                           | QPDK  | Take QPDK, unless you regenerated it             |
 | `qpdk/models/datasets/recipes/`                        | QPDK  | Take QPDK                                        |
 | QPDK modules in `qpdk/cells/`                          | QPDK  | Merge. New QPDK cells usually merge cleanly      |
-| `qpdk/__init__.py`                                     | Both  | Keep discovery, cell precedence and 3D previews  |
+| `qpdk/__init__.py`                                     | Both  | Keep version dispatch and explicit exports       |
+| `qpdk/_v9.py`                                          | Both  | Keep discovery, cell precedence and 3D previews  |
+| `qpdk/_v10/`                                           | Both  | Keep the gdsfactory 10 slice in step             |
 | Your cell modules, override modules, and test chips    | Fork  | QPDK never changes them                          |
 | `qpdk/samples/`, `notebooks/`                          | Both  | Keep removed files removed. Take QPDK for others |
 | `tests/gds_ref/`, `tests/test_pdk/`, model `.npz` refs | Fork  | Never merge. Keep yours, then regenerate         |

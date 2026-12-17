@@ -3701,7 +3701,7 @@ resolution-markers = [
 dependencies = [
     { name = "certifi" },
     { name = "cftime" },
-    { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.14' and platform_machine != 'ARM64') or (python_full_version < '3.14' and sys_platform != 'win32')" },
+    { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.14' and (platform_machine != 'ARM64' or sys_platform != 'win32')" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.14'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/34/b6/0370bb3af66a12098da06dc5843f3b349b7c83ccbdf7306e7afa6248b533/netcdf4-1.7.4.tar.gz", hash = "sha256:cdbfdc92d6f4d7192ca8506c9b3d4c1d9892969ff28d8e8e1fc97ca08bf12164", size = 838352, upload-time = "2026-01-05T02:27:38.593Z" }
@@ -5593,6 +5593,7 @@ source = { editable = "." }
 default-groups = ["dev", "lint", "stubs", "test"]
 dependencies = [
     { name = "gdsfactory" },
+    { name = "loguru" },
     { name = "typing-extensions" },
 ]
 
@@ -5804,6 +5805,7 @@ requires-dist = [
     { name = "gplugins", extras = ["meshwell"], marker = "extra == 'models'", git = "https://github.com/gdsfactory/gplugins?rev=3de427ddf02d3e3c93558cdf47ff2af0018b9268" },
     { name = "jaxellip", marker = "extra == 'gdsfactoryplus'" },
     { name = "jaxellip", marker = "extra == 'models'" },
+    { name = "loguru" },
     { name = "netket", marker = "extra == 'netket'", specifier = ">=3.12" },
     { name = "optax", marker = "extra == 'circulax'" },
     { name = "optax", marker = "extra == 'models'" },
