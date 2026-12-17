@@ -250,6 +250,11 @@ from qpdk._v10.devices import (  # ruff: ignore[module-import-not-at-top-of-file
     straight_double_open as straight_double_open,
     straight_shorted as straight_shorted,
 )
+from qpdk._v10.fluxonium import (  # ruff: ignore[module-import-not-at-top-of-file]
+    fluxonium as fluxonium,
+    fluxonium_with_bbox as fluxonium_with_bbox,
+    superinductor_cross_section as superinductor_cross_section,
+)
 from qpdk._v10.inductors import (  # ruff: ignore[module-import-not-at-top-of-file]
     CHAMFER_CORNER_SQUARES as CHAMFER_CORNER_SQUARES,
     MEANDER_SQUARES_CONVENTIONS as MEANDER_SQUARES_CONVENTIONS,
