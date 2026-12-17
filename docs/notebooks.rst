@@ -373,6 +373,19 @@ models miss
 
         :bdg-secondary-line:`Palace` :bdg-secondary-line:`gsim` :bdg-primary:`optimization`
 
+    .. grid-item-card:: Palace wirebonded CPW bridge
+        :link: notebooks/palace_wirebond_bridge
+        :link-type: doc
+        :class-card: notebook-card
+
+        Two wide CPW pads joined across an etched lane by three 3-D wirebonds,
+        with the driven S-parameter response up to 30 GHz and checks that the
+        wirebond skins connect to the conductor mesh.
+
+        +++
+
+        :bdg-secondary-line:`Palace` :bdg-secondary-line:`gsim` :bdg-success:`open source`
+
     .. grid-item-card:: Palace driven coupled resonator
         :link: notebooks/palace_driven_resonator
         :link-type: doc
@@ -828,6 +841,11 @@ Every notebook at a glance; the **Extras** column links back to :ref:`notebook-e
       - Palace, gsim
       - ``models`` (+ ``gsim`` from the ``palace`` dependency group; GDSFactory+ account
         for the solve)
+    - - :doc:`notebooks/palace_wirebond_bridge`
+      - FEM electromagnetics
+      - Palace, gsim
+      - ``models`` (+ ``gsim`` from the ``palace`` dependency group; saved Palace run
+        by default)
     - - :doc:`notebooks/optimize_capacitor_optuna`
       - FEM optimization
       - Optuna, Palace
