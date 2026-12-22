@@ -13,11 +13,8 @@ import klayout.db as kdb
 import pytest
 from gdsfactory.component import Component
 
-from qpdk import PDK
 from qpdk.cells.jofet import jofet, jofet_dc_witness, jofet_gate_access
 from qpdk.tech import LAYER
-
-PDK.activate()
 
 STEP = 0.002  # µm, the JoFET grid
 
@@ -38,12 +35,26 @@ AT_LIMIT = {
 
 
 def _dbu(value: float) -> int:
+    """Return ``value`` in micrometres as an integer count of 1 nm database units."""
     return round(value * 1000)
 
 
 def _region(c: Component, layer: tuple[int, int]) -> kdb.Region:
     """Merged region of ``layer`` in ``c``, hierarchy flattened."""
-    return kdb.Region(c.begin_shapes_rec(c.kcl.layout.layer(*layer))).merged()
+    dbu = c.kcl.dbu
+    region = kdb.Region()
+    for polygons in c.get_polygons(merge=True, by="tuple", layers=[layer]).values():
+        for polygon in polygons:
+            points = []
+            for x, y in polygon:
+                point = kdb.Point(round(float(x) / dbu), round(float(y) / dbu))
+                if not points or points[-1] != point:
+                    points.append(point)
+            if len(points) > 1 and points[0] == points[-1]:
+                points.pop()
+            if len(points) >= 3:
+                region.insert(kdb.Polygon(points))
+    return region.merged()
 
 
 def jofet_drc(
@@ -107,6 +118,7 @@ def jofet_drc(
 
 
 def _layers(c: Component) -> tuple[kdb.Region, kdb.Region, kdb.Region]:
+    """Return the graphene, contact and top-gate regions of ``c``."""
     return (
         _region(c, LAYER.GRAPHENE),
         _region(c, LAYER.GRAPHENE_CONTACT),
@@ -115,6 +127,7 @@ def _layers(c: Component) -> tuple[kdb.Region, kdb.Region, kdb.Region]:
 
 
 def _box(x0: float, y0: float, x1: float, y1: float) -> kdb.Region:
+    """Return a rectangular KLayout region in micrometres."""
     return kdb.Region(kdb.Box(_dbu(x0), _dbu(y0), _dbu(x1), _dbu(y1)))
 
 

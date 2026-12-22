@@ -5,11 +5,14 @@ from itertools import pairwise
 
 import gdsfactory as gf
 import jax.numpy as jnp
+import klayout.db as kdb
 import pytest
 import sax
+from gdsfactory.typings import LayerSpec
 
 from qpdk.cells.junction import squid_junction
 from qpdk.cells.parametric_amplifier import cpw_jpa, squid_termination
+from qpdk.helper import get_circuit_netlist
 from qpdk.models import models
 from qpdk.models.capacitor import interdigital_capacitor_capacitance_analytical
 from qpdk.models.constants import Φ_0, c_0
@@ -22,23 +25,38 @@ IC_TOT = 4.8e-6
 
 def _resonance(f: jnp.ndarray, **squid_settings: float) -> float:
     """Return the frequency where the JPA reflection phase turns fastest."""
-    circuit, _ = sax.circuit(cpw_jpa().get_netlist(recursive=True), models=models)
+    circuit, _ = sax.circuit(
+        get_circuit_netlist(cpw_jpa(), recursive=True), models=models
+    )
     s11 = circuit(f=f, squid_termination=squid_settings)["o1", "o1"]
     phase_slope = jnp.abs(jnp.diff(jnp.unwrap(jnp.angle(s11))))
     return float(f[phase_slope.argmax()])
 
 
+def _region(component: gf.Component, layer: LayerSpec) -> kdb.Region:
+    """Return a flattened layer's geometry as a merged KLayout region."""
+    layer_tuple = gf.get_layer_tuple(layer)
+    dbu = float(component.kcl.dbu)
+    region = kdb.Region()
+    polygons = component.get_polygons(by="tuple").get(layer_tuple, [])
+    for polygon in polygons:
+        points = [
+            kdb.Point(round(float(x) / dbu), round(float(y) / dbu)) for x, y in polygon
+        ]
+        if len(points) > 1 and points[0] == points[-1]:
+            points.pop()
+        if len(points) >= 3:
+            region.insert(kdb.Polygon(points))
+    return region.merged()
+
+
 def test_squid_shorts_the_lead_to_ground() -> None:
     """Every SQUID contact patch lands on either the lead or the ground plane."""
     c = squid_termination()
-
-    def region(layer: LAYER) -> gf.kdb.Region:
-        return gf.kdb.Region(c.begin_shapes_rec(gf.get_layer(layer))).merged()
-
-    lead, etch = region(LAYER.M1_DRAW), region(LAYER.M1_ETCH)
+    lead, etch = _region(c, LAYER.M1_DRAW), _region(c, LAYER.M1_ETCH)
     on_lead, on_ground = 0, 0
-    for patch in region(LAYER.JJ_PATCH).each():
-        patch_region = gf.kdb.Region(patch)
+    for patch in _region(c, LAYER.JJ_PATCH).each():
+        patch_region = kdb.Region(patch)
         touches_lead = not (patch_region & lead).is_empty()
         touches_ground = not (patch_region - etch - lead).is_empty()
         assert touches_lead != touches_ground, patch
@@ -66,7 +84,7 @@ def _asymmetric_squid() -> gf.Component:
         patches.add_ref(
             gf.c.rectangle(size=(1.0, 1.0), layer=LAYER.JJ_PATCH, centered=True)
         ).dmove((x, 0.0))
-    c.add_ref(patches).drotate(-45)
+    c.add_ref(patches).rotate(-45)
     return c
 
 
@@ -82,9 +100,10 @@ def test_pump_runs_past_the_ground_side_of_the_squid() -> None:
     c = cpw_jpa(pump_length=pump_length, pump_gap=pump_gap, pump_offset=pump_offset)
     termination = next(i for i in c.insts if i.cell.name.startswith("squid_term"))
     squid = termination.ports["squid"]
-    xs = gf.get_cross_section("cpw")
+    xs = coplanar_waveguide()
     pump_slot_x = c.ports["o2"].dx - xs.width / 2 - get_etch_section(xs).width
-    assert pump_slot_x == pytest.approx(termination.dxmax + pump_gap, abs=1e-3)
+    termination_xmax = termination.origin[0] + termination.cell.info["squid_bbox_xmax"]
+    assert pump_slot_x == pytest.approx(termination_xmax + pump_gap, abs=1e-3)
     assert c.ports["o2"].dy == pytest.approx(
         squid.dy + pump_offset - pump_length, abs=1e-3
     )
@@ -98,7 +117,7 @@ def test_cross_section_reaches_every_child() -> None:
     width = gf.get_cross_section(xs).width
     for name in ("interdigital_capacitor", "squid_termination"):
         instance = next(i for i in c.insts if i.cell.name.startswith(name))
-        assert instance.ports["o1"].dwidth == pytest.approx(width)
+        assert instance.ports["o1"].width == pytest.approx(width)
 
 
 def test_length_must_exceed_the_termination_lead() -> None:
@@ -148,7 +167,7 @@ def test_resonance_falls_with_flux() -> None:
 def test_chip_simulates_through_launchers() -> None:
     """The sample chip netlist resolves to SAX models end to end."""
     chip = cpw_jpa_chip()
-    circuit, _ = sax.circuit(chip.get_netlist(recursive=True), models=models)
+    circuit, _ = sax.circuit(get_circuit_netlist(chip, recursive=True), models=models)
     s = circuit(f=jnp.linspace(5.5e9, 6.5e9, 101))
     for key in (("o1", "o1"), ("o2", "o2"), ("o1", "o2")):
         assert jnp.all(jnp.isfinite(s[key])), key
@@ -164,7 +183,9 @@ def test_external_quality_factor_matches_coupling_capacitor() -> None:
     holds to a few percent for the default :math:`28\,\text{fF}` capacitor.
     """
     f = jnp.linspace(5.8e9, 6.3e9, 50001)
-    circuit, _ = sax.circuit(cpw_jpa().get_netlist(recursive=True), models=models)
+    circuit, _ = sax.circuit(
+        get_circuit_netlist(cpw_jpa(), recursive=True), models=models
+    )
     s11 = circuit(f=f, squid_termination={"resistance": 1e18})["o1", "o1"]
     phase_slope = jnp.abs(jnp.diff(jnp.unwrap(jnp.angle(s11)))) / (f[1] - f[0])
     i = int(phase_slope.argmax())

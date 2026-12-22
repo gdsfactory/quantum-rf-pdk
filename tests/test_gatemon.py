@@ -1,9 +1,11 @@
 """Tests for the gatemon qubit cell."""
 
+import gdsfactory as gf
 import hypothesis.strategies as st
 import pytest
+from gdsfactory.typings import LayerSpec
 from hypothesis import given, settings
-from klayout.db import DBox, DPoint, Region
+from klayout.db import DBox, DPoint, Point, Polygon, Region
 
 from qpdk import PDK
 from qpdk.cells.gatemon import gatemon, gatemon_coupler
@@ -11,6 +13,23 @@ from qpdk.cells.waveguides import straight
 from qpdk.tech import LAYER
 
 PDK.activate()
+
+
+def _region(component: gf.Component, layer: LayerSpec) -> Region:
+    """Return a component's flattened geometry on a layer in database units."""
+    layer_tuple = gf.get_layer_tuple(layer)
+    dbu = float(component.kcl.dbu)
+    region = Region()
+    polygons = component.get_polygons(by="tuple").get(layer_tuple, [])
+    for polygon in polygons:
+        points = [
+            Point(round(float(x) / dbu), round(float(y) / dbu)) for x, y in polygon
+        ]
+        if len(points) > 1 and points[0] == points[-1]:
+            points.pop()
+        if len(points) >= 3:
+            region.insert(Polygon(points))
+    return region
 
 
 def _metal_nets(**kwargs) -> tuple[Region, float]:
@@ -21,16 +40,17 @@ def _metal_nets(**kwargs) -> tuple[Region, float]:
     connected to ground beyond the cell boundary.
     """
     c = gatemon(**kwargs)
-    layout = c.kcl.layout
-    draw = Region(c.begin_shapes_rec(layout.layer(*LAYER.M1_DRAW)))
-    etch = Region(c.begin_shapes_rec(layout.layer(*LAYER.M1_ETCH)))
+    dbu = float(c.kcl.dbu)
+    draw = _region(c, LAYER.M1_DRAW)
+    etch = _region(c, LAYER.M1_ETCH)
     bbox = c.dbbox()
     window = DBox(bbox.left - 20, bbox.bottom, bbox.right + 20, bbox.top + 20)
-    metal = (Region(window.to_itype(layout.dbu)) - etch + draw).merged()
-    return metal, layout.dbu
+    metal = (Region(window.to_itype(dbu)) - etch + draw).merged()
+    return metal, dbu
 
 
 def _net_of(metal: Region, dbu: float, x: float, y: float) -> int:
+    """Return the index of the merged metal polygon containing a point."""
     hits = [
         i
         for i, polygon in enumerate(metal.each())
@@ -56,7 +76,7 @@ def test_gatemon_coupler_preserves_the_physical_gap(side: str, sign: int) -> Non
     cell = gatemon_coupler(qubit_side=side)
     line = straight(length=600)
     for layer in (LAYER.M1_DRAW, LAYER.M1_ETCH):
-        assert (cell.get_region(layer) ^ line.get_region(layer)).is_empty()
+        assert (_region(cell, layer) ^ _region(line, layer)).is_empty()
     for name in ("o1", "o2"):
         assert cell.ports[name].center == line.ports[name].center
         assert cell.ports[name].width == line.ports[name].width
@@ -90,34 +110,35 @@ def test_gatemon_no_shorts() -> None:
 def test_gatemon_junction_bridges_lead_gap() -> None:
     """The transferred nanotube overlaps two contacts without a metal short."""
     c = gatemon()
-    layout = c.kcl.layout
-    contacts = c.get_region(LAYER.CNT_CONTACT)
-    tube = c.get_region(LAYER.CNT)
+    dbu = float(c.kcl.dbu)
+    contacts = _region(c, LAYER.CNT_CONTACT)
+    tube = _region(c, LAYER.CNT)
     x, y = c.ports["junction"].center
     assert (x, y) == pytest.approx((-20, -134))
 
     assert contacts.merged().count() == 2
     assert tube.merged().flatten().count() == 1
     assert (contacts & tube).merged().count() == 2
-    assert c.get_region(LAYER.JJ_AREA).is_empty()
-    assert (c.get_region(LAYER.JJ_PATCH) & tube).is_empty()
-    assert (c.get_region(LAYER.M1_DRAW) & tube).is_empty()
-    gap = DBox(x - 0.05, y - 0.4, x + 0.05, y + 0.4).to_itype(layout.dbu)
+    assert _region(c, LAYER.JJ_AREA).is_empty()
+    assert (_region(c, LAYER.JJ_PATCH) & tube).is_empty()
+    assert (_region(c, LAYER.M1_DRAW) & tube).is_empty()
+    gap = DBox(x - 0.05, y - 0.4, x + 0.05, y + 0.4).to_itype(dbu)
     assert (contacts & Region(gap)).is_empty()
-    assert tube.bbox().width() * layout.dbu == pytest.approx(0.002)
-    shapes = list(c.shapes(layout.layer(*LAYER.CNT)).each())
-    assert len(shapes) == 1
-    assert shapes[0].is_path()
+    assert tube.bbox().width() * dbu == pytest.approx(0.002)
+    cnt_layer = gf.get_layer_tuple(LAYER.CNT)
+    assert len(c.polygons(cnt_layer)) == 1
+    paths = c.paths(cnt_layer)
+    assert len(paths) == 1
 
 
 def test_gatemon_hbn_insulates_top_gate() -> None:
     """Every gate/contact overlap and the entire tube lie under hBN."""
     c = gatemon()
-    hbn = c.get_region(LAYER.HBN)
-    tube = c.get_region(LAYER.CNT)
-    gate = c.get_region(LAYER.TOP_GATE)
-    contacts = c.get_region(LAYER.CNT_CONTACT)
-    patches = c.get_region(LAYER.JJ_PATCH)
+    hbn = _region(c, LAYER.HBN)
+    tube = _region(c, LAYER.CNT)
+    gate = _region(c, LAYER.TOP_GATE)
+    contacts = _region(c, LAYER.CNT_CONTACT)
+    patches = _region(c, LAYER.JJ_PATCH)
 
     assert (tube - hbn).is_empty()
     assert hbn.bbox().left * c.kcl.dbu > -39
@@ -133,9 +154,9 @@ def test_gatemon_reconnection_patches() -> None:
     """Electrode patches reconnect to M1, and the gate contacts M1 directly."""
     c = gatemon()
     m1, dbu = _metal_nets()
-    contacts = c.get_region(LAYER.CNT_CONTACT)
-    gate = c.get_region(LAYER.TOP_GATE)
-    patches = c.get_region(LAYER.JJ_PATCH)
+    contacts = _region(c, LAYER.CNT_CONTACT)
+    gate = _region(c, LAYER.TOP_GATE)
+    patches = _region(c, LAYER.JJ_PATCH)
     lower_metal = (m1 | contacts | patches).merged()
     assert lower_metal.count() == 3
     assert _net_of(lower_metal, dbu, 0, 0) == _net_of(lower_metal, dbu, -40, -100)
@@ -143,7 +164,7 @@ def test_gatemon_reconnection_patches() -> None:
     assert (patches & contacts).merged().count() == 2
     assert (patches & gate).is_empty()
     assert (gate & m1).merged().count() == 1
-    assert ((gate & m1) & c.get_region(LAYER.HBN)).is_empty()
+    assert ((gate & m1) & _region(c, LAYER.HBN)).is_empty()
 
 
 @given(
@@ -154,9 +175,9 @@ def test_gatemon_reconnection_patches() -> None:
 def test_nanotube_enclosure(junction_length: float, overlap: float) -> None:
     """Coverage survives changes to the weak-link span and contact overlap."""
     c = gatemon(junction_length=junction_length, nanotube_contact_overlap=overlap)
-    tube = c.get_region(LAYER.CNT)
-    assert (tube - c.get_region(LAYER.HBN)).is_empty()
-    assert (tube & c.get_region(LAYER.CNT_CONTACT)).merged().count() == 2
+    tube = _region(c, LAYER.CNT)
+    assert (tube - _region(c, LAYER.HBN)).is_empty()
+    assert (tube & _region(c, LAYER.CNT_CONTACT)).merged().count() == 2
 
 
 @pytest.mark.parametrize(
@@ -174,6 +195,7 @@ def test_nanotube_enclosure(junction_length: float, overlap: float) -> None:
     ],
 )
 def test_gatemon_rejects_invalid_stack_geometry(kwargs: dict, message: str) -> None:
+    """Invalid stack dimensions raise errors that name the constraint."""
     with pytest.raises(ValueError, match=message):
         gatemon(**kwargs)
 

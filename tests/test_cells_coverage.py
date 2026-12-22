@@ -1,10 +1,10 @@
 """Tests for qpdk.cells module - covering missing lines."""
 
+import math
 from collections.abc import Callable
 
 import pytest
 from gdsfactory.component import Component
-from klayout.db import DCplxTrans, DPoint
 
 from qpdk.cells.capacitor import (
     interdigital_capacitor,
@@ -98,13 +98,23 @@ class TestSNSPD:
         assert c.info["ysize"] > 0
 
 
+def _rotate_ccw(point: tuple[float, float], angle: float) -> tuple[float, float]:
+    """Return a point rotated counterclockwise about the origin by angle degrees."""
+    radians = math.radians(angle)
+    x, y = point
+    return (
+        x * math.cos(radians) - y * math.sin(radians),
+        x * math.sin(radians) + y * math.cos(radians),
+    )
+
+
 class TestTransmonJunctionDisplacement:
     """Tests for transmon components with junction_displacement (lines 77, 260, 476)."""
 
     @staticmethod
     def test_double_pad_transmon_with_displacement() -> None:
         """Test double_pad_transmon with junction displacement (line 77)."""
-        displacement = DCplxTrans(0, 100)
+        displacement = (0.0, 100.0)
         c = double_pad_transmon(junction_displacement=displacement)
         assert c is not None
         assert "qubit_type" in c.info
@@ -112,14 +122,14 @@ class TestTransmonJunctionDisplacement:
     @staticmethod
     def test_flipmon_with_bbox_with_displacement() -> None:
         """Test flipmon_with_bbox with junction displacement (line 260)."""
-        displacement = DCplxTrans(0, 50)
+        displacement = (0.0, 50.0)
         c = flipmon_with_bbox(junction_displacement=displacement)
         assert c is not None
 
     @staticmethod
     def test_xmon_transmon_with_displacement() -> None:
         """Test xmon_transmon with junction displacement (line 476)."""
-        displacement = DCplxTrans(0, 50)
+        displacement = (0.0, 50.0)
         c = xmon_transmon(junction_displacement=displacement)
         assert c is not None
         assert c.info["qubit_type"] == "xmon"
@@ -149,8 +159,7 @@ def test_flipmon_position_rotation_moves_junction_around_ring(angle: float) -> N
     """Rotate the junction position and placement port about the ring center."""
     baseline = flipmon()
     rotated = flipmon(junction_position_rotation=angle)
-    transform = DCplxTrans(1, angle, False)
-    expected_center = transform * DPoint(*baseline.ports["junction"].dcenter)
+    expected_center = _rotate_ccw(baseline.ports["junction"].dcenter, angle)
 
     assert rotated.ports["junction"].dcenter == pytest.approx(expected_center)
     assert rotated.ports["junction"].orientation == pytest.approx((90 + angle) % 360)
@@ -161,7 +170,7 @@ def test_flipmon_resonator_places_junction_away_from_probeline() -> None:
     baseline_port = flipmon().ports["junction"]
     component = flipmon_with_resonator_and_probeline()
     junction_port = component.ports["junction"]
-    expected_center = DCplxTrans(1, 90, False) * DPoint(*baseline_port.dcenter)
+    expected_center = _rotate_ccw(baseline_port.dcenter, 90.0)
 
     assert junction_port.dcenter == pytest.approx(expected_center)
     assert junction_port.orientation == pytest.approx(180)
@@ -180,7 +189,7 @@ class TestVacuumGapCapacitorValidation:
     def test_unknown_support_raises() -> None:
         """Test that an unknown support style raises ValueError."""
         with pytest.raises(ValueError, match="support must be"):
-            vacuum_gap_capacitor(support="posts")
+            vacuum_gap_capacitor(support="posts")  # pyrefly: ignore[bad-argument-type]  # invalid on purpose
 
     @staticmethod
     def test_leg_on_lead_slot_raises() -> None:
