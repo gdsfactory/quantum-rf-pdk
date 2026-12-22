@@ -105,9 +105,11 @@ if "google.colab" in sys.modules:
 # %% tags=["hide-input"]
 from typing import cast
 
+import gdsfactory as gf
 import jax
 import jax.numpy as jnp
 import optax
+from IPython.display import display
 from jax.typing import ArrayLike
 from matplotlib import pyplot as plt
 
@@ -116,7 +118,11 @@ from qpdk.cells.transmon import double_pad_transmon
 from qpdk.models.constants import Φ_0, e, h
 
 jax.config.update("jax_enable_x64", True)
-PDK.activate()
+if hasattr(gf, "open_store"):
+    # Pin the store before building cells so referenced child cells land in it too.
+    gf.open_store(gf.store_path())
+else:
+    PDK.activate()
 
 # %% [markdown]
 # ## Part 1 — Josephson Junction Harmonic-Balance Optimization
@@ -652,9 +658,12 @@ transmon_opt = double_pad_transmon(
     pad_size=(pad_width_opt, pad_height_opt),
     pad_gap=15.0,
 )
-transmon_opt.plot()
-plt.title("Optimized Transmon Layout")
-plt.show()
+if hasattr(gf, "open_store"):
+    display(gf.plot(transmon_opt))
+else:
+    transmon_opt.plot()
+    plt.title("Optimized Transmon Layout")
+    plt.show()
 
 # %% [markdown]
 # ## Part 2 — Transient Pulse Analysis and Crosstalk Sensitivity

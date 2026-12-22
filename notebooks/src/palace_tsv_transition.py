@@ -253,8 +253,15 @@ def sim_component(**params: Any) -> gf.Component:
     ):
         half = port.width / 2 + 6.0  # signal plus the 6 µm gaps
         x0, x1 = sorted((port.x, port.x + sign * STUB_LENGTH))
-        c.kdb_cell.shapes(gf.get_layer(etch)).insert(kdb.DBox(x0, -half, x1, half))
-    c.kdb_cell.shapes(gf.get_layer(LAYER.SIM_AREA)).insert(c.bbox().enlarged(100, 100))
+        c.add_rectangle(etch, x0, -half, x1, half)
+    bbox = c.bbox()
+    c.add_rectangle(
+        LAYER.SIM_AREA,
+        bbox.left - 100,
+        bbox.bottom - 100,
+        bbox.right + 100,
+        bbox.top + 100,
+    )
     return c
 
 
@@ -276,14 +283,26 @@ layout_c.plot()
 
 # %%
 regions = to_tsv_regions(layout_c)
-rlayout = regions.kdb_cell.layout()
+
+
+def _layer_region(component: gf.Component, layer: tuple[int, int]) -> kdb.Region:
+    """Return a flattened layer's geometry as a merged KLayout region."""
+    dbu = float(component.kcl.dbu)
+    region = kdb.Region()
+    polygons = component.get_polygons(by="tuple", layers=[layer]).get(layer, [])
+    for polygon in polygons:
+        points = [
+            kdb.Point(round(float(x) / dbu), round(float(y) / dbu)) for x, y in polygon
+        ]
+        if len(points) > 1 and points[0] == points[-1]:
+            points.pop()
+        region.insert(kdb.Polygon(points))
+    return region.merged()
 
 
 def region(name: str) -> kdb.Region:
     """Return the merged region of one TSV FEM layer."""
-    return kdb.Region(
-        regions.kdb_cell.begin_shapes_rec(rlayout.layer(*TSV_FEM_LAYERS[name]))
-    ).merged()
+    return _layer_region(regions, TSV_FEM_LAYERS[name])
 
 
 for name, (lnum, ldt) in TSV_FEM_LAYERS.items():
@@ -314,7 +333,7 @@ assert (vias - mb).is_empty(), "a TSV does not land on backside metal"
 # Palace's adaptive frequency sampling.
 
 # %%
-from gsim.palace import DrivenSim
+from gsim.palace import DrivenSim  # pyrefly: ignore[missing-import]
 
 from qpdk.simulation.palace_run import verify_port_connectivity
 
@@ -411,7 +430,7 @@ assert pec_z == {"M1_pec": 0.0, "MB_pec": -SUBSTRATE_THICKNESS}, pec_z
 # ```
 
 # %%
-from gsim.palace import load_sparams
+from gsim.palace import load_sparams  # pyrefly: ignore[missing-import]
 
 from qpdk.simulation.palace_run import solve
 

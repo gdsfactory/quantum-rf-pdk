@@ -116,6 +116,10 @@ import jax.numpy as jnp
 import polars as pl
 import scipy
 import scqubits as scq
+
+# scqubits picks tqdm.notebook under IPython, whose progress bar needs
+# ipywidgets even when the kernel runs headless for the docs build.
+scq.settings.PROGRESSBAR_DISABLED = True
 from IPython.display import Math, display
 from matplotlib import pyplot as plt
 
