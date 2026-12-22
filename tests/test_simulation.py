@@ -13,6 +13,7 @@ from contextlib import suppress
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
+from typing import Protocol, cast
 
 import cloudpickle
 import gdsfactory as gf
@@ -57,17 +58,88 @@ from qpdk.simulation.trial import _summarise, main as run_trial, result_path
 from qpdk.tech import LAYER, Chip
 
 
+class _LayerMapItems(Protocol):
+    """Runtime interface of the gdsfactory 10 layer map used by these tests."""
+
+    def items(self) -> list[tuple[str, tuple[int, int]]]:
+        """Return each layer name with its (layer, datatype) tuple."""
+        ...
+
+
+def _layer(layer: gf.typings.LayerSpec) -> tuple[int, int]:
+    """Resolve a QPDK layer specification to a GDS layer and datatype tuple."""
+    return gf.get_layer_tuple(layer)
+
+
+def _region(
+    component: gf.Component, layer: tuple[int, int], *, merge: bool = True
+) -> kdb.Region:
+    """Return a component's flattened geometry on a layer as a KLayout region."""
+    dbu = float(component.kcl.dbu)
+    region = kdb.Region()
+    polygons = component.get_polygons(merge=False, by="tuple", layers=[layer]).get(
+        layer, []
+    )
+    for polygon in polygons:
+        points = [
+            kdb.Point(round(float(x) / dbu), round(float(y) / dbu)) for x, y in polygon
+        ]
+        if len(points) > 1 and points[0] == points[-1]:
+            points.pop()
+        if len(points) >= 3:
+            region.insert(kdb.Polygon(points))
+    return region.merged() if merge else region
+
+
+def _add_rectangle(
+    component: gf.Component, layer: tuple[int, int], box: kdb.DBox
+) -> None:
+    """Add a micrometre box as a rectangle on a layer."""
+    component.add_rectangle(layer, box.left, box.bottom, box.right, box.top)
+
+
+def _add_enlarged_rectangle(
+    component: gf.Component, layer: tuple[int, int], dx: float, dy: float
+) -> None:
+    """Add a rectangle around the component bounds enlarged by margins."""
+    box = component.dbbox()
+    component.add_rectangle(
+        layer, box.left - dx, box.bottom - dy, box.right + dx, box.top + dy
+    )
+
+
+def _replace_port(
+    component: gf.Component,
+    name: str,
+    *,
+    center: tuple[float, float] | None = None,
+    orientation: float | None = None,
+) -> None:
+    """Replace a component port with one having an updated center or orientation."""
+    port = component.ports[name]
+    updated = gf.Port(
+        name=port.name,
+        port=port,
+        center=center,
+        orientation=orientation,
+    )
+    others = [other for other in component.ports if other.name != name]
+    component.clear_ports()
+    for other in others:
+        component.add_port(name=other.name, port=other)
+    component.add_port(name=name, port=updated)
+
+
 def _sim_layout() -> gf.Component:
     """Return a small layout with a simulation area and feed ports."""
 
     @gf.cell
     def _layout() -> gf.Component:
+        """Return a coupler straight with a simulation area around it."""
         c = gf.Component()
         ref = c << coupler_straight(gap=16.0, length=100.0)
         c.add_ports(ref.ports)
-        c.kdb_cell.shapes(gf.get_layer(LAYER.SIM_AREA)).insert(
-            c.bbox().enlarged(10, 10)
-        )
+        _add_enlarged_rectangle(c, _layer(LAYER.SIM_AREA), 10, 10)
         return c
 
     return _layout()
@@ -76,11 +148,12 @@ def _sim_layout() -> gf.Component:
 BUMP_RADIUS = 7.5  # µm, matches the cell's own indium bump
 
 
-def _bump(x: float, y: float) -> kdb.DPolygon:
+def _bump(x: float, y: float) -> list[tuple[float, float]]:
     """Return a circular bump polygon of the standard radius at (x, y)."""
-    return kdb.DPolygon.ellipse(
+    polygon = kdb.DPolygon.ellipse(
         kdb.DBox(x - BUMP_RADIUS, y - BUMP_RADIUS, x + BUMP_RADIUS, y + BUMP_RADIUS), 64
     )
+    return [(point.x, point.y) for point in polygon.each_point_hull()]
 
 
 def _flip_chip_layout() -> gf.Component:
@@ -88,75 +161,55 @@ def _flip_chip_layout() -> gf.Component:
 
     @gf.cell
     def _flipmon_layout() -> gf.Component:
+        """Return a flipmon with corner bumps inside a simulation area."""
         c = gf.Component()
         ref = c << flipmon_with_bbox()
         c.add_ports(ref.ports)
         # Corner bumps tie the two chips' ground planes into a single node.
         for x, y in ((-150, -150), (150, -150), (-150, 150), (150, 150)):
-            c.kdb_cell.shapes(gf.get_layer(LAYER.IND)).insert(_bump(x, y))
-        c.kdb_cell.shapes(gf.get_layer(LAYER.SIM_AREA)).insert(
-            c.bbox().enlarged(10, 10)
-        )
+            c.add_polygon(_bump(x, y), layer=_layer(LAYER.IND))
+        _add_enlarged_rectangle(c, _layer(LAYER.SIM_AREA), 10, 10)
         return c
 
     return _flipmon_layout()
 
 
 def test_to_fem_regions_ports_and_layers():
+    """Check the converted component keeps its ports and populates every region."""
     c = to_fem_regions(_sim_layout())
 
     assert sorted(p.name for p in c.ports) == ["o1", "o2", "o3", "o4"]
-    layout = c.kdb_cell.layout()
     for name, layer in FEM_LAYERS.items():
-        region = c.kdb_cell.begin_shapes_rec(layout.layer(*layer))
-        assert not region.at_end(), f"{name} empty"
+        assert not _region(c, layer).is_empty(), f"{name} empty"
 
 
 def test_to_fem_regions_conductor_excludes_etch():
+    """Check the conductor is the simulation area minus the etch mask."""
     component = _sim_layout()
     c = to_fem_regions(component)
 
-    layout_in = component.kdb_cell.layout()
-    etch = kdb.Region(
-        component.kdb_cell.begin_shapes_rec(layout_in.layer(*LAYER.M1_ETCH))
-    ).merged()
-    layout_out = c.kdb_cell.layout()
-    conductor = kdb.Region(
-        c.kdb_cell.begin_shapes_rec(layout_out.layer(*FEM_LAYERS["SUPERCONDUCTOR"]))
-    ).merged()
-    sim_area = kdb.Region(
-        c.kdb_cell.begin_shapes_rec(layout_out.layer(*FEM_LAYERS["SUBSTRATE"]))
-    ).merged()
+    etch = _region(component, _layer(LAYER.M1_ETCH))
+    conductor = _region(c, FEM_LAYERS["SUPERCONDUCTOR"])
+    sim_area = _region(c, FEM_LAYERS["SUBSTRATE"])
     assert (conductor & etch).is_empty()
     assert not conductor.is_empty()
     assert conductor.area() < sim_area.area()
 
 
 def test_to_fem_regions_draw_bridges_etched_gap():
+    """Check an additive draw shape punches through the etched gap."""
     component = gf.Component()
-    component.kdb_cell.shapes(gf.get_layer(LAYER.SIM_AREA)).insert(
-        kdb.DBox(0, 0, 100, 100)
-    )
-    component.kdb_cell.shapes(gf.get_layer(LAYER.M1_ETCH)).insert(
-        kdb.DBox(48, 0, 52, 100)
-    )
-    component.kdb_cell.shapes(gf.get_layer(LAYER.M1_DRAW)).insert(
-        kdb.DBox(45, 48, 55, 52)
-    )
+    _add_rectangle(component, _layer(LAYER.SIM_AREA), kdb.DBox(0, 0, 100, 100))
+    _add_rectangle(component, _layer(LAYER.M1_ETCH), kdb.DBox(48, 0, 52, 100))
+    _add_rectangle(component, _layer(LAYER.M1_DRAW), kdb.DBox(45, 48, 55, 52))
 
     converted = to_fem_regions(component)
-    layout = converted.kdb_cell.layout()
-    conductor = kdb.Region(
-        converted.kdb_cell.begin_shapes_rec(layout.layer(*FEM_LAYERS["SUPERCONDUCTOR"]))
-    ).merged()
+    conductor = _region(converted, FEM_LAYERS["SUPERCONDUCTOR"])
 
-    assert len(list(conductor.each())) == 1
+    assert conductor.count() == 1
     assert (conductor & kdb.Region(kdb.Box(49000, 49000, 51000, 51000))).area() > 0
     assert (conductor & kdb.Region(kdb.Box(49000, 10000, 51000, 20000))).is_empty()
-    source_layout = component.kdb_cell.layout()
-    assert not component.kdb_cell.begin_shapes_rec(
-        source_layout.layer(*LAYER.M1_DRAW)
-    ).at_end()
+    assert not _region(component, _layer(LAYER.M1_DRAW)).is_empty()
 
 
 def _require_gsim() -> None:
@@ -168,6 +221,7 @@ def _require_gsim() -> None:
 
 
 def test_single_chip_stack_matches_material_properties():
+    """Check the single-chip stack uses the QPDK silicon properties."""
     _require_gsim()
 
     stack = single_chip_stack(substrate_thickness=200.0, vacuum_thickness=100.0)
@@ -186,10 +240,13 @@ def test_layer_stacks_without_optional_gsim(monkeypatch):
     materials = ModuleType("gsim.common.stack.materials")
 
     class Layer(SimpleNamespace):
-        pass
+        """Minimal stand-in for gsim's Layer record."""
 
     class LayerStack:
+        """Minimal stand-in for gsim's LayerStack container."""
+
         def __init__(self, pdk_name):
+            """Initialize an empty stack for the named PDK."""
             self.pdk_name = pdk_name
             self.layers = {}
             self.materials = {}
@@ -236,9 +293,10 @@ def test_to_fem_regions_requires_sim_area():
 
 
 def test_to_fem_regions_rejects_fully_etched_area():
+    """Check a simulation area that is fully etched away is rejected."""
     component = gf.Component()
     for layer in (LAYER.SIM_AREA, LAYER.M1_ETCH):
-        component.kdb_cell.shapes(gf.get_layer(layer)).insert(kdb.DBox(0, 0, 100, 100))
+        _add_rectangle(component, _layer(layer), kdb.DBox(0, 0, 100, 100))
 
     with pytest.raises(ValueError, match="fully etched away"):
         to_fem_regions(component)
@@ -254,13 +312,15 @@ def test_to_fem_regions_rejects_fully_etched_area():
 )
 def test_fem_layers_do_not_collide_with_mask_layers(fem_layers):
     """FEM regions must not land on real mask layers."""
-    mask_layers = {tuple(layer) for layer in LAYER.__members__.values()}
+    layer_map = cast(_LayerMapItems, LAYER)
+    mask_layers = {tuple(layer) for layer in dict(layer_map.items()).values()}
     assert mask_layers, "no mask layers found; the check would be vacuous"
     for name, layer in fem_layers.items():
         assert layer not in mask_layers, f"{name} collides with a mask layer"
 
 
 def test_to_flip_chip_regions_topology():
+    """Check both chips convert to the expected islands, bumps and ports."""
     c = to_flip_chip_regions(_flip_chip_layout())
 
     assert sorted(p.name for p in c.ports) == [
@@ -270,13 +330,7 @@ def test_to_flip_chip_regions_topology():
         "outer_ring_near_junction",
         "outer_ring_outside",
     ]
-    layout = c.kdb_cell.layout()
-    regions = {
-        name: kdb.Region(
-            c.kdb_cell.begin_shapes_rec(layout.layer(*FLIP_CHIP_FEM_LAYERS[name]))
-        ).merged()
-        for name in FLIP_CHIP_FEM_LAYERS
-    }
+    regions = {name: _region(c, layer) for name, layer in FLIP_CHIP_FEM_LAYERS.items()}
     # Both chips follow the subtractive convention inside their etched
     # bounding circles, so each metal splits into isolated islands plus
     # the surrounding ground plane.
@@ -300,29 +354,26 @@ def test_to_flip_chip_regions_topology():
 
 
 def test_to_flip_chip_regions_requires_sim_area():
+    """Check a flip-chip conversion without a simulation area fails."""
     with pytest.raises(ValueError, match="no SIM_AREA"):
         to_flip_chip_regions(flipmon_with_bbox())
 
 
 def test_to_flip_chip_regions_requires_both_metal_levels():
+    """Check a missing M2 level is reported by name."""
     component = gf.Component()
-    component.kdb_cell.shapes(gf.get_layer(LAYER.SIM_AREA)).insert(
-        kdb.DBox(0, 0, 100, 100)
-    )
-    component.kdb_cell.shapes(gf.get_layer(LAYER.M1_ETCH)).insert(
-        kdb.DBox(40, 40, 60, 60)
-    )
+    _add_rectangle(component, _layer(LAYER.SIM_AREA), kdb.DBox(0, 0, 100, 100))
+    _add_rectangle(component, _layer(LAYER.M1_ETCH), kdb.DBox(40, 40, 60, 60))
     with pytest.raises(ValueError, match="metal level M2"):
         to_flip_chip_regions(component)
 
 
 def test_to_flip_chip_regions_requires_bumps():
+    """Check a flip-chip layout without indium bumps fails."""
     component = gf.Component()
-    component.kdb_cell.shapes(gf.get_layer(LAYER.SIM_AREA)).insert(
-        kdb.DBox(0, 0, 100, 100)
-    )
+    _add_rectangle(component, _layer(LAYER.SIM_AREA), kdb.DBox(0, 0, 100, 100))
     for layer in (LAYER.M1_ETCH, LAYER.M2_ETCH):
-        component.kdb_cell.shapes(gf.get_layer(layer)).insert(kdb.DBox(40, 40, 60, 60))
+        _add_rectangle(component, _layer(layer), kdb.DBox(40, 40, 60, 60))
     with pytest.raises(ValueError, match="no indium bumps"):
         to_flip_chip_regions(component)
 
@@ -338,28 +389,23 @@ def test_to_flip_chip_regions_bump_off_metal_detected():
 
     @gf.cell
     def _bad_bump_layout() -> gf.Component:
+        """Return a flipmon layout with one bump in the etched lead gap."""
         c = gf.Component()
         ref = c << flipmon_with_bbox()
         c.add_ports(ref.ports)
         # In the 12 um etched lead gap between the inner circle and the ring.
-        c.kdb_cell.shapes(gf.get_layer(LAYER.IND)).insert(_bump(66.0, 0.0))
-        c.kdb_cell.shapes(gf.get_layer(LAYER.SIM_AREA)).insert(
-            c.bbox().enlarged(10, 10)
-        )
+        c.add_polygon(_bump(66.0, 0.0), layer=_layer(LAYER.IND))
+        _add_enlarged_rectangle(c, _layer(LAYER.SIM_AREA), 10, 10)
         return c
 
     c = to_flip_chip_regions(_bad_bump_layout())
-    layout = c.kdb_cell.layout()
-    bumps = kdb.Region(
-        c.kdb_cell.begin_shapes_rec(layout.layer(*FLIP_CHIP_FEM_LAYERS["BUMP"]))
-    ).merged()
-    m1 = kdb.Region(
-        c.kdb_cell.begin_shapes_rec(layout.layer(*FLIP_CHIP_FEM_LAYERS["M1"]))
-    ).merged()
+    bumps = _region(c, FLIP_CHIP_FEM_LAYERS["BUMP"])
+    m1 = _region(c, FLIP_CHIP_FEM_LAYERS["M1"])
     assert not (bumps - m1).is_empty(), "off-metal bump not detected"
 
 
 def test_flip_chip_stack_matches_conventions():
+    """Check the flip-chip stack places both chips and conductive bumps."""
     _require_gsim()
 
     stack = flip_chip_stack(substrate_thickness=200.0, bump_thickness=10.0)
@@ -385,6 +431,7 @@ def test_flip_chip_stack_matches_conventions():
 
 
 def test_slurm_cluster_ray_script_requests_the_allocation():
+    """Check the Ray allocation script requests nodes, cores and memory."""
     cluster = SlurmCluster(
         partition="batch-a,batch-b",
         nodes=3,
@@ -406,6 +453,7 @@ def test_slurm_cluster_ray_script_requests_the_allocation():
 
 
 def test_slurm_cluster_script_starts_head_then_workers():
+    """Check the Ray script starts the head before the workers join."""
     cluster = SlurmCluster(nodes=2, cores_per_node=16, solver_cores=4)
     script = cluster.sbatch_script("python driver.py")
 
@@ -428,6 +476,7 @@ def test_slurm_cluster_script_starts_head_then_workers():
 
 
 def test_slurm_cluster_single_node_has_no_worker_step():
+    """Check a single-node allocation skips the worker join step."""
     script = SlurmCluster(nodes=1).sbatch_script("true")
     assert "ray start --head" in script
     assert "ray start --address" not in script
@@ -435,11 +484,13 @@ def test_slurm_cluster_single_node_has_no_worker_step():
 
 
 def test_slurm_cluster_rejects_unschedulable_request():
+    """Check a request with more solver cores than node cores fails."""
     with pytest.raises(ValueError, match="no trial could ever run"):
         SlurmCluster(cores_per_node=4, solver_cores=8)
 
 
 def test_slurm_log_path_is_absolute_and_created(tmp_path, monkeypatch):
+    """Check task scripts write to an absolute log directory and create it."""
     monkeypatch.chdir(tmp_path)
     cluster = SlurmCluster(log_dir="logs")
     script = cluster.write_task_script(tmp_path / "jobs" / "trial.sbatch", "true")
@@ -476,6 +527,7 @@ def test_domain_loss_tangents_follow_attribute_order(tmp_path):
 
 
 def test_slurm_task_script_solves_one_trial():
+    """Check one task script submission solves one trial MPI job."""
     cluster = SlurmCluster(
         partition="batch-a,batch-b",
         cores_per_node=40,
@@ -500,6 +552,7 @@ def test_slurm_task_script_solves_one_trial():
 
 
 def test_slurm_task_script_splits_a_trial_across_nodes():
+    """Check a trial can spread ranks over several allocation nodes."""
     cluster = SlurmCluster(solver_cores=8, trial_nodes=2, mem_per_task="32G")
     script = cluster.task_sbatch_script("true")
 
@@ -516,6 +569,7 @@ def test_slurm_task_script_splits_a_trial_across_nodes():
 
 
 def test_driver_script_is_one_core_and_outlives_the_study():
+    """Check the driver job gets one core and its own time limit."""
     cluster = SlurmCluster(solver_cores=8, driver_time_limit="12:00:00")
     script = cluster.driver_sbatch_script("python driver.py")
 
@@ -545,14 +599,18 @@ def test_slurm_scripts_survive_a_missing_submit_dir():
 
 
 def test_slurm_submit_reports_the_job_id(monkeypatch):
+    """Check submitting a script parses and returns the Slurm job id."""
     captured = {}
 
     class Result:
+        """Minimal completed subprocess result."""
+
         returncode = 0
         stdout = "Submitted batch job 20386936\n"
         stderr = ""
 
     def fake_run(command, **_kwargs):
+        """Record the submit command and return the canned result."""
         captured["command"] = command
         return Result()
 
@@ -562,7 +620,11 @@ def test_slurm_submit_reports_the_job_id(monkeypatch):
 
 
 def test_slurm_submit_raises_on_failure(monkeypatch):
+    """Check a failed submission reports the controller error."""
+
     class Result:
+        """Minimal failed subprocess result."""
+
         returncode = 1
         stdout = ""
         stderr = "Invalid account"
@@ -574,7 +636,11 @@ def test_slurm_submit_raises_on_failure(monkeypatch):
 
 @pytest.mark.parametrize("stdout", ["", "Submitted batch job", "warning: retry later"])
 def test_slurm_submit_rejects_missing_job_id(monkeypatch, stdout):
+    """Check a submission reply without a job id is rejected."""
+
     class Result:
+        """Minimal successful subprocess result with canned stdout."""
+
         returncode = 0
         stderr = ""
 
@@ -585,7 +651,11 @@ def test_slurm_submit_rejects_missing_job_id(monkeypatch, stdout):
 
 
 def test_slurm_submit_uses_numeric_id_for_federated_job(monkeypatch):
+    """Check a federated job id is reduced to its numeric part."""
+
     class Result:
+        """Minimal successful subprocess result for a federated cluster."""
+
         returncode = 0
         stdout = "Submitted batch job 12345;cluster\n"
         stderr = ""
@@ -606,9 +676,11 @@ def test_slurm_wait_ignores_a_single_queue_miss(monkeypatch):
 
 
 def test_slurm_wait_resets_completion_after_query_failure(monkeypatch):
+    """Check a controller outage restarts the wait completion count."""
     states = iter([None, SlurmJobError("outage"), None, "RUNNING", None, None])
 
     def job_state(_job_id):
+        """Yield the next scripted queue state or raise its outage."""
         state = next(states)
         if isinstance(state, Exception):
             raise state
@@ -623,6 +695,7 @@ def test_slurm_wait_resets_completion_after_query_failure(monkeypatch):
 def test_slurm_job_state_distinguishes_controller_failure_from_completed_job(
     monkeypatch,
 ):
+    """Check an empty queue reply is completed while a failed query raises."""
     monkeypatch.setattr(
         cluster_module.subprocess,
         "run",
@@ -642,7 +715,10 @@ def test_slurm_job_state_distinguishes_controller_failure_from_completed_job(
 
 
 def test_slurm_wait_stops_after_repeated_controller_failures(monkeypatch):
+    """Check wait gives up after repeated controller query failures."""
+
     def failed_query(_job_id):
+        """Raise a controller outage on every queue query."""
         raise SlurmJobError("controller unavailable")
 
     monkeypatch.setattr(cluster_module, "job_state", failed_query)
@@ -652,6 +728,7 @@ def test_slurm_wait_stops_after_repeated_controller_failures(monkeypatch):
 
 
 def test_trial_result_path_is_beside_the_parameters(tmp_path):
+    """Check a trial result file replaces the parameter file extension."""
     assert (
         result_path(tmp_path / "trial_0007.json") == tmp_path / "trial_0007.result.json"
     )
@@ -659,6 +736,7 @@ def test_trial_result_path_is_beside_the_parameters(tmp_path):
 
 @pytest.fixture(scope="module")
 def transmon_notebook():
+    """Execute the transmon notebook setup and return its namespace."""
     _require_gsim()
     source_path = (
         Path(__file__).parents[1] / "notebooks/src/palace_batched_qubit_optimization.py"
@@ -807,10 +885,10 @@ def _qubit_layout(
         if qubit == "double_pad_transmon_with_bbox"
         else xmon_transmon()
     )
-    ref.drotate(rotation)
-    ref.dmove(origin)
+    ref.rotate(rotation)
+    ref.move(origin)
     c.add_ports(ref.ports)
-    c.kdb_cell.shapes(gf.get_layer(LAYER.SIM_AREA)).insert(c.bbox().enlarged(50, 50))
+    _add_enlarged_rectangle(c, _layer(LAYER.SIM_AREA), 50, 50)
     return c
 
 
@@ -826,6 +904,7 @@ def _qubit_regions(
 @pytest.mark.parametrize("rotation", [0, 90, 180, 270])
 @pytest.mark.parametrize("origin", [(0, 0), (123.4, -56.7)])
 def test_align_junction_port_bridges_the_pad_gap(rotation, origin):
+    """Check alignment rotates the marker across the gap and keeps its centre."""
     regions = _qubit_regions(rotation, origin)
     marker = regions.ports["junction"].orientation
 
@@ -835,8 +914,9 @@ def test_align_junction_port_bridges_the_pad_gap(rotation, origin):
 
 
 def test_align_junction_port_recentres_an_offset_marker():
+    """Check alignment moves an offset marker back to the gap centre."""
     regions = _qubit_regions()
-    regions.ports["junction"].dcenter = (3.0, 0.0)
+    _replace_port(regions, "junction", center=(3.0, 0.0))
 
     assert align_junction_port(regions) == pytest.approx(PAD_GAP)
     assert regions.ports["junction"].dcenter == pytest.approx((0.0, 0.0))
@@ -845,14 +925,14 @@ def test_align_junction_port_recentres_an_offset_marker():
 def test_align_junction_port_bridges_an_odd_dbu_gap():
     """An odd-dbu gap gets a sheet one dbu longer, centred on the grid."""
     regions = _qubit_regions()
-    layer = regions.kdb_cell.layout().layer(*FEM_LAYERS["SUPERCONDUCTOR"])
-    regions.kdb_cell.shapes(layer).insert(kdb.DBox(-7.5, -1, -7.499, 1))
+    _add_rectangle(regions, FEM_LAYERS["SUPERCONDUCTOR"], kdb.DBox(-7.5, -1, -7.499, 1))
 
     assert align_junction_port(regions) == pytest.approx(PAD_GAP)
     assert regions.ports["junction"].dcenter == pytest.approx((0.001, 0.0))
 
 
 def test_align_junction_port_is_idempotent():
+    """Check aligning an already aligned junction port changes nothing."""
     regions = _qubit_regions()
     length = align_junction_port(regions)
     orientation = regions.ports["junction"].orientation
@@ -863,8 +943,9 @@ def test_align_junction_port_is_idempotent():
 
 @pytest.mark.parametrize("orientation", [30, 45])
 def test_align_junction_port_rejects_a_non_cardinal_port(orientation):
+    """Check alignment rejects a junction port off the x or y axis."""
     regions = _qubit_regions()
-    regions.ports["junction"].orientation = orientation
+    _replace_port(regions, "junction", orientation=orientation)
 
     with pytest.raises(ValueError, match="must be axis-aligned"):
         align_junction_port(regions)
@@ -879,12 +960,14 @@ def test_align_junction_port_rejects_a_marker_across_the_gap():
 
     with pytest.raises(ValueError, match="does not sit in a gap"):
         align_junction_port(regions)
+    marker = regions.ports["junction"]
     assert marker.orientation == orientation
     assert marker.dcenter == center
     assert "lumped_port_length" not in marker.info
 
 
 def test_verify_lumped_port_sheet_rejects_a_sheet_over_the_pads():
+    """Check a lumped port sheet that overlaps the pads is rejected."""
     regions = _qubit_regions()
     align_junction_port(regions)
 
@@ -893,6 +976,7 @@ def test_verify_lumped_port_sheet_rejects_a_sheet_over_the_pads():
 
 
 def test_verify_lumped_port_sheet_rejects_a_sheet_short_of_a_pad():
+    """Check a lumped port sheet missing a pad is rejected."""
     regions = _qubit_regions()
     align_junction_port(regions)
 
@@ -901,6 +985,7 @@ def test_verify_lumped_port_sheet_rejects_a_sheet_short_of_a_pad():
 
 
 def test_verify_lumped_port_sheet_rejects_a_one_dbu_gap():
+    """Check a sheet one dbu too long on a pad is rejected."""
     regions = _qubit_regions()
     align_junction_port(regions)
 
@@ -916,9 +1001,9 @@ def test_verify_lumped_port_sheet_rejects_two_conductors_at_one_end():
     assert p.orientation % 180 == 0
     end = -(PAD_GAP - 1) / 2
     w = p.width / 2
-    layer = regions.kdb_cell.layout().layer(*FEM_LAYERS["SUPERCONDUCTOR"])
+    layer = FEM_LAYERS["SUPERCONDUCTOR"]
     for lo, hi in ((-w, -w / 4), (w / 4, w)):
-        regions.kdb_cell.shapes(layer).insert(kdb.DBox(end - 0.2, lo, end, hi))
+        _add_rectangle(regions, layer, kdb.DBox(end - 0.2, lo, end, hi))
 
     with pytest.raises(ValueError, match="does not run from one conductor"):
         verify_lumped_port_sheet(regions, "junction", PAD_GAP - 1)
@@ -932,16 +1017,17 @@ def test_verify_lumped_port_sheet_rejects_a_third_conductor():
     assert p.orientation % 180 == 0
     end = -(PAD_GAP - 1) / 2
     w = p.width / 2
-    layer = regions.kdb_cell.layout().layer(*FEM_LAYERS["SUPERCONDUCTOR"])
+    layer = FEM_LAYERS["SUPERCONDUCTOR"]
     for lo, hi in ((-w, -w / 4), (w / 4, w)):
-        regions.kdb_cell.shapes(layer).insert(kdb.DBox(end - 0.2, lo, end, hi))
-    regions.kdb_cell.shapes(layer).insert(kdb.DBox(-end, -w, -end + 0.2, w))
+        _add_rectangle(regions, layer, kdb.DBox(end - 0.2, lo, end, hi))
+    _add_rectangle(regions, layer, kdb.DBox(-end, -w, -end + 0.2, w))
 
     with pytest.raises(ValueError, match="does not run from one conductor"):
         verify_lumped_port_sheet(regions, "junction", PAD_GAP - 1)
 
 
 def test_align_junction_port_rejects_a_different_width_on_repeat():
+    """Check re-aligning a port at another width is rejected."""
     regions = _qubit_regions()
     align_junction_port(regions, width=2.0)
 
@@ -950,9 +1036,10 @@ def test_align_junction_port_rejects_a_different_width_on_repeat():
 
 
 def test_verify_lumped_port_sheet_rejects_a_non_cardinal_port():
+    """Check the sheet check rejects a port off the x or y axis."""
     regions = _qubit_regions()
     align_junction_port(regions)
-    regions.ports["junction"].orientation = 45
+    _replace_port(regions, "junction", orientation=45)
 
     with pytest.raises(ValueError, match="must be axis-aligned"):
         verify_lumped_port_sheet(regions, "junction", PAD_GAP)
@@ -993,6 +1080,7 @@ def test_palace_command_wraps_an_apptainer_image(monkeypatch):
 
 
 def test_slurm_mpi_launcher_maps_container_ranks_across_nodes(tmp_path, monkeypatch):
+    """Check multi-node launch hosts ranks and writes the MPI agent script."""
     monkeypatch.setenv("QPDK_MPI_NODES", "2")
     monkeypatch.setenv("QPDK_PALACE_SIF", "/images/palace.sif")
     monkeypatch.setenv("SLURM_JOB_NODELIST", "csl[1-2]")
@@ -1105,6 +1193,7 @@ def test_verify_port_connectivity_accepts_an_attached_port(tmp_path):
 def test_verify_port_connectivity_finds_conductor_by_tag_or_name(
     tmp_path, metal_name, pec_attributes
 ):
+    """Check conductor surfaces resolve by PEC attribute tag or _pec suffix."""
     sim_dir = _two_port_mesh(tmp_path, metal_name=metal_name)
     _write_config(
         sim_dir,
@@ -1124,6 +1213,7 @@ def test_verify_port_connectivity_rejects_an_orphaned_port(tmp_path):
 
 
 def test_transmon_worker_builds_a_connected_palace_mesh(tmp_path, transmon_notebook):
+    """Check the notebook worker builds a Palace mesh and config."""
     _require_gsim()
     evaluator = cloudpickle.loads(
         cloudpickle.dumps(transmon_notebook["evaluate_layout"])
@@ -1152,6 +1242,7 @@ class _StubRunner:
     """Finishes a trial after a fixed number of polls, newest last."""
 
     def __init__(self, polls_needed=1, fail=()):
+        """Initialize the stub with its poll count and failing trial names."""
         self.polls_needed = polls_needed
         self.fail = set(fail)
         self.started = []
@@ -1160,6 +1251,7 @@ class _StubRunner:
         self.live = 0
 
     def start(self, name, params):  # ruff: ignore[unused-method-parameter]
+        """Record a started trial and return its handle."""
         self.started.append(name)
         self.polls[name] = 0
         self.live += 1
@@ -1167,6 +1259,7 @@ class _StubRunner:
         return name
 
     def collect(self, handle):
+        """Return the trial result once its poll count is reached."""
         self.polls[handle] += 1
         if self.polls[handle] < self.polls_needed:
             return None
@@ -1177,16 +1270,19 @@ class _StubRunner:
 
 
 def _study():
+    """Return a fresh three-objective Optuna study."""
     optuna = pytest.importorskip("optuna")
     optuna.logging.set_verbosity(optuna.logging.WARNING)
     return optuna.create_study(directions=["minimize", "maximize", "minimize"])
 
 
 def _suggest(trial):
+    """Suggest the pad width parameter for a stub trial."""
     trial.suggest_float("pad_width", 100.0, 400.0)
 
 
 def _objectives(row):
+    """Return the three study objectives for a trial result row."""
     return [abs(row["f01"] - 4.5e9) / 4.5e9, row["T1"], row["footprint_mm2"]]
 
 
@@ -1279,9 +1375,11 @@ def test_slurm_runner_submits_one_job_per_trial(tmp_path, monkeypatch):
 
 
 def test_slurm_runner_sends_notebook_evaluator_to_worker(tmp_path, monkeypatch):
+    """Check a callable evaluator is pickled and loaded by the worker."""
     offset = 7.0
 
     def evaluate(params, run_root, *, ranks, sim_dir, timeout):
+        """Evaluate a trial and return its score and rank count."""
         assert run_root == tmp_path
         assert sim_dir == tmp_path / "params" / "trial_0000"
         assert timeout > 0
@@ -1339,6 +1437,7 @@ def test_slurm_runner_reports_a_job_that_vanished(tmp_path, monkeypatch):
 
 
 def test_ray_runner_requires_an_allocation(tmp_path, monkeypatch):
+    """Check the Ray runner refuses to start without an allocation address."""
     monkeypatch.setitem(sys.modules, "ray", ModuleType("ray"))
     monkeypatch.delenv("RAY_ADDRESS", raising=False)
     runner = study_module.RayRunner(tmp_path, ranks=2, evaluator=lambda *_a: {})
@@ -1348,6 +1447,7 @@ def test_ray_runner_requires_an_allocation(tmp_path, monkeypatch):
 
 
 def test_ray_runner_dispatches_and_collects_trial_results(tmp_path, monkeypatch):
+    """Check Ray submission, pending collection, results and failures."""
     ray = ModuleType("ray")
     monkeypatch.setitem(sys.modules, "ray", ray)
     monkeypatch.setenv("RAY_ADDRESS", "ray://head")
@@ -1359,6 +1459,7 @@ def test_ray_runner_dispatches_and_collects_trial_results(tmp_path, monkeypatch)
     monkeypatch.setenv("QPDK_PALACE_SIF", "/scratch/palace.sif")
 
     def remote(*, num_cpus, runtime_env):
+        """Return a fake Ray remote decorator with the requested resources."""
         assert runtime_env == {"env_vars": {"QPDK_PALACE_SIF": "/scratch/palace.sif"}}
         assert num_cpus == 4
         return lambda evaluate: SimpleNamespace(remote=evaluate)
@@ -1366,6 +1467,7 @@ def test_ray_runner_dispatches_and_collects_trial_results(tmp_path, monkeypatch)
     monkeypatch.setattr(ray, "remote", remote, raising=False)
 
     def evaluate(params, run_root, *, ranks, sim_dir):
+        """Check the worker inputs and return the pad width as score."""
         assert run_root == tmp_path.resolve()
         assert ranks == 4
         assert sim_dir == tmp_path / "trial_0000"
@@ -1378,6 +1480,7 @@ def test_ray_runner_dispatches_and_collects_trial_results(tmp_path, monkeypatch)
     ready = False
 
     def wait(refs, *, timeout):
+        """Return ready references according to the test's readiness flag."""
         assert timeout == 0
         return (refs, []) if ready else ([], refs)
 
@@ -1388,6 +1491,7 @@ def test_ray_runner_dispatches_and_collects_trial_results(tmp_path, monkeypatch)
     assert runner.collect(handle) == {"score": 200.0}
 
     def failed_task(_ref):
+        """Raise as if the Ray worker were lost."""
         raise RuntimeError("worker lost")
 
     monkeypatch.setattr(ray, "get", failed_task)
@@ -1401,9 +1505,11 @@ def test_ray_runner_dispatches_and_collects_trial_results(tmp_path, monkeypatch)
 
 
 def test_trial_worker_writes_an_evaluator_failure(tmp_path, monkeypatch):
+    """Check a worker writes an evaluator exception to the result file."""
     evaluator_module = ModuleType("test_failing_evaluator")
 
     def evaluate(*_args, **_kwargs):
+        """Raise an evaluator failure to be recorded by the worker."""
         raise RuntimeError("mesh failed")
 
     monkeypatch.setattr(evaluator_module, "evaluate", evaluate, raising=False)
@@ -1438,6 +1544,7 @@ def test_trial_worker_writes_an_evaluator_failure(tmp_path, monkeypatch):
     ],
 )
 def test_trial_summary_does_not_assume_a_simulation_type(row, expected):
+    """Check the trial summary formats scalar results from any simulation type."""
     assert _summarise(row) == expected
 
 
@@ -1473,6 +1580,7 @@ def test_trial_declares_runnable_script_metadata():
 
 @pytest.mark.parametrize("max_in_flight", [0, -1])
 def test_run_study_rejects_nonpositive_concurrency(max_in_flight):
+    """Check a non-positive in-flight limit is rejected."""
     with pytest.raises(ValueError, match="max_in_flight must be positive"):
         study_module.run_study(
             _study(),
@@ -1485,6 +1593,7 @@ def test_run_study_rejects_nonpositive_concurrency(max_in_flight):
 
 
 def test_slurm_runner_rejects_reusing_a_study_directory(tmp_path, monkeypatch):
+    """Check a second run refuses to reuse an existing trial directory."""
     monkeypatch.setattr(study_module, "submit", lambda *_: "42")
     first = study_module.SlurmRunner(SlurmCluster(), tmp_path, 1, "sweep:evaluate")
     handle = first.start("trial_0000", {"width": 1})
@@ -1496,6 +1605,7 @@ def test_slurm_runner_rejects_reusing_a_study_directory(tmp_path, monkeypatch):
 
 
 def test_slurm_runner_tolerates_a_transient_queue_miss(tmp_path, monkeypatch):
+    """Check a momentarily missing job is treated as pending, not failed."""
     monkeypatch.setattr(study_module, "submit", lambda *_: "42")
     states = iter([None, "PENDING", None])
     monkeypatch.setattr(study_module, "job_state", lambda _: next(states))
@@ -1508,10 +1618,12 @@ def test_slurm_runner_tolerates_a_transient_queue_miss(tmp_path, monkeypatch):
 
 
 def test_trial_result_is_published_only_after_json_is_complete(tmp_path, monkeypatch):
+    """Check a partial result write never leaves the destination visible."""
     destination = tmp_path / "result.json"
     original_dump = json.dump
 
     def partial_dump(row, stream):
+        """Write partial JSON before replacing it with the full row."""
         stream.write('{"partial":')
         stream.flush()
         assert not destination.exists()
@@ -1526,6 +1638,7 @@ def test_trial_result_is_published_only_after_json_is_complete(tmp_path, monkeyp
 
 
 def test_slurm_queue_grace_survives_rapid_polls(tmp_path, monkeypatch):
+    """Check rapid polling does not expire the initial queue grace period."""
     monkeypatch.setattr(study_module, "submit", lambda *_: "42")
     monkeypatch.setattr(study_module, "job_state", lambda _: None)
     monkeypatch.setattr(study_module.time, "monotonic", lambda: 100.0)
@@ -1539,6 +1652,7 @@ def test_slurm_queue_grace_survives_rapid_polls(tmp_path, monkeypatch):
 
 @pytest.mark.skipif(os.name != "posix", reason="Slurm jobs use POSIX shells")
 def test_ray_script_sets_up_workers_and_cleans_only_its_steps(tmp_path, monkeypatch):
+    """Check the generated Ray script starts and cleans up its own workers."""
     bash = shutil.which("bash")
     if bash is None:
         pytest.skip("Bash is unavailable")
@@ -1606,6 +1720,7 @@ exit 5
 
 @pytest.mark.skipif(os.name != "posix", reason="Palace MPI launch uses POSIX processes")
 def test_solver_timeout_stops_launcher_children(tmp_path, monkeypatch):
+    """Check a solver timeout terminates launcher child processes."""
     child = (
         "import signal,time; from pathlib import Path; "
         "signal.signal(signal.SIGTERM, lambda *_: "
@@ -1636,6 +1751,7 @@ def test_solver_timeout_stops_launcher_children(tmp_path, monkeypatch):
 def test_slurm_runner_retries_queue_outages_without_consuming_the_slot(
     tmp_path, monkeypatch
 ):
+    """Check queue outages retry later without using up the grace timeout."""
     monkeypatch.setattr(study_module, "submit", lambda *_: "42")
     clock = SimpleNamespace(now=0.0)
     monkeypatch.setattr(study_module.time, "monotonic", lambda: clock.now)
@@ -1643,6 +1759,7 @@ def test_slurm_runner_retries_queue_outages_without_consuming_the_slot(
     calls = []
 
     def query(job_id):
+        """Record the query and raise or return the next scripted state."""
         calls.append(job_id)
         state = next(states)
         if isinstance(state, Exception):
@@ -1663,11 +1780,13 @@ def test_slurm_runner_retries_queue_outages_without_consuming_the_slot(
 
 
 def test_slurm_runner_bounds_queue_outage_retries(tmp_path, monkeypatch):
+    """Check persistent controller outages eventually raise."""
     monkeypatch.setattr(study_module, "submit", lambda *_: "42")
     clock = SimpleNamespace(now=0.0)
     monkeypatch.setattr(study_module.time, "monotonic", lambda: clock.now)
 
     def query(_):
+        """Raise a controller outage on every queue query."""
         raise SlurmJobError("controller unavailable")
 
     monkeypatch.setattr(study_module, "job_state", query)
@@ -1683,6 +1802,7 @@ def test_slurm_runner_bounds_queue_outage_retries(tmp_path, monkeypatch):
 def test_evaluator_uses_configured_junction_inductance(
     tmp_path, monkeypatch, transmon_notebook
 ):
+    """Check the evaluator passes the configured junction inductance through."""
     seen = []
     monkeypatch.setitem(transmon_notebook, "L_JUNCTION", 22e-9)
     monkeypatch.setitem(
@@ -1700,6 +1820,7 @@ def test_evaluator_uses_configured_junction_inductance(
 
 
 def test_slurm_job_state_accepts_a_purged_job(monkeypatch):
+    """Check a purged Slurm job is reported as completed."""
     monkeypatch.setattr(
         cluster_module.subprocess,
         "run",
@@ -1714,6 +1835,7 @@ def test_slurm_job_state_accepts_a_purged_job(monkeypatch):
 
 @pytest.mark.parametrize("ranks", [0, -1, 5, 3])
 def test_slurm_runner_rejects_ranks_outside_the_allocation(tmp_path, ranks):
+    """Check ranks must be positive and fit evenly in the allocation."""
     run_root = tmp_path / "run"
     cluster = SlurmCluster(solver_cores=4, trial_nodes=2)
     with pytest.raises(ValueError, match="ranks must be positive"):
@@ -1722,6 +1844,7 @@ def test_slurm_runner_rejects_ranks_outside_the_allocation(tmp_path, ranks):
 
 
 def test_runners_import_without_optuna(tmp_path, monkeypatch):
+    """Check study runners work without Optuna until a study is run."""
     name = "test_study_without_optuna"
     spec = spec_from_file_location(name, study_module.__file__)
     assert spec is not None
@@ -1746,27 +1869,24 @@ def test_runners_import_without_optuna(tmp_path, monkeypatch):
 
 @gf.cell
 def _tsv_layout(chip: Chip = "bottom") -> gf.Component:
+    """Return a TSV transition layout with a simulation area around it."""
     c = gf.Component()
     ref = c << tsv_transition_double_sided(chip=chip)
     c.add_ports(ref.ports)
     # Enlarge only across the line: the CPW ends must reach the SIM_AREA edge,
     # otherwise the metal beyond them would short the signal to ground.
-    c.kdb_cell.shapes(gf.get_layer(LAYER.SIM_AREA)).insert(c.bbox().enlarged(0, 50))
+    _add_enlarged_rectangle(c, _layer(LAYER.SIM_AREA), 0, 50)
     return c
 
 
 def _tsv_regions(c: gf.Component) -> dict[str, kdb.Region]:
-    layout = c.kdb_cell.layout()
-    return {
-        name: kdb.Region(
-            c.kdb_cell.begin_shapes_rec(layout.layer(*TSV_FEM_LAYERS[name]))
-        ).merged()
-        for name in ("M1", "MB", "TSV")
-    }
+    """Return the converted TSV metal, backside metal and via regions."""
+    return {name: _region(c, TSV_FEM_LAYERS[name]) for name in ("M1", "MB", "TSV")}
 
 
 @pytest.mark.parametrize("chip", ["bottom", "top"])
 def test_to_tsv_regions_topology(chip: Chip):
+    """Check both faces convert to islands with vias landing on both."""
     c = to_tsv_regions(_tsv_layout(chip), chip=chip)
 
     assert sorted(p.name for p in c.ports) == ["o1", "o2"]
@@ -1781,23 +1901,22 @@ def test_to_tsv_regions_topology(chip: Chip):
 
 
 def test_to_tsv_regions_requires_sim_area():
+    """Check a TSV layout without a simulation area fails."""
     with pytest.raises(ValueError, match="no SIM_AREA"):
         to_tsv_regions(tsv_transition_double_sided())
 
 
 def test_to_tsv_regions_requires_backside_metal():
+    """Check a TSV layout without backside metal fails by level name."""
     component = gf.Component()
-    component.kdb_cell.shapes(gf.get_layer(LAYER.SIM_AREA)).insert(
-        kdb.DBox(0, 0, 100, 100)
-    )
-    component.kdb_cell.shapes(gf.get_layer(LAYER.M1_ETCH)).insert(
-        kdb.DBox(40, 40, 60, 60)
-    )
+    _add_rectangle(component, _layer(LAYER.SIM_AREA), kdb.DBox(0, 0, 100, 100))
+    _add_rectangle(component, _layer(LAYER.M1_ETCH), kdb.DBox(40, 40, 60, 60))
     with pytest.raises(ValueError, match="metal level MB"):
         to_tsv_regions(component)
 
 
 def test_to_tsv_regions_reads_only_its_chip():
+    """Check converting the wrong chip fails instead of returning solid planes."""
     # A top-chip layout has no bottom-chip metal, so converting the wrong chip
     # must fail instead of silently returning solid planes.
     with pytest.raises(ValueError, match="metal level M1"):
@@ -1805,17 +1924,17 @@ def test_to_tsv_regions_reads_only_its_chip():
 
 
 def test_to_tsv_regions_requires_tsvs():
+    """Check a TSV conversion without vias fails."""
     component = gf.Component()
-    component.kdb_cell.shapes(gf.get_layer(LAYER.SIM_AREA)).insert(
-        kdb.DBox(0, 0, 100, 100)
-    )
+    _add_rectangle(component, _layer(LAYER.SIM_AREA), kdb.DBox(0, 0, 100, 100))
     for layer in (LAYER.M1_ETCH, LAYER.MB_ETCH):
-        component.kdb_cell.shapes(gf.get_layer(layer)).insert(kdb.DBox(40, 40, 60, 60))
+        _add_rectangle(component, _layer(layer), kdb.DBox(40, 40, 60, 60))
     with pytest.raises(ValueError, match="no TSVs"):
         to_tsv_regions(component)
 
 
 def test_tsv_stack_matches_conventions():
+    """Check the TSV layer stack places metal, substrate, vias and air correctly."""
     _require_gsim()
 
     stack = tsv_stack(substrate_thickness=200.0, vacuum_thickness=300.0)

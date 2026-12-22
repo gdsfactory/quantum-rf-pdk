@@ -8,9 +8,10 @@ from pathlib import Path
 import gdsfactory as gf
 import pytest
 import trimesh
-from gdsfactory.technology import LayerStack, LogicalLayer
-from gdsfactory.typings import ComponentFactory
-from klayout.db import Box, Region
+from gdsfactory.export import to_3d
+from gdsfactory.technology import LayerStack, LayerView, LayerViews, LogicalLayer
+from gdsfactory.typings import ComponentFactory, LayerSpec
+from klayout.db import Box, Point, Polygon, Region
 
 from qpdk import PDK, cells
 from qpdk.samples.sample_to_3d import sample_to_3d
@@ -22,8 +23,99 @@ from qpdk.tech import (
     LAYER_STACK_3D,
     LAYER_STACK_FLIP_CHIP,
     LAYER_STACK_FLIP_CHIP_BACKSIDE_NO_VACUUM,
+    LAYER_VIEWS,
     Chip,
+    get_level_geometry,
 )
+
+
+def _add_region(component: gf.Component, layer: LayerSpec, region: Region) -> None:
+    """Add a KLayout region's polygons to a component in micrometres."""
+    dbu = float(component.kcl.dbu)
+    for polygon in region.each():
+        component.add_polygon(
+            [(point.x * dbu, point.y * dbu) for point in polygon.each_point_hull()],
+            layer=layer,
+        )
+
+
+def _region(component: gf.Component, layer: LayerSpec) -> Region:
+    """Return a component's flattened geometry on a layer in database units."""
+    layer_tuple = gf.get_layer_tuple(layer)
+    dbu = float(component.kcl.dbu)
+    region = Region()
+    for polygon in component.get_polygons(by="tuple").get(layer_tuple, []):
+        points = [
+            Point(round(float(x) / dbu), round(float(y) / dbu)) for x, y in polygon
+        ]
+        if len(points) > 1 and points[0] == points[-1]:
+            points.pop()
+        if len(points) >= 3:
+            region.insert(Polygon(points))
+    return region
+
+
+def _ibox(component: gf.Component) -> Box:
+    """Return a component's bounding box in database units."""
+    bounds = component.dbbox()
+    to_dbu = component.kcl.to_dbu
+    return Box(
+        round(to_dbu(bounds.left)),
+        round(to_dbu(bounds.bottom)),
+        round(to_dbu(bounds.right)),
+        round(to_dbu(bounds.top)),
+    )
+
+
+def _derived_component(component: gf.Component, stack: LayerStack) -> gf.Component:
+    """Return a flattened copy with every stack level's derived geometry evaluated.
+
+    QPDK expressions combine layers, so evaluation goes through the QPDK
+    evaluator rather than gdsfactory's per-layer derived-layer helper.
+    """
+    flat = component.copy()
+    flat.flatten()
+    derived = gf.Component()
+    for level in stack.layers.values():
+        shapes = get_level_geometry(flat, level)
+        for layer, polygons in shapes.get_polygons(by="tuple").items():
+            for polygon in polygons:
+                derived.add_polygon(polygon, layer=layer)
+    return derived
+
+
+def _find_layer_view(
+    layer_views: LayerViews, layer: tuple[int, int]
+) -> LayerView | None:
+    """Return the view for a layer tuple, searching nested group members."""
+    # LayerViewsMap has no values() method, so keep the item traversal.
+    pending = [view for _, view in layer_views.layer_views.items()]  # ruff: ignore[incorrect-dict-iterator]
+    while pending:
+        view = pending.pop()
+        if view.layer == layer:
+            return view
+        pending.extend(member for _, member in view.group_members.items())  # ruff: ignore[incorrect-dict-iterator]
+    return None
+
+
+def _preview_scene(component: gf.Component, stack: LayerStack) -> trimesh.Scene:
+    """Render a stack preview with derived layers evaluated and metadata hidden."""
+    derived = _derived_component(component, stack)
+    return to_3d(
+        derived,
+        layer_stack=stack,
+        exclude_layers=(gf.get_layer_tuple(LAYER.SIM_AREA),),
+    )
+
+
+def _has_level(scene: trimesh.Scene, name: str) -> bool:
+    """Return whether the scene contains geometry for a stack level."""
+    return any(key == name or key.startswith(f"{name}_") for key in scene.geometry)
+
+
+def _qdk_layer_stack() -> LayerStack:
+    """Return the QPDK preview layer stack for the standalone sample."""
+    return LAYER_STACK_3D
 
 
 @pytest.mark.parametrize("metal", ["M1", "M2"])
@@ -37,26 +129,26 @@ def test_ground_and_additive_metal_are_disjoint(
     etch = getattr(LAYER, f"{metal}_ETCH")
     drawn = Region(Box(2000, 2000, 12000, 12000))
     etched = Region(Box(0, 0, 8000, 8000))
-    component.shapes(draw).insert(drawn)
-    component.shapes(etch).insert(etched)
+    _add_region(component, draw, drawn)
+    _add_region(component, etch, etched)
     domain = Region(Box(-1000, -1000, 15000, 15000))
     if with_sim_area:
-        component.shapes(gf.get_layer(LAYER.SIM_AREA)).insert(domain)
+        _add_region(component, gf.get_layer(LAYER.SIM_AREA), domain)
     before = component.get_polygons()
 
     stack = LAYER_STACK_FLIP_CHIP
-    physical = stack.get_component_with_derived_layers(component)
-    positive = physical.get_region(draw)
-    ground = physical.get_region(etch)
+    physical = _derived_component(component, stack)
+    positive = _region(physical, draw)
+    ground = _region(physical, etch)
     assert (positive & ground).is_empty()
     expected = domain - (etched - drawn) if with_sim_area else drawn
     assert ((positive | ground) ^ expected).is_empty()
 
-    scene = component.to_3d(layer_stack=stack)
+    scene = _preview_scene(component, stack)
     volume = sum(
         mesh.volume
         for name, mesh in scene.geometry.items()
-        if name.startswith(f"{metal}_")
+        if name == metal or name.startswith(f"{metal}_")
     )
     assert volume / stack.layers[metal].thickness == pytest.approx(
         expected.area() * component.kcl.dbu**2
@@ -76,12 +168,12 @@ def test_backgrounds_keep_physical_stack_dimensions(stack: LayerStack) -> None:
             assert level.material == film.material
         elif name.startswith("Substrate"):
             assert level.background
-    assert (
-        not PDK
-        .get_layer_views()
-        .get_from_tuple(gf.get_layer_tuple(LAYER.SIM_AREA))
-        .visible
-    )
+    layer_views = PDK.get_layer_views()
+    if layer_views is None:
+        layer_views = LAYER_VIEWS
+    view = _find_layer_view(layer_views, gf.get_layer_tuple(LAYER.SIM_AREA))
+    assert view is not None
+    assert not view.visible
 
 
 @pytest.mark.parametrize("factory", [cells.straight, cells.double_pad_transmon])
@@ -89,32 +181,33 @@ def test_ordinary_layout_has_a_3d_preview(factory: ComponentFactory) -> None:
     """Ordinary components render through the standard gdsfactory API."""
     component = factory()
     assert gf.get_layer(LAYER.SIM_AREA) not in component.get_polygons()
-    scene = component.to_3d()
-    assert any(name.startswith("M1_") for name in scene.geometry)
-    assert any(name.startswith("Substrate_") for name in scene.geometry)
-    assert not any(name.startswith("Vacuum_") for name in scene.geometry)
+    scene = _preview_scene(component, LAYER_STACK_3D)
+    assert _has_level(scene, "M1")
+    assert _has_level(scene, "Substrate")
+    assert not _has_level(scene, "Vacuum")
 
 
 @pytest.mark.parametrize("with_sim_area", [False, True])
 def test_default_preview_preserves_additive_priority(with_sim_area: bool) -> None:
+    """The default preview renders ground outside the etch and draw masks."""
     component = gf.Component()
     drawn = Region(Box(2000, 2000, 12000, 12000))
     etched = Region(Box(0, 0, 8000, 8000))
-    component.shapes(gf.get_layer(LAYER.M1_DRAW)).insert(drawn)
-    component.shapes(gf.get_layer(LAYER.M1_ETCH)).insert(etched)
+    _add_region(component, gf.get_layer(LAYER.M1_DRAW), drawn)
+    _add_region(component, gf.get_layer(LAYER.M1_ETCH), etched)
     if with_sim_area:
-        component.shapes(gf.get_layer(LAYER.SIM_AREA)).insert(
-            Box(-1000, -1000, 15000, 15000)
+        _add_region(
+            component,
+            gf.get_layer(LAYER.SIM_AREA),
+            Region(Box(-1000, -1000, 15000, 15000)),
         )
     before = component.get_polygons()
-    expected_ground = Region(component.ibbox()) - (etched | drawn)
+    expected_ground = Region(_ibox(component)) - (etched | drawn)
 
-    scene = component.to_3d()
+    scene = _preview_scene(component, LAYER_STACK_3D)
     for prefix, expected in (("M1", drawn), ("M1_ground", expected_ground)):
         volume = sum(
-            mesh.volume
-            for name, mesh in scene.geometry.items()
-            if name.rsplit("_", 1)[0] == prefix
+            mesh.volume for name, mesh in scene.geometry.items() if name == prefix
         )
         assert volume / LAYER_STACK_3D.layers[prefix].thickness == pytest.approx(
             expected.area() * component.kcl.dbu**2
@@ -123,20 +216,23 @@ def test_default_preview_preserves_additive_priority(with_sim_area: bool) -> Non
 
 
 def test_gatemon_preview_renders_hybrid_films() -> None:
+    """The preview renders the gatemon contact, dielectric and gate films."""
     component = cells.gatemon()
-    scene = component.to_3d()
+    scene = _preview_scene(component, LAYER_STACK_3D)
     for name in ("ContactNb", "ContactAu", "hBN", "TopGate", "Reconnection"):
-        assert any(key.startswith(f"{name}_") for key in scene.geometry), name
+        assert _has_level(scene, name), name
 
 
 def test_prepared_solver_geometry_keeps_its_gaps() -> None:
     """3D viewing does not fill the etch gaps of an already inverted mask."""
     component = prepare_metal_layout(cells.straight(), margin_draw=10)
-    metal = component.get_region(LAYER.M1_DRAW)
-    assert metal.area() < Region(component.ibbox()).area()
-    scene = component.to_3d(layer_stack=LAYER_STACK)
+    metal = _region(component, LAYER.M1_DRAW)
+    assert metal.area() < Region(_ibox(component)).area()
+    scene = _preview_scene(component, LAYER_STACK)
     volume = sum(
-        mesh.volume for name, mesh in scene.geometry.items() if name.startswith("M1_")
+        mesh.volume
+        for name, mesh in scene.geometry.items()
+        if name == "M1" or name.startswith("M1_")
     )
     assert volume / LAYER_STACK.layers["M1"].thickness == pytest.approx(
         metal.area() * component.kcl.dbu**2
@@ -146,10 +242,10 @@ def test_prepared_solver_geometry_keeps_its_gaps() -> None:
 def test_standalone_3d_sample_exports_a_complete_scene() -> None:
     """The sample's default-stack mesh survives a glTF viewer round trip."""
     component = sample_to_3d()
-    scene = component.to_3d()
-    assert any(name.startswith("M1_ground_") for name in scene.geometry)
-    assert any(name.startswith("Substrate_") for name in scene.geometry)
-    assert not any(name.startswith("Vacuum_") for name in scene.geometry)
+    scene = _preview_scene(component, LAYER_STACK_3D)
+    assert _has_level(scene, "M1_ground")
+    assert _has_level(scene, "Substrate")
+    assert not _has_level(scene, "Vacuum")
     restored = trimesh.load_scene(
         BytesIO(scene.export(file_type="glb")), file_type="glb"
     )
@@ -164,9 +260,11 @@ def test_standalone_sample_camera_contains_the_chip(
     scenes: list[trimesh.Scene] = []
 
     def capture(scene: trimesh.Scene) -> None:
+        """Record the scene passed to the viewer."""
         scenes.append(scene)
 
     monkeypatch.setattr(trimesh.Scene, "show", capture)
+    monkeypatch.setattr("gdsfactory.pdk.get_layer_stack", _qdk_layer_stack)
     sample = Path(__file__).parents[1] / "qpdk/samples/sample_to_3d.py"
     runpy.run_path(str(sample), run_name="__main__")
     (scene,) = scenes
@@ -180,7 +278,7 @@ def test_standalone_sample_camera_contains_the_chip(
 def test_tsv_transition_previews_both_faces(chip: Chip) -> None:
     """The default preview renders a TSV and the drawn metal on both chip faces."""
     layers = CHIP_LAYERS[chip]
-    scene = cells.tsv_transition(chip=chip).to_3d()
+    scene = _preview_scene(cells.tsv_transition(chip=chip), LAYER_STACK_3D)
     names = {
         level.name
         for level in LAYER_STACK_3D.layers.values()
@@ -193,7 +291,7 @@ def test_tsv_transition_previews_both_faces(chip: Chip) -> None:
     }
     assert len(names) == 3
     for name in names:
-        assert any(key.rsplit("_", 1)[0] == name for key in scene.geometry), name
+        assert name in scene.geometry, name
 
 
 def test_flip_chip_backside_stack_renders_backside_ground() -> None:
@@ -201,12 +299,15 @@ def test_flip_chip_backside_stack_renders_backside_ground() -> None:
     component = gf.Component()
     for chip in ("bottom", "top"):
         component << cells.tsv_transition(chip=chip)
-    component.shapes(gf.get_layer(LAYER.SIM_AREA)).insert(
-        component.ibbox().enlarged(50_000)
+    bounds = _ibox(component)
+    _add_region(
+        component,
+        gf.get_layer(LAYER.SIM_AREA),
+        Region(bounds.enlarged(round(50.0 / component.kcl.dbu))),
     )
-    scene = component.to_3d(layer_stack=LAYER_STACK_FLIP_CHIP_BACKSIDE_NO_VACUUM)
+    scene = _preview_scene(component, LAYER_STACK_FLIP_CHIP_BACKSIDE_NO_VACUUM)
     for name in ("MB", "MB2", "TSV", "TSV2", "M1_ground", "M2_ground"):
-        assert any(key.rsplit("_", 1)[0] == name for key in scene.geometry), name
+        assert name in scene.geometry, name
 
 
 def test_die_footprints_bound_the_other_chip_faces() -> None:
@@ -219,13 +320,9 @@ def test_die_footprints_bound_the_other_chip_faces() -> None:
         size=(400, 400), width=20, layer="M2_ETCH", footprint_layer="SUBSTRATE_TOP"
     )
     top.move((300, 300))
-    scene = component.to_3d()
+    scene = _preview_scene(component, LAYER_STACK_3D)
     for name in ("Substrate", "Substrate_top", "M2_ground", "MB", "MB2"):
-        meshes = [
-            mesh
-            for key, mesh in scene.geometry.items()
-            if key.rsplit("_", 1)[0] == name
-        ]
+        meshes = [mesh for key, mesh in scene.geometry.items() if key == name]
         assert meshes, name
         (xmin, ymin, _), (xmax, ymax, _) = trimesh.util.concatenate(meshes).bounds
         expected = (
@@ -240,7 +337,7 @@ def test_die_footprints_bound_the_other_chip_faces() -> None:
 
 def test_preview_omits_other_chip_ground_without_footprints() -> None:
     """Without die footprints, only drawn metal renders on the other chip faces."""
-    scene = cells.tsv_transition(chip="top").to_3d()
-    names = {key.rsplit("_", 1)[0] for key in scene.geometry}
+    scene = _preview_scene(cells.tsv_transition(chip="top"), LAYER_STACK_3D)
+    names = set(scene.geometry)
     assert "Substrate_top" not in names
     assert "M2_ground" not in names
