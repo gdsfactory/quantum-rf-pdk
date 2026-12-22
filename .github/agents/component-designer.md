@@ -26,7 +26,7 @@ Before doing anything else, **fetch and read** the upstream gdsfactory component
 the canonical instructions for environment setup, component generation, headless visualization, modification patterns,
 and the iterative design loop:
 
-<https://raw.githubusercontent.com/gdsfactory/gdsfactory/main/.agents/skills/gdsfactory-component-designer/SKILL.md>
+<https://raw.githubusercontent.com/gdsfactory/gdsfactory/f809618edba3ec212d40ac6d1bf3c02ab02e4251/.agents/skills/gdsfactory-component-designer/SKILL.md>
 
 Follow all instructions in that skill document. The sections below provide **qpdk-specific overrides and additions**
 that take precedence when they conflict with the upstream skill.

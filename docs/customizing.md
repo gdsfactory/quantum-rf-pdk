@@ -14,7 +14,7 @@ In short:
 
 1. Fork the repository and rename it in one commit.
 1. Replace the process (`qpdk/layers.yaml` and `qpdk/tech.py`) in one more commit.
-1. Remove or override cells, then regenerate the regression references.
+1. Remove or replace cells, then regenerate the regression references.
 1. Merge new QPDK release tags often. Use the [ownership map](#ownership-map) to resolve conflicts.
 
 ## Fork or compose
@@ -22,16 +22,16 @@ In short:
 You can build on QPDK in two ways:
 
 - **Fork.** Copy the repository, own the process, and merge new QPDK changes into it over time.
-- **Compose.** Keep `qpdk` as a dependency. Build your own `gdsfactory.Pdk` in a separate package that reuses QPDK cells
-  and models.
+- **Compose.** Keep `qpdk` as a dependency. Build your own `gdsfactory.Technology` and cells in a separate package that
+  reuses QPDK cells and models.
 
 **Fork if you change the layers, the layer stack, or the materials.** Almost all QPDK code reads the process from
 `qpdk.tech`. Cells draw on `LAYER.*`, cross-sections are defined there, and the CPW models read thicknesses from
 `LAYER_STACK` (see `qpdk/models/cpw.py`). A separate package cannot change these without patching QPDK internals.
 
-**Compose if you only add things.** If the QPDK process is close enough, depend on `qpdk` and add your cells to its
-registries, for example `cells={**qpdk.PDK.cells, **my_cells}`. You never merge anything. You upgrade by changing the
-version. Issue [#376](https://github.com/gdsfactory/quantum-rf-pdk/issues/376) tracks a project template for this.
+**Compose if you only add things.** If the QPDK process is close enough, depend on `qpdk` and add your cells next to
+QPDK's. You never merge anything. You upgrade by changing the version. Issue
+[#376](https://github.com/gdsfactory/quantum-rf-pdk/issues/376) tracks a project template for this.
 
 ```{mermaid}
 :alt: If you change the layers, layer stack, or materials, fork. If you only add cells, samples, or chips, compose.
@@ -84,17 +84,18 @@ then conflict here in a known way, and the diff of this commit is your checklist
 | Tooling paths       | `pyproject.toml`: coverage `source`, pytest `testpaths`, ruff per-file ignores                |
 | GDSFactory+ project | `pyproject.toml`: `[tool.gdsfactoryplus]` `name`, `pdk.name`, `sidebar`, `project.identifier` |
 | Layer map class     | `LayerMapQPDK` in `qpdk/tech.py`                                                              |
-| PDK object          | `name="qpdk"` in `get_pdk()`, and the `QPdk` / `_QPdkMeta` classes, `qpdk/__init__.py`        |
+| PDK object          | `TECH` in `qpdk/tech.py`; `PDK`, `get_pdk()` and `name="qpdk"` in `qpdk/__init__.py`          |
 | FEM stacks          | `pdk_name="qpdk"` in `qpdk/simulation/fem.py`                                                 |
-| KLayout technology  | `<name>` in `qpdk/klayout/tech.lyt`, `KLayoutTechnology(name=...)` in `qpdk/tech.py`          |
+| KLayout technology  | `<name>` in `qpdk/klayout/tech.lyt`                                                           |
 | KLayout install     | `src` and `dest` in `qpdk/install_tech.py`                                                    |
 | Docs                | `docs/conf.py`: `project`, logos, URLs, and badges in README and index                        |
-| Workflows           | `test.yml` (`--cov=qpdk`, imports)                                                            |
+| Workflows           | `.github/workflows/test.yml` (`import qpdk`, `PDK`, `QPDK_PY`) and `palace.yml` paths         |
 | Repo metadata       | Repository URLs in `.github/` (issue templates, release drafter, lychee), `AGENTS.md`         |
 | Citation metadata   | `CITATION.cff`, `.github/zenodo/metadata.json`: author, ORCIDs, affiliations, URLs and DOI    |
 
-The `justfile` reads the package name from `pdk := env('pdk', 'qpdk')`. Set `pdk=<your_pdk>` in `.env` or change the
-default. Only the `install-tech` and `show` recipes read this variable.
+The package targets gdsfactory 10 directly. `qpdk/tech.py` declares the `TECH` technology value and `qpdk/__init__.py`
+exposes it as `TECH`, aliased as `PDK`. The `justfile` reads the package name from `pdk := env('pdk', 'qpdk')`. Set
+`pdk=<your_pdk>` in `.env` or change the default. Only the `install-tech` and `show` recipes read this variable.
 
 Internal names that users never see can stay, for example `docs/_ext/qpdk_*.py` and the `qpdk.mplstyle` figure style.
 Each name you keep is one less line that can conflict.
@@ -110,17 +111,12 @@ The process is defined in two files, and they must agree:
 YAML language support (e.g. the VS Code YAML extension) use it to autocomplete keys and flag typos; the
 `check-jsonschema` pre-commit hook validates the file against the same schema whenever it changes.
 
-`tests/test_pdk.py::test_yaml_matches_layers` fails if the two files have different layer names or `(layer, datatype)`
-pairs. After you edit `layers.yaml`, regenerate the KLayout files and commit them too:
-
-```bash
-uv run python qpdk/tech.py   # rewrites qpdk/klayout/layers.lyp and tech.lyt
-```
-
-QPDK reads `LAYER_VIEWS` from the generated `layers.lyp`, not from the YAML. If you skip this step, the test passes but
-KLayout and GDSFactory+ still show the old layers. The generated files differ from the committed ones even if you
-changed nothing. For example, `<symbols>` entries change order and layer names lose their `1/0` suffix. Check the diff
-and keep only your changes.
+`tests/test_pdk.py::test_yaml_matches_layers` fails if `layers.yaml` and `qpdk/tech.py` have different layer names or
+`(layer, datatype)` pairs. QPDK reads `LAYER_VIEWS` directly from `qpdk/layers.yaml`, not from the KLayout files. The
+KLayout files in `qpdk/klayout/` are committed static files: after you edit `layers.yaml`, update
+`qpdk/klayout/layers.lyp` and `qpdk/klayout/tech.lyt` by hand or in KLayout so their layer names, numbers, drawing
+styles, and connections stay in step. `tests/test_klayout_tech.py` checks that `tech.lyt` loads with the `qpdk` name and
+that its connections match `LAYER_CONNECTIVITY`.
 
 What a foundry PDK usually changes in `qpdk/tech.py`:
 
@@ -144,11 +140,11 @@ What a foundry PDK usually changes in `qpdk/tech.py`:
 - **Cross-sections** such as `coplanar_waveguide`: default width, gap, and bend radius for 50 Ω on your substrate.
 - **`routing_strategies`**: the default cross-sections for routing.
 
-The PDK default, `LAYER_STACK_3D`, drives gdsfactory and GDSFactory+ 3D views. Background substrates and ground use the
-layout bounds without requiring `SIM_AREA`. Drawn metal renders directly, while the ground excludes both draw and etch
-masks so the two metal regions stay disjoint and additive metal takes priority. The preview combines the base Nb process
-with nominal gatemon films for visibility, rather than defining a fabrication process. `SIM_AREA` is hidden in the layer
-views so vacuum does not obscure the device.
+The QPDK PDK default, `LAYER_STACK_3D`, is the preview stack for GDSFactory+ and the docs 3D views. Background
+substrates and ground use the layout bounds without requiring `SIM_AREA`. Drawn metal renders directly, while the ground
+excludes both draw and etch masks so the two metal regions stay disjoint and additive metal takes priority. The preview
+combines the base Nb process with nominal gatemon films for visibility, rather than defining a fabrication process.
+`SIM_AREA` is hidden in the layer views so vacuum does not obscure the device.
 
 The other chip faces render only inside the die footprints. Draw `SUBSTRATE_TOP` over the flip-chip top chip to get its
 substrate and its `M2` and `MB2` ground planes, and `SUBSTRATE` over the bottom chip to get its `MB` backside ground.
@@ -158,29 +154,29 @@ substrates set `info["opacity"]` so viewers that support it keep the TSVs visibl
 
 The preview assumes a blanket Nb ground plane even when the component has no M1 etch mask. This can cover lower films
 such as an NbTiN nanowire or a junction, and fills the gaps of additive-only capacitors. The current renderer cannot
-make the background conditional on mask presence. For those devices, use `component.to_3d(layer_stack=LAYER_STACK)` to
-view the physical stack without the assumed ground plane. The shared `JJ_PATCH` layer uses the base junction height in
-the preview, while `LAYER_STACK_GATEMON` retains its physical contact height. The preview has no JoFET films: it shows
-`TOP_GATE` at the gatemon height and omits `GRAPHENE_CONTACT`. View the JoFET cells with
-`component.to_3d(layer_stack=LAYER_STACK_JOFET)`, which is a metal-only preview: it shows the substrate and both metals
-but drops the `Oxide` and `GateOxide` levels. Those levels extrude `SIM_AREA`, which the cells do not draw and the layer
-views hide. To see the dielectrics, draw a simulation region on a copy of the cell and pass layer views with `SIM_AREA`
-visible. Use the stack without vacuum, which would otherwise enclose the device:
+make the background conditional on mask presence. In gdsfactory 10, `component.to_3d()` takes no arguments; use
+`gdsfactory.export.to_3d(component, layer_stack=LAYER_STACK)` to view the physical stack without the assumed ground
+plane. The shared `JJ_PATCH` layer uses the base junction height in the preview, while `LAYER_STACK_GATEMON` retains its
+physical contact height. The preview has no JoFET films: it shows `TOP_GATE` at the gatemon height and omits
+`GRAPHENE_CONTACT`. View the JoFET cells with `gdsfactory.export.to_3d(component, layer_stack=LAYER_STACK_JOFET)`, which
+is a metal-only preview: it shows the substrate and both metals but drops the `Oxide` and `GateOxide` levels. Those
+levels extrude `SIM_AREA`, which the cells do not draw and the layer views hide. To see the dielectrics, draw a
+simulation region on a copy of the cell and pass layer views with `SIM_AREA` visible. Use the stack without vacuum,
+which would otherwise enclose the device:
 
 ```python
 import gdsfactory as gf
+from gdsfactory.export import to_3d
 
-from qpdk import PDK
 from qpdk.cells import jofet
 from qpdk.config import PATH
 from qpdk.tech import LAYER, LAYER_STACK_JOFET_NO_VACUUM
 
-PDK.activate()
 c = jofet().copy()
 c.add_ref(gf.components.bbox(c, layer=LAYER.SIM_AREA, top=5, bottom=5, left=5, right=5))
-views = gf.technology.LayerViews(PATH.lyp)
+views = gf.technology.LayerViews.from_lyp(PATH.lyp)
 views.get_from_tuple(tuple(LAYER.SIM_AREA)).visible = True
-scene = c.to_3d(layer_stack=LAYER_STACK_JOFET_NO_VACUUM, layer_views=views)
+scene = to_3d(c, layer_stack=LAYER_STACK_JOFET_NO_VACUUM, layer_views=views)
 ```
 
 The preview draws every level as its full planar extrusion, so the metals sit inside the semi-transparent `GateOxide`
@@ -213,57 +209,56 @@ GDS layers carry explicit metal and dielectric regions rather than fabrication m
 
 ## Cell library
 
-`qpdk/cells/__init__.py` star-imports every cell module. `get_pdk()` then collects every public function decorated with
-`@gf.cell` or annotated to return a `Component`. A cell is registered under its **name in `qpdk.cells`**.
+The package targets gdsfactory 10 directly. `qpdk/tech.py` declares `TECH` with `name="qpdk"`, and `qpdk/__init__.py`
+exposes `TECH`, its `PDK` alias and `get_pdk()`. `qpdk/cells/__init__.py` star-imports every cell module, and the
+cross-sections live in `qpdk/tech.py`. The `qpdk.PDK.cells` and `qpdk.PDK.cross_sections` views read the QPDK
+declarations registered in the process, so a cell is registered under its module-qualified name in `qpdk.cells` and also
+resolves by its leaf name such as `straight`.
 
-Sample layouts in `qpdk/samples/*.pic.yml` are also registered by filename when no Python cell already owns that name. A
-paired `.gsch` and `.pic.yml` sample needs no Python wrapper. The docs include these samples with links to both source
-files.
+Sample layouts in `qpdk/samples/*.pic.yml` are loaded with `gdsfactory.read.from_yaml` by the docs build when no
+registered cell has that name. A paired `.gsch` and `.pic.yml` sample needs no Python wrapper. The docs include these
+samples with links to both source files, and use a registered QPDK cell when one has the same name.
 
 - **To add a cell**, write it in a new module in `qpdk/cells/`, decorate it with `@gf.cell`, and star-import the module
   in `qpdk/cells/__init__.py`. Give it a prefix, for example `acme_transmon`, so it never clashes with a future QPDK
   cell.
 
-- **To override a cell**, define a function with the same name in a module that is star-imported **after** the QPDK one.
-  The last import wins. YAML netlists, `gf.get_component("name")`, and GDSFactory+ then use your version. QPDK cells
-  that import the original directly still use the original. For example, `qpdk/cells/capacitor.py` imports `straight`
-  directly, so it ignores your `straight`.
+- **To override a cell**, give your version a new name, such as `acme_straight`, and update the callers, or edit the
+  original module in your fork and remove the old declaration. In gdsfactory 10 every `@gf.cell` is declared under its
+  module-qualified name, so a same-named function in another module does not replace the original; the leaf name becomes
+  ambiguous in `qpdk.PDK.cells` and `gf.get_component`. QPDK cells that import the original directly still use the
+  original. For example, `qpdk/cells/capacitor.py` imports `straight` directly, so it ignores your `straight`.
 
-  Your version and the original also produce different cells with the **same name**, and both can end up in one layout.
-  So only override cells that no other cell imports. Otherwise give your version a new name, such as `acme_straight`,
-  and update the callers. Use the same `tags=` as the original cell.
+  Use the same `tags=` as the original cell so the docs group your cell with its section.
 
 - **To remove a cell**, delete its import or its function. Then delete its tests and regression references. Several
   tests import cells directly.
 
 Before you remove a cell, check which cells import it, for example with `git grep -n "import.*\bjosephson_junction\b"`.
 
-The PDK derives model registration from the SAX descriptors in each cell's schematic. Declare the model once with
-`sax_model(...)` in `qpdk/cells/_schematic.py` and pass the schematic through `@gf.cell(schematic_function=...)`. The
-PDK imports that model directly and derives aliases from the declaration. `SAX_MODEL_ALIASES` in `qpdk/__init__.py`
-reports these aliases and is no longer a list to maintain.
+Models are plain SAX functions in `qpdk/models/`. Re-export each public model in `qpdk/models/__init__.py` and list it
+in `__all__`; the `models` catalog defined there collects every exported SAX model without constructing layout geometry,
+and `qpdk.models.models` exposes it. Analytical helpers and classes stay out of the catalog. The catalog is not attached
+to cells: keep model port names aligned with the layout ports; `tests/test_schematic.py` checks that contract for the
+models it lists, and `tests/test_model_registration.py` checks the catalog. There is no schematic metadata layer in
+gdsfactory 10.
 
-Virtual cells and partial aliases use a matching `<cell_name>_schematic` declaration in `qpdk/cells/_schematic.py`,
-since `gf.vcell` and partial factories cannot accept `schematic_function`. Discovery reads that declaration without
-constructing the layout. Define the SAX descriptor there just as for a regular cell.
+Symbol artwork lives in `qpdk/symbols/<name>.svg` and is attached directly to a cell with
+`@gf.cell(symbol="symbols/<name>.svg")`. In the SVG, each non-placement port has a
+`<line class="port" data-name="<port>">` anchor whose first endpoint sits on the canvas edge where the layout port lands
+and whose second endpoint points outward. Portless cells such as `unimon`, `tsv`, and `indium_bump` have no anchors.
+Draw on a canvas of 100 units per grid cell, with lead strokes ending on the anchors. `tests/test_schematic.py` checks
+the packaged SVGs, the lead endpoints, and `gf.validate_layout_vs_symbol_port_order` for every cell that declares a
+symbol. Placement ports are not schematic ports.
 
-Analytical models without a same-named layout are registered as circuit primitives. Other cell models stay in the full
-`qpdk.models.models` catalog until their schematic declares a SAX binding. Existing supported registrations are
-preserved.
-
-Schematic metadata is available through `gf.kcl.factories[name].get_schematic()`, so no separate attachment call is
-needed. Keep the model and schematic descriptor aligned when changing a cell's circuit ports. Placement markers are not
-circuit ports. Partial cell factories inherit the base schematic and bind any model settings they preset.
-
-Packaged artwork lives in `qpdk/symbols/<symbol>.svg` and reaches GDSFactory+ through `display.symbol`. Draw on a canvas
-of 100 units per grid cell, with leads ending on the canvas edge where each port sits. The aspect ratio follows the port
-box derived from the declared sides. Without a matching file the editor renders the layout geometry instead.
+The models page in `.github/write_models.py` links a model to artwork from a `symbol` (or `model_symbol`) attribute on
+the model function, or from a native `@gf.model(symbol=..., cells=[...])` declaration.
 
 ## Pruning
 
 These parts describe the generic QPDK process. Remove or replace them:
 
-- `qpdk/samples/` and the test chips imported at the top of `qpdk/cells/__init__.py`
+- `qpdk/samples/` and the `import qpdk.samples` line in `qpdk/__init__.py`
 - `notebooks/` and the docs pages that include them (`docs/notebooks.rst`, `docs/simulation.rst`)
 - README sections such as the component list, sample chips, and simulation showcase
 - Regression references in `tests/gds_ref/`, `tests/test_pdk/`, and `tests/models/test_models_regression/`
@@ -321,14 +316,16 @@ Each path belongs to your fork, to QPDK, or to both. The table shows what to do 
 | ------------------------------------------------------ | ----- | ------------------------------------------------ |
 | [Identity files](#identity-rename), version            | Fork  | Keep your names. Take the other QPDK changes     |
 | `CITATION.cff`, `.github/zenodo/metadata.json`         | Fork  | Use your authors and your own Zenodo DOI series  |
-| `qpdk/layers.yaml`, `qpdk/klayout/`                    | Fork  | Keep yours. Add QPDK layers you want, regenerate |
+| `qpdk/layers.yaml`, `qpdk/klayout/`                    | Fork  | Keep yours. Add QPDK layers and update KLayout   |
 | `qpdk/tech.py`                                         | Both  | Keep your values. Take new QPDK definitions      |
 | `qpdk/simulation/fem.py`                               | Both  | Keep your stack. Take conversion fixes           |
 | `qpdk/models/` (except datasets)                       | QPDK  | Take QPDK                                        |
 | `qpdk/models/datasets/data/`                           | QPDK  | Take QPDK, unless you regenerated it             |
 | `qpdk/models/datasets/recipes/`                        | QPDK  | Take QPDK                                        |
+| `qpdk/symbols/`                                        | QPDK  | Take QPDK                                        |
 | QPDK modules in `qpdk/cells/`                          | QPDK  | Merge. New QPDK cells usually merge cleanly      |
-| `qpdk/__init__.py`                                     | Both  | Keep discovery, cell precedence and 3D previews  |
+| `qpdk/__init__.py`                                     | Both  | Keep `TECH`, `PDK`, `get_pdk()` and exports      |
+| `qpdk/cells/__init__.py`                               | Both  | Keep cell exports                                |
 | Your cell modules, override modules, and test chips    | Fork  | QPDK never changes them                          |
 | `qpdk/samples/`, `notebooks/`                          | Both  | Keep removed files removed. Take QPDK for others |
 | `tests/gds_ref/`, `tests/test_pdk/`, model `.npz` refs | Fork  | Never merge. Keep yours, then regenerate         |
@@ -341,10 +338,11 @@ Each path belongs to your fork, to QPDK, or to both. The table shows what to do 
 
 Each line you change in a QPDK file can conflict again on every later merge. Add new files instead:
 
-- To change a cell, override it in your own module (see [Cell library](#cell-library)). Do not edit
+- To change a cell, define it under a new name in your own module and update its callers (see
+  [Cell library](#cell-library)). A same-named declaration in another module does not replace the QPDK cell. Do not edit
   `qpdk/cells/transmon.py`.
-- To add cross-sections, define them in your own module and register them in `get_pdk()`, for example
-  `cross_sections={**get_cross_sections(tech), **get_cross_sections(my_tech)}`.
+- To add cross-sections, define them with `@gf.xsection` in your own module and import that module from
+  `qpdk/__init__.py` or `qpdk/tech.py`; `qpdk.PDK.cross_sections` reads the registered QPDK declarations.
 - To add tests, add new test files. Do not extend the QPDK ones.
 
 (resolving-conflicts)=
@@ -364,7 +362,7 @@ In a merge, `--ours` is your fork and `--theirs` is QPDK. Resolve conflicts by f
   use `git checkout --ours` on the whole file. Files such as `pyproject.toml` also contain QPDK dependency updates, and
   you would lose them. Then check if QPDK added a new line with its name that you must rename.
 - **`qpdk/tech.py` and `qpdk/layers.yaml`.** Resolve by hand. Keep your process values and take the QPDK additions. If
-  the layers changed, run `uv run python qpdk/tech.py` again.
+  the layers changed, update `qpdk/klayout/layers.lyp` and `qpdk/klayout/tech.lyt` to match.
 - **Cells and models.** Merge as usual.
 - **Regression references** (`tests/gds_ref/*.gds`, `tests/test_pdk/*.yml`, `.npz`). Do not merge them by hand. Keep
   yours with `git checkout --ours -- <path>` and `git add <path>`. After the merge, regenerate them with
@@ -379,7 +377,7 @@ In a merge, `--ours` is your fork and `--theirs` is QPDK. Resolve conflicts by f
 :alt: Conflicts are resolved by file type, as listed above, and every merge ends with just test and just run-pre.
 flowchart LR
     S["Conflicted<br/>path"] --> I["Identity,<br/>version"] --> A1["Keep your names,<br/>take the rest"]
-    S --> P["tech.py,<br/>layers.yaml"] --> A2["Merge by hand,<br/>regen KLayout"]
+    S --> P["tech.py,<br/>layers.yaml"] --> A2["Merge by hand,<br/>sync KLayout files"]
     S --> C["Cells,<br/>models"] --> A3["Merge normally"]
     S --> R["Regression<br/>references"] --> A4["Keep ours,<br/>regenerate"]
     S --> L["Other Git<br/>LFS files"] --> A5["Take one side,<br/>never edit pointer"]

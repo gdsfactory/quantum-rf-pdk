@@ -85,7 +85,7 @@ same check fails before the fix and passes after it. When a failure recurs, reco
 would have caught it.
 
 - **Layout to simulation.** Exercise the public path from a representative PCell through its netlist or FEM geometry to
-  the consumer. For SAX, build and evaluate the circuit with `PDK.models` and compare the circuit ports with the
+  the consumer. For SAX, build and evaluate the circuit with `qpdk.models.models` and compare the circuit ports with the
   intended electrical ports. For a lumped FEM port, check the sheet against the extracted conductors, including the
   intended contact at each end and clearance from metal across the gap.
 - **Physics comparisons.** Write down the sign convention, units, reference impedance, and material or solver settings
@@ -155,6 +155,8 @@ code or interpret results. Preserve the meaning and strength of technical claims
 - `qpdk/models/`: S-parameter and circuit models for quantum RF components
 - `qpdk/models/datasets/`: Dataset schema, storage and lookup. `data/` holds the Parquet datasets, `recipes/` the
   standalone Palace experiment scripts and their shared helpers
+- `qpdk/symbols/`: Hand-drawn SVG schematic symbols attached to cells with `@gf.cell(symbol=...)`, checked by `svglint`
+  and `tests/test_schematic.py`
 - `qpdk/klayout/`: KLayout technology files and layer definitions
 - `qpdk/tech.py`: Layer stack and main technology cross sections etc.
 - `tests/`: Test suite using pytest
@@ -165,13 +167,16 @@ code or interpret results. Preserve the meaning and strength of technical claims
 
 - **Python versions**: Specified in `pyproject.toml` (currently >=3.12,\<3.15)
 - **Package manager**: `uv` (preferred over pip/conda)
-- **Main dependencies**: gdsfactory (~=9.51.0)
+- **Main dependencies**: gdsfactory (==10.0.0rc3), a 10 prerelease pinned to a git revision in `[tool.uv.sources]` of
+  `pyproject.toml`
 - **Testing**: pytest with regression testing using `pytest_regressions`, hypothesis for property-based testing
 - **Linting**: ruff for Python code formatting and linting, pyrefly for type checking
 - **Layout tool**: KLayout for viewing and editing GDS layouts
 - **Documentation**: Sphinx for building documentation, jupytext for notebook management
 - **Simulation tools** (optional): sax, scqubits, jaxellip (install with `uv sync --extra models`). Palace also needs
-  gsim from `uv sync --python 3.12 --extra models --group palace`
+  gsim, which still requires gdsfactory 9 and is unavailable in the root gdsfactory 10 environment until it supports
+  gdsfactory 10; the `palace` dependency group stays empty until then. GDSFactory+ similarly remains unavailable until
+  it supports gdsfactory 10.
 
 ## Git and Version Control
 
@@ -268,9 +273,9 @@ All PRs must pass:
    `pyproject.toml` or is exceptionally heavy without lazy loading.
 1. **Keep the fork guide current**: `docs/customizing.md` tells downstream forks where QPDK hardcodes its identity, how
    cells and models are registered, and which paths conflict on an upstream merge. Update its identity table and
-   ownership map when you add a new hardcoded `qpdk` name, change how `get_pdk()`, `qpdk/cells/__init__.py`, or
-   `SAX_MODEL_ALIASES` register things, move the process definition or regression references, change the Git LFS or
-   `binary` patterns in `.gitattributes`, or change how `release.yml` tags releases.
+   ownership map when you add a new hardcoded `qpdk` name, change how `get_pdk()`, `qpdk/cells/__init__.py`, or the
+   `models` catalog in `qpdk/models/__init__.py` register things, move the process definition or regression references,
+   change the Git LFS or `binary` patterns in `.gitattributes`, or change how `release.yml` tags releases.
 1. **Mark blocked Python upgrades**: When a newer Python feature would simplify the code but the minimum supported
    version in `pyproject.toml` rules it out, leave a marker instead of silently working around it. Use
    `# TODO(Python 3.X): <feature> - <what to change>`, keep it to one line (two at most), and let the adjacent code
@@ -283,7 +288,9 @@ All PRs must pass:
 - **Netlist validation**: Components must generate valid netlists that can be round-tripped (component -> netlist ->
   component). This is tested by `test_netlists` in `tests/test_pdk.py`.
 - **Model tests**: New models should have unit tests in `tests/models/` verifying their behavior, passivity, and
-  reciprocity.
+  reciprocity. Public SAX models are registered by re-exporting them in `qpdk/models/__init__.py` and listing them in
+  `__all__`; `qpdk.models.models` is the public catalog, checked by `tests/test_model_registration.py`. Keep model port
+  names aligned with the non-placement layout ports; `tests/test_schematic.py` checks the contract for listed cells.
 - **Prefer using the `hypothesis` library**: Use the `hypothesis` library to generate tests with generic arguments with
   appropriate types. Note the following gotchas when using `hypothesis`:
   - **Do NOT use `@staticmethod`**: When using the `@given` decorator from Hypothesis, do not add `@staticmethod` to the
@@ -305,37 +312,43 @@ When adding new quantum device components:
 1. Create appropriate layer assignments using the defined `LAYER` enum from `qpdk/tech.py`
 1. Add regression tests following the existing parametrized test pattern, generated by running `just test-gds-force`
    multiple times
+1. If it has a compact model, add it under `qpdk/models/`, expose it through the `qpdk.models.models` catalog, and keep
+   its port names aligned with the layout's non-placement ports
 1. Ensure the component works with the netlist extraction system
 1. Document the quantum device physics and design parameters
 
 ## Schematic Symbols
 
-Cells can carry a schematic for GDSFactory+ / Mosaic, and its artwork is hand drawn. Wire it up with
-`schematic_function=` on the `@gf.cell` decorator (helpers in `qpdk/cells/_schematic.py`), then add
-`qpdk/symbols/<symbol>.svg` and point `display.symbol` at it. `tests/test_schematic.py` checks the geometry below and
-the `svglint` pre-commit hook (`.github/.svglintrc.mjs`) checks the ink rules, so a malformed symbol fails instead of
-quietly rendering as an empty box. The models page shows the artwork next to every SAX model a schematic lists under
-`models` (`.github/write_models.py`), so wiring the model entry is all it takes to document the symbol.
+Cells can carry a GDSFactory+ / Mosaic schematic symbol, and its artwork is hand drawn. Add `qpdk/symbols/<name>.svg`
+and attach it with `@gf.cell(symbol="symbols/<name>.svg")`. `tests/test_schematic.py` checks the geometry below and the
+`svglint` pre-commit hook (`.github/.svglintrc.mjs`) checks the ink rules, so a malformed symbol fails instead of
+quietly rendering as an empty box. The models page in `.github/write_models.py` shows the artwork next to a SAX model
+when the model function has a `symbol` (or `model_symbol`) attribute, when a native `@gf.model(symbol=..., cells=[...])`
+declaration names it, or when a cell with the same name declares the symbol.
 
-- **Canvas**: 100 units per grid cell. Take the viewBox from the port box GDSFactory+ computes, `max(1, left, right)` by
-  `max(1, top, bottom)` cells, plus one cell when the two counts on an axis differ in parity and the result is even. Two
-  ports on the left and one on the right is `100x300`, not a square.
-- **Ports sit on the canvas edge**: GDSFactory+ spreads each side's ports over its slots and drops the dot at
-  `(slot - 0.5) * 100`, so odd counts centre and even counts hug the corners. Start or end a stroke exactly on every one
-  of those anchors. Do not guess them, since a 3-slot side puts its single port in the middle slot.
+- **Canvas**: 100 units per grid cell, viewBox starting at `0 0` with the root `width` and `height` matching it. The
+  symbol's non-placement ports must match the layout's port names, edges and clockwise order;
+  `gf.validate_layout_vs_symbol_port_order` enforces this for every cell that declares a symbol. Two ports on the left
+  and one on the right is `100x300`, not a square.
+- **Native port anchors**: each non-placement port is a `<line class="port" data-name="<port>">` whose first endpoint
+  sits on the canvas edge where the layout port lands and whose second endpoint points outward along the edge normal.
+  Start or end a lead path exactly on every anchor; the tests check that anchors lie on the correct edge and that a lead
+  endpoint meets each one. Do not guess slot positions; follow the layout ports.
 - **Placement markers stay out**: `port_type="placement"` says where a neighbour goes, so it never becomes a schematic
-  port. Cells that only have placement ports (tsv, indium bump, the bare unimon) get artwork with no ports at all.
-- **Ink**: one `<style>` block per file, `.s` for strokes (`fill:none`, `stroke:#3c3c3c`, width 4, round caps and
-  joins), `.f` for a 25 percent fill, `.t` for 18px bold labels, and all three flipped to `#cccccc` inside
-  `@media (prefers-color-scheme:dark)` for the editor's dark canvas. Never set `color-scheme` or a background on the
-  root, the artwork has to stay transparent over whatever canvas embeds it.
+  port or gets an anchor. Cells that only have placement ports (unimon, tsv, indium bump) get artwork with no ports at
+  all.
+- **Ink**: one `<style>` block as the first child, `.s` for strokes (`fill:none`, `stroke:#3c3c3c`, width 4, round caps
+  and joins), `.f` for a 25 percent fill, `.t` for 18px bold labels, and all three flipped to `#cccccc` inside
+  `@media (prefers-color-scheme:dark)` for the editor's dark canvas. Never set `color-scheme`, a background, or inline
+  ink attributes; the root `<svg>` carries only `xmlns`, `viewBox`, `width` and `height`. The `svglint` hook enforces
+  this.
 - **Vocabulary**: a waveguide is a stroke, or a rounded rect when it is a distributed section. A capacitor is two
   plates, an interdigital capacitor is two combs with interleaved teeth. A Josephson junction is a cross drawn over the
   conductor, a SQUID is a loop carrying one cross per junction, a qubit is its island shape with a cross at the
   junction, and a resonator names its length (`λ/4`, `λ/2`) in `.t`. When the layout has a recognisable silhouette,
   follow it: the XMON as a cross of arms, the half circle coupler as an arc hugging the meander it couples to.
 - **Leads have to land**: a stroke that stops short of a port reads as a broken connection, and the tests only see the
-  canvas edge, so check that the inner end of each lead meets the glyph as well.
+  canvas edge and path endpoints, so check that the inner end of each lead meets the glyph as well.
 
 ## Models and Simulation
 
@@ -347,7 +360,14 @@ The `qpdk/models/` directory contains S-parameter and circuit models for quantum
 - **Installing simulation tools**: Run `uv sync --extra models` to install optional simulation dependencies
 - **Model structure**: Each model typically provides functions that return S-parameters or network parameters as
   functions of frequency
-- **Integration with components**: Models can be linked to layout components through the netlist system
+- **Model registration**: SAX models are plain functions in `qpdk/models/`. Re-export each public model in
+  `qpdk/models/__init__.py` and list it in `__all__`; the `models` catalog defined there collects every exported SAX
+  model without constructing layout geometry, and `qpdk.models.models` exposes it. Analytical helpers and classes stay
+  out of the catalog. The catalog is not attached to cells: keep model port names aligned with the layout ports, and use
+  the same name for a cell's compact model so netlist extraction finds it. There is no schematic metadata layer in
+  gdsfactory 10.
+- **Integration with components**: `qpdk.helper.get_circuit_netlist` treats a cell whose name matches a model key as a
+  compact-model boundary; models without a layout cell are still usable directly.
 - **Circuits from layout**: Build SAX circuits with `qpdk.helper.get_circuit_netlist`, which drops placement ports
 
 ### SAX Port Terminations
@@ -423,9 +443,13 @@ for examples of:
   - Filled test chips with multiple components (`filled_test_chip.py`)
   - Routing examples with airbridges (`route_with_airbridges.py`)
   - Simulation workflows (`simulate_resonator.py`)
-- **Netlist and schematic files**: Some samples use `.pic.yml` netlists for layout definitions and `.gsch` for schematic
-  definitions
-- **Testing**: Samples are tested to ensure they generate valid GDS files (see `tests/test_pdk.py`)
+- **Discovery and docs**: Public Python factories defined in modules under `qpdk/samples/` are discovered by
+  `qpdk.get_sample_functions()`. A sample can also ship as a paired `.gsch` schematic and `.pic.yml` layout with no
+  Python wrapper; the docs build loads the `.pic.yml` when no registered cell has that name. Add each sample's short
+  name to `SAMPLE_SECTIONS` in `.github/write_cells.py` so the Samples page groups it instead of warning and placing it
+  under "Other samples".
+- **Testing**: Public sample factories are run by `tests/test_pdk.py::test_sample_generates`, and paired schematic
+  samples are checked by the schematic parity and wiring tests; the `.gsch` and `.pic.yml` files must stay in sync.
 
 ### Creating New Notebooks or Samples
 
@@ -462,7 +486,9 @@ for examples of:
 
 1. Test that the script runs without errors
 
-1. For samples, ensure the generated component is added to the test suite
+1. For samples, add the short name to `SAMPLE_SECTIONS` in `.github/write_cells.py` so the Samples page groups it.
+   `qpdk.get_sample_functions()` discovers public sample factories automatically, and paired `.gsch`/`.pic.yml`
+   schematic samples need no Python wrapper.
 
 1. **Update `docs/notebooks.rst`** when adding or removing notebooks — this page describes each notebook and categorizes
    it by simulation approach
@@ -531,6 +557,8 @@ match exactly.
 1. Build through `just docs` (or `just docs-pdf`), which points `IPYTHONDIR` and `MPLCONFIGDIR` at the docs config in
    `build/docs-config`
 1. Check that all components are properly registered in `qpdk/cells/__init__.py`
+1. Check that public SAX models are re-exported in `qpdk/models/__init__.py` and listed in `__all__` so
+   `qpdk.models.models` collects them
 1. Verify that notebooks in `notebooks/src/` are valid Python files with correct jupytext format
 
 ### Regression Test Failures
