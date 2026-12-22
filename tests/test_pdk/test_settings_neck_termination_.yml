@@ -6,16 +6,17 @@ info:
   taper_shape: linear
   window_length: 425
   window_width: 380
-name: neck_termination_CScpw_TL100_TSlinear_NW2_NL325_WW380_T_7bf92c9a
+name: neck_termination_CScpw__dce46116
 ports:
   o1:
     center:
     - 0
     - 0
-    layer: M1_DRAW
+    layer:
+    - 1
+    - 0
     name: o1
     orientation: 180
-    port_type: optical
     width: 10
 settings:
   cross_section: cpw

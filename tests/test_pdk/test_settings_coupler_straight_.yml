@@ -1,41 +1,45 @@
 info: {}
-name: coupler_straight_L10_G16_CScpw_CSNRNone_RO0
+name: coupler_straight_L10_G1_81baa09d
 ports:
   o1:
     center:
     - 0
     - 0
-    layer: M1_DRAW
+    layer:
+    - 1
+    - 0
     name: o1
     orientation: 180
-    port_type: optical
     width: 10
   o2:
     center:
     - 0
     - 26
-    layer: M1_DRAW
+    layer:
+    - 1
+    - 0
     name: o2
     orientation: 180
-    port_type: optical
     width: 10
   o3:
     center:
     - 10
     - 26
-    layer: M1_DRAW
+    layer:
+    - 1
+    - 0
     name: o3
     orientation: 0
-    port_type: optical
     width: 10
   o4:
     center:
     - 10
     - 0
-    layer: M1_DRAW
+    layer:
+    - 1
+    - 0
     name: o4
     orientation: 0
-    port_type: optical
     width: 10
 settings:
   cross_section: cpw

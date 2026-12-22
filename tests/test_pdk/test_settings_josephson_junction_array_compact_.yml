@@ -9,25 +9,27 @@ info:
   layout_style: dolan
   n_junctions: 43
   total_junction_area: 21.5
-name: josephson_junction_array_compact_NJ43_JA0p5_IL0p3_IW2_P_06f957f9
+name: josephson_junction_arra_4bae67df
 ports:
   o1:
     center:
-    - -1.15
+    - -1.1500000000000001
     - 0
-    layer: JJ_AREA
+    layer:
+    - 20
+    - 0
     name: o1
     orientation: 180
-    port_type: optical
     width: 2
   o2:
     center:
     - 8.125
     - -8
-    layer: JJ_AREA
+    layer:
+    - 20
+    - 0
     name: o2
     orientation: 0
-    port_type: optical
     width: 2
 settings:
   critical_current_density: 0.09
@@ -35,9 +37,15 @@ settings:
   island_length: 0.3
   island_width: 2
   junction_area: 0.5
-  layer_etch: M1_ETCH
-  layer_junction: JJ_AREA
-  layer_patch: JJ_PATCH
+  layer_etch:
+  - 1
+  - 1
+  layer_junction:
+  - 20
+  - 0
+  layer_patch:
+  - 20
+  - 1
   layout_style: dolan
   lead_length: 1
   n_folds: 2

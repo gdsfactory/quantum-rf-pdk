@@ -1,10 +1,14 @@
+connections:
+  rectangle_S10_22_L1_1_C_1e8d1309_0_0,o1: unimon_arm_AL3000_AM6_B_183dab41_-85802_1200000,o2
+  rectangle_S10_22_L1_1_C_1e8d1309_0_0,o2: unimon_arm_AL3000_AM6_B_183dab41_85802_-1200000_A180,o2
 instances:
-  rectangle:
-    component: rectangle
-    info: {}
+  rectangle_S10_22_L1_1_C_1e8d1309_0_0:
+    component: gdsfactory.components.shapes.rectangle.rectangle
     settings:
       centered: true
-      layer: M1_ETCH
+      layer:
+      - 1
+      - 1
       port_orientations:
       - 0
       - 180
@@ -12,54 +16,114 @@ instances:
       size:
       - 10
       - 22
-  squid_junction:
-    component: squid_junction
-    info: {}
+  squid_junction_JSjoseph_9fd73524_6010_4596_A225:
+    component: qpdk.cells.junction.squid_junction
     settings:
-      junction_spec: Fjosephson_junction_Mqpdkpcellspjunction_SJOD1p8_WSL4_NSL0p5_TL4
+      junction_spec:
+        definition: qpdk.cells.junction.josephson_junction
+        kind: cell
+        params:
+          cross_section_narrow:
+            definition: qpdk.tech.josephson_junction_cross_section_narrow
+            kind: cross_section
+            params: {}
+          cross_section_wide:
+            definition: qpdk.tech.josephson_junction_cross_section_wide
+            kind: cross_section
+            params: {}
+          junction_overlap_displacement: 1.8
+          layer_patch:
+          - 20
+          - 1
+          narrow_straight_length: 0.5
+          size_patch:
+          - 1.5
+          - 1
+          taper_length: 4
+          wide_straight_length: 4
       loop_area: 4
-  unimon_arm:
-    component: unimon_arm
-    info:
-      radius: 100
+  unimon_arm_AL3000_AM6_B_183dab41_-85802_1200000:
+    component: qpdk.cells.unimon.unimon_arm
     settings:
       arm_length: 3000
       arm_meanders: 6
-      bend_spec: bend_circular
+      bend_spec:
+        definition: qpdk.cells.waveguides.bend_circular
+        kind: cell
+        params:
+          allow_min_radius_violation: true
+          angle: 90
+          angular_step: null
+          cross_section:
+            definition: qpdk.tech.coplanar_waveguide
+            kind: cross_section
+            params:
+              etch_layer:
+              - 1
+              - 1
+              gap: 6
+              waveguide_layer:
+              - 1
+              - 0
+              width: 10
+          layer: null
+          npoints: null
+          radius: 100
+          width: null
       cross_section: cpw
       junction_gap: 10
-  unimon_arm2:
-    component: unimon_arm
-    info:
-      radius: 100
+  unimon_arm_AL3000_AM6_B_183dab41_85802_-1200000_A180:
+    component: qpdk.cells.unimon.unimon_arm
     settings:
       arm_length: 3000
       arm_meanders: 6
-      bend_spec: bend_circular
+      bend_spec:
+        definition: qpdk.cells.waveguides.bend_circular
+        kind: cell
+        params:
+          allow_min_radius_violation: true
+          angle: 90
+          angular_step: null
+          cross_section:
+            definition: qpdk.tech.coplanar_waveguide
+            kind: cross_section
+            params:
+              etch_layer:
+              - 1
+              - 1
+              gap: 6
+              waveguide_layer:
+              - 1
+              - 0
+              width: 10
+          layer: null
+          npoints: null
+          radius: 100
+          width: null
       cross_section: cpw
       junction_gap: 10
-nets: []
+nets:
+- p1: rectangle_S10_22_L1_1_C_1e8d1309_0_0,o1
+  p2: unimon_arm_AL3000_AM6_B_183dab41_-85802_1200000,o2
+- p1: rectangle_S10_22_L1_1_C_1e8d1309_0_0,o2
+  p2: unimon_arm_AL3000_AM6_B_183dab41_85802_-1200000_A180,o2
 placements:
-  rectangle:
-    mirror: false
-    rotation: 0
+  rectangle_S10_22_L1_1_C_1e8d1309_0_0:
     x: 0
-    y: 0
-  squid_junction:
-    mirror: false
+    y: 0.16
+  squid_junction_JSjoseph_9fd73524_6010_4596_A225:
     rotation: 225
-    x: 6.01
-    y: 4.596
-  unimon_arm:
-    mirror: false
-    rotation: 0
-    x: -85.802
-    y: 1200
-  unimon_arm2:
-    mirror: false
+    x: 0.2
+    y: 0.16
+  unimon_arm_AL3000_AM6_B_183dab41_-85802_1200000:
+    x: 0
+    y: 0.32
+  unimon_arm_AL3000_AM6_B_183dab41_85802_-1200000_A180:
     rotation: 180
-    x: 85.802
-    y: -1200
+    x: 0.2
+    y: 0
 ports:
-  readout_bottom: unimon_arm,readout
-  readout_top: unimon_arm2,readout
+  o1: unimon_arm_AL3000_AM6_B_183dab41_85802_-1200000_A180,o1
+  o2: unimon_arm_AL3000_AM6_B_183dab41_-85802_1200000,o1
+  readout_bottom: unimon_arm_AL3000_AM6_B_183dab41_-85802_1200000,readout
+  readout_top: unimon_arm_AL3000_AM6_B_183dab41_85802_-1200000_A180,readout

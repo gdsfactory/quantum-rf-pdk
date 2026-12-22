@@ -1,31 +1,39 @@
 info:
   length: 10
-  route_info_coplanar_waveguide_length: 10
-  route_info_length: 10
-  route_info_type: coplanar_waveguide
-  route_info_weight: 10
-  width: 10
-name: straight_L10_CScoplanar_waveguide_N2
+name: straight_L10_CScoplanar_4ca27807
 ports:
   o1:
     center:
     - 0
     - 0
-    layer: M1_DRAW
+    layer:
+    - 1
+    - 0
     name: o1
     orientation: 180
-    port_type: optical
     width: 10
   o2:
     center:
     - 10
     - 0
-    layer: M1_DRAW
+    layer:
+    - 1
+    - 0
     name: o2
     orientation: 0
-    port_type: optical
     width: 10
 settings:
-  cross_section: coplanar_waveguide
+  cross_section:
+    definition: qpdk.tech.coplanar_waveguide
+    kind: cross_section
+    params:
+      etch_layer:
+      - 1
+      - 1
+      gap: 6
+      waveguide_layer:
+      - 1
+      - 0
+      width: 10
   length: 10
   npoints: 2

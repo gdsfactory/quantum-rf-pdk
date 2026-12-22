@@ -1,58 +1,71 @@
 info: {}
-name: flipmon_ICR60_ORR110_ORW60_TCR110_JSsquid_junction_long_4f942b8f
+name: flipmon_ICR60_ORR110_OR_2d9177c6
 ports:
   center:
     center:
     - 0
     - 0
-    layer: IND
+    layer:
+    - 30
+    - 0
     name: center
     orientation: 0
-    port_type: placement
     width: 15
   inner_ring_near_junction:
     center:
     - 30
     - 0
-    layer: M1_DRAW
+    layer:
+    - 1
+    - 0
     name: inner_ring_near_junction
     orientation: 0
-    port_type: placement
     width: 60
   junction:
     center:
     - 67.416
     - 0
-    layer: JJ_AREA
+    layer:
+    - 20
+    - 0
     name: junction
     orientation: 90
-    port_type: placement
     width: 43.912
   outer_ring_near_junction:
     center:
     - 80
     - 0
-    layer: M1_DRAW
+    layer:
+    - 1
+    - 0
     name: outer_ring_near_junction
     orientation: 180
-    port_type: placement
     width: 60
   outer_ring_outside:
     center:
     - 140
     - 0
-    layer: M1_DRAW
+    layer:
+    - 1
+    - 0
     name: outer_ring_outside
     orientation: 0
-    port_type: optical
     width: 60
 settings:
   bump_diameter: 15
   inner_circle_radius: 60
   junction_position_rotation: 0
-  junction_spec: squid_junction_long
-  layer_metal: M1_DRAW
-  layer_metal_top: M2_DRAW
+  junction_spec:
+    definition: qpdk.cells.junction.squid_junction_long
+    kind: cell
+    params:
+      loop_area: 4
+  layer_metal:
+  - 1
+  - 0
+  layer_metal_top:
+  - 2
+  - 0
   outer_ring_radius: 110
   outer_ring_width: 60
   top_circle_radius: 110

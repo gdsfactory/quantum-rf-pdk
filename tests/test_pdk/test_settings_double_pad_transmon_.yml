@@ -1,55 +1,88 @@
 info:
   qubit_type: transmon
-name: double_pad_transmon_PS250_400_PG15_JSsquid_junction_JDN_cc5ec781
+name: double_pad_transmon_PS2_fdb06cc7
 ports:
   junction:
     center:
     - 0
     - 0
-    layer: JJ_AREA
+    layer:
+    - 20
+    - 0
     name: junction
     orientation: 90
-    port_type: placement
     width: 33.446
   left_pad:
     center:
     - -257.5
     - 0
-    layer: M1_DRAW
+    layer:
+    - 1
+    - 0
     name: left_pad
     orientation: 180
-    port_type: optical
     width: 400
   left_pad_inner:
     center:
     - -7.5
     - 0
-    layer: M1_DRAW
+    layer:
+    - 1
+    - 0
     name: left_pad_inner
     orientation: 0
-    port_type: placement
     width: 400
   right_pad:
     center:
     - 257.5
     - 0
-    layer: M1_DRAW
+    layer:
+    - 1
+    - 0
     name: right_pad
     orientation: 0
-    port_type: optical
     width: 400
   right_pad_inner:
     center:
     - 7.5
     - 0
-    layer: M1_DRAW
+    layer:
+    - 1
+    - 0
     name: right_pad_inner
     orientation: 180
-    port_type: placement
     width: 400
 settings:
-  junction_spec: squid_junction
-  layer_metal: M1_DRAW
+  junction_spec:
+    definition: qpdk.cells.junction.squid_junction
+    kind: cell
+    params:
+      junction_spec:
+        definition: qpdk.cells.junction.josephson_junction
+        kind: cell
+        params:
+          cross_section_narrow:
+            definition: qpdk.tech.josephson_junction_cross_section_narrow
+            kind: cross_section
+            params: {}
+          cross_section_wide:
+            definition: qpdk.tech.josephson_junction_cross_section_wide
+            kind: cross_section
+            params: {}
+          junction_overlap_displacement: 1.8
+          layer_patch:
+          - 20
+          - 1
+          narrow_straight_length: 0.5
+          size_patch:
+          - 1.5
+          - 1
+          taper_length: 4.7
+          wide_straight_length: 8.3
+      loop_area: 4
+  layer_metal:
+  - 1
+  - 0
   pad_gap: 15
   pad_size:
   - 250

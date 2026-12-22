@@ -1,28 +1,57 @@
 instances:
-  josephson_junction_long:
-    component: josephson_junction_long
-    info: {}
-    settings: {}
-  josephson_junction_long2:
-    component: josephson_junction_long
-    info: {}
-    settings: {}
+  josephson_junction_long_842a0486_0_0:
+    component: qpdk.cells.junction.josephson_junction_long
+    settings:
+      cross_section_narrow:
+        definition: qpdk.tech.josephson_junction_cross_section_narrow
+        kind: cross_section
+        params: {}
+      cross_section_wide:
+        definition: qpdk.tech.josephson_junction_cross_section_wide
+        kind: cross_section
+        params: {}
+      junction_overlap_displacement: 1.8
+      layer_patch:
+      - 20
+      - 1
+      narrow_straight_length: 0.5
+      size_patch:
+      - 1.5
+      - 1
+      taper_length: 4.7
+  josephson_junction_long_842a0486_32400_-2000_A180:
+    component: qpdk.cells.junction.josephson_junction_long
+    settings:
+      cross_section_narrow:
+        definition: qpdk.tech.josephson_junction_cross_section_narrow
+        kind: cross_section
+        params: {}
+      cross_section_wide:
+        definition: qpdk.tech.josephson_junction_cross_section_wide
+        kind: cross_section
+        params: {}
+      junction_overlap_displacement: 1.8
+      layer_patch:
+      - 20
+      - 1
+      narrow_straight_length: 0.5
+      size_patch:
+      - 1.5
+      - 1
+      taper_length: 4.7
 nets: []
 placements:
-  josephson_junction_long:
-    mirror: false
-    rotation: 0
+  josephson_junction_long_842a0486_0_0:
     x: 0
     y: 0
-  josephson_junction_long2:
-    mirror: false
+  josephson_junction_long_842a0486_32400_-2000_A180:
     rotation: 180
-    x: 32.4
-    y: -2
+    x: 0.2
+    y: 0
 ports:
-  left_left_wide: josephson_junction_long,left_wide
-  left_overlap: josephson_junction_long,overlap
-  left_right_wide: josephson_junction_long,right_wide
-  right_left_wide: josephson_junction_long2,left_wide
-  right_overlap: josephson_junction_long2,overlap
-  right_right_wide: josephson_junction_long2,right_wide
+  left_left_wide: josephson_junction_long_842a0486_0_0,left_wide
+  left_overlap: josephson_junction_long_842a0486_0_0,overlap
+  left_right_wide: josephson_junction_long_842a0486_0_0,right_wide
+  right_left_wide: josephson_junction_long_842a0486_32400_-2000_A180,left_wide
+  right_overlap: josephson_junction_long_842a0486_32400_-2000_A180,overlap
+  right_right_wide: josephson_junction_long_842a0486_32400_-2000_A180,right_wide

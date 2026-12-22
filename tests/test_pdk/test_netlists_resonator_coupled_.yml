@@ -1,12 +1,30 @@
 instances:
-  resonator:
-    component: resonator
-    info:
-      cross_section_name: coplanar_waveguide
-      length: 4000
-      resonator_type: quarter_wave
+  resonator_L4000_M6_BSbe_e242cb36_0_0:
+    component: qpdk.cells.resonator.resonator
     settings:
-      bend_spec: bend_circular
+      bend_spec:
+        definition: qpdk.cells.waveguides.bend_circular
+        kind: cell
+        params:
+          allow_min_radius_violation: true
+          angle: 90
+          angular_step: null
+          cross_section:
+            definition: qpdk.tech.coplanar_waveguide
+            kind: cross_section
+            params:
+              etch_layer:
+              - 1
+              - 1
+              gap: 6
+              waveguide_layer:
+              - 1
+              - 0
+              width: 10
+          layer: null
+          npoints: null
+          radius: 100
+          width: null
       cross_section: cpw
       end_with_bend: false
       length: 4000
@@ -14,33 +32,33 @@ instances:
       open_end: false
       open_start: true
       start_with_bend: false
-  straight:
-    component: straight
-    info:
-      length: 200
-      route_info_coplanar_waveguide_length: 200
-      route_info_length: 200
-      route_info_type: coplanar_waveguide
-      route_info_weight: 200
-      width: 10
+  straight_L200_CScoplana_21509624_-6000_30000:
+    component: qpdk.cells.waveguides.straight
     settings:
-      cross_section: coplanar_waveguide
+      cross_section:
+        definition: qpdk.tech.coplanar_waveguide
+        kind: cross_section
+        params:
+          etch_layer:
+          - 1
+          - 1
+          gap: 6
+          waveguide_layer:
+          - 1
+          - 0
+          width: 10
       length: 200
       npoints: 2
 nets: []
 placements:
-  resonator:
-    mirror: false
-    rotation: 0
+  resonator_L4000_M6_BSbe_e242cb36_0_0:
     x: 0
     y: 0
-  straight:
-    mirror: false
-    rotation: 0
-    x: -6
-    y: 30
+  straight_L200_CScoplana_21509624_-6000_30000:
+    x: 0
+    y: 0.16
 ports:
-  coupling_o1: straight,o1
-  coupling_o2: straight,o2
-  resonator_o1: resonator,o1
-  resonator_o2: resonator,o2
+  coupling_o1: straight_L200_CScoplana_21509624_-6000_30000,o1
+  coupling_o2: straight_L200_CScoplana_21509624_-6000_30000,o2
+  resonator_o1: resonator_L4000_M6_BSbe_e242cb36_0_0,o1
+  resonator_o2: resonator_L4000_M6_BSbe_e242cb36_0_0,o2

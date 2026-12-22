@@ -1,37 +1,45 @@
 instances:
-  rectangle:
-    component: rectangle
-    info: {}
+  rectangle_S6_22_L1_1_CT_e51ddb07_-3000_0:
+    component: gdsfactory.components.shapes.rectangle.rectangle
     settings:
       centered: true
-      layer: M1_ETCH
+      layer:
+      - 1
+      - 1
       port_orientations:
       - 180
       - 90
       - 0
       - -90
-      port_type: electrical
+      port_type: null
       size:
       - 6
       - 22
-  straight_open:
-    component: straight_open
-    info: {}
+  straight_open_L10_CScop_d274600c_0_0:
+    component: qpdk.cells.waveguides.straight_open
     settings:
-      cross_section: coplanar_waveguide
+      cross_section:
+        definition: qpdk.tech.coplanar_waveguide
+        kind: cross_section
+        params:
+          etch_layer:
+          - 1
+          - 1
+          gap: 6
+          waveguide_layer:
+          - 1
+          - 0
+          width: 10
       length: 10
       npoints: 2
 nets: []
 placements:
-  rectangle:
-    mirror: false
-    rotation: 180
-    x: -3
-    y: 0
-  straight_open:
-    mirror: false
-    rotation: 0
+  rectangle_S6_22_L1_1_CT_e51ddb07_-3000_0:
     x: 0
     y: 0
+  straight_open_L10_CScop_d274600c_0_0:
+    x: 0.2
+    y: 0
 ports:
-  o2: straight_open,o2
+  o1: straight_open_L10_CScop_d274600c_0_0,o1
+  o2: straight_open_L10_CScop_d274600c_0_0,o2

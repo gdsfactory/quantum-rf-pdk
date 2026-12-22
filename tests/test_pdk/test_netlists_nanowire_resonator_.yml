@@ -1,47 +1,51 @@
 instances:
-  meander_inductor:
-    component: meander_inductor
-    info:
-      cross_section_name: xs_635d278b
-      n_squares: 400
-      n_squares_convention: 'Hagedorn-Hall: a w x w sharp 90 deg corner counts 0.559
-        squares'
-      n_squares_drawn: 400
-      total_wire_length: 40
+  meander_inductor_NT1_TL_ae884277_0_-179100_A90:
+    component: qpdk.cells.inductor.meander_inductor
     settings:
       add_etch: false
       corner_style: sharp
-      cross_section: xs_635d278b
+      cross_section:
+        definition: gdsf.builtin.cross_section
+        kind: cross_section
+        params:
+          bands:
+          - - 25
+            - 0
+            - -50
+            - 50
+          dbu_m: 1.0e-09
+          domain: electrical
       etch_bbox_margin: 2
       n_turns: 1
       radius: null
       turn_length: 40
       wire_gap: 0.1
-  straight:
-    component: straight
-    info:
-      length: 500
-      route_info_coplanar_waveguide_length: 500
-      route_info_length: 500
-      route_info_type: coplanar_waveguide
-      route_info_weight: 500
-      width: 10
+  straight_L500_CScoplana_a8bc5885_-250000_0:
+    component: qpdk.cells.waveguides.straight
     settings:
-      cross_section: cpw
+      cross_section:
+        definition: qpdk.tech.coplanar_waveguide
+        kind: cross_section
+        params:
+          etch_layer:
+          - 1
+          - 1
+          gap: 6
+          waveguide_layer:
+          - 1
+          - 0
+          width: 10
       length: 500
       npoints: 2
 nets: []
 placements:
-  meander_inductor:
-    mirror: false
+  meander_inductor_NT1_TL_ae884277_0_-179100_A90:
     rotation: 90
+    x: 0.2
+    y: 0
+  straight_L500_CScoplana_a8bc5885_-250000_0:
     x: 0
-    y: -179.1
-  straight:
-    mirror: false
-    rotation: 0
-    x: -250
     y: 0
 ports:
-  o1: straight,o1
-  o2: straight,o2
+  o1: straight_L500_CScoplana_a8bc5885_-250000_0,o1
+  o2: straight_L500_CScoplana_a8bc5885_-250000_0,o2

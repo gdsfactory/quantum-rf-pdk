@@ -2,28 +2,52 @@ info:
   cross_section_name: coplanar_waveguide
   length: 4000
   resonator_type: half_wave
-name: resonator_half_wave_L4000_M6_BSbend_circular_CScpw_SWBT_b24ce3a2
+name: resonator_half_wave_ben_b4f93d7b
 ports:
   o1:
     center:
     - 0
     - 6
-    layer: M1_ETCH
+    layer:
+    - 1
+    - 1
     name: o1
     orientation: 90
-    port_type: optical
     width: 22
   o2:
     center:
     - -1200
     - 417.086
-    layer: M1_ETCH
+    layer:
+    - 1
+    - 1
     name: o2
     orientation: 270
-    port_type: optical
     width: 22
 settings:
-  bend_spec: bend_circular
+  bend_spec:
+    definition: qpdk.cells.waveguides.bend_circular
+    kind: cell
+    params:
+      allow_min_radius_violation: true
+      angle: 90
+      angular_step: null
+      cross_section:
+        definition: qpdk.tech.coplanar_waveguide
+        kind: cross_section
+        params:
+          etch_layer:
+          - 1
+          - 1
+          gap: 6
+          waveguide_layer:
+          - 1
+          - 0
+          width: 10
+      layer: null
+      npoints: null
+      radius: 100
+      width: null
   cross_section: cpw
   end_with_bend: true
   length: 4000

@@ -1,14 +1,15 @@
 info: {}
-name: interdigital_capacitor_half_F4_FL20_FG2_T5_LMM1_DRAW_EL_c79579e5
+name: interdigital_capacitor__79338d5f
 ports:
   o1:
     center:
     - -14.5
     - 0
-    layer: M1_DRAW
+    layer:
+    - 1
+    - 0
     name: o1
     orientation: 180
-    port_type: optical
     width: 10
 settings:
   cross_section: cpw
@@ -17,5 +18,7 @@ settings:
   finger_gap: 2
   finger_length: 20
   fingers: 4
-  layer_metal: M1_DRAW
+  layer_metal:
+  - 1
+  - 0
   thickness: 5

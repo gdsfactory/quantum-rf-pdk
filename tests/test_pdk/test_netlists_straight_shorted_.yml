@@ -1,23 +1,26 @@
 instances:
-  straight:
-    component: straight
-    info:
-      length: 10
-      route_info_coplanar_waveguide_length: 10
-      route_info_length: 10
-      route_info_type: coplanar_waveguide
-      route_info_weight: 10
-      width: 10
+  straight_L10_CScoplanar_4ca27807_0_0:
+    component: qpdk.cells.waveguides.straight
     settings:
-      cross_section: coplanar_waveguide
+      cross_section:
+        definition: qpdk.tech.coplanar_waveguide
+        kind: cross_section
+        params:
+          etch_layer:
+          - 1
+          - 1
+          gap: 6
+          waveguide_layer:
+          - 1
+          - 0
+          width: 10
       length: 10
       npoints: 2
 nets: []
 placements:
-  straight:
-    mirror: false
-    rotation: 0
+  straight_L10_CScoplanar_4ca27807_0_0:
     x: 0
     y: 0
 ports:
-  o1: straight,o1
+  o1: straight_L10_CScoplanar_4ca27807_0_0,o1
+  o2: straight_L10_CScoplanar_4ca27807_0_0,o2

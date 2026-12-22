@@ -2,25 +2,27 @@ info:
   n_squares: 11398
   total_wire_length: 22796
   vacuum_gap: 0.07
-name: drum_lc_resonator_R7p5_Srim_NT75_TL300_ICSmeander_induc_db70d2c8
+name: drum_lc_resonator_R7p5__d8e10897
 ports:
   o1:
     center:
     - -170
     - 0
-    layer: M1_DRAW
+    layer:
+    - 1
+    - 0
     name: o1
     orientation: 180
-    port_type: optical
     width: 10
   o2:
     center:
     - 199
     - 0
-    layer: M1_DRAW
+    layer:
+    - 1
+    - 0
     name: o2
     orientation: 0
-    port_type: optical
     width: 10
 settings:
   coupling_gap: 6

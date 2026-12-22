@@ -1,10 +1,11 @@
 instances:
-  rectangle:
-    component: rectangle
-    info: {}
+  rectangle_S12_15_L10_1__8eb1e060_0_-21000_A90:
+    component: gdsfactory.components.shapes.rectangle.rectangle
     settings:
       centered: true
-      layer: AB_VIA
+      layer:
+      - 10
+      - 1
       port_orientations:
       - 180
       - 90
@@ -14,12 +15,13 @@ instances:
       size:
       - 12
       - 15
-  rectangle2:
-    component: rectangle
-    info: {}
+  rectangle_S12_15_L10_1__8eb1e060_0_21000_A90:
+    component: gdsfactory.components.shapes.rectangle.rectangle
     settings:
       centered: true
-      layer: AB_VIA
+      layer:
+      - 10
+      - 1
       port_orientations:
       - 180
       - 90
@@ -29,12 +31,13 @@ instances:
       size:
       - 12
       - 15
-  rectangle3:
-    component: rectangle
-    info: {}
+  rectangle_S30_8_L10_0_C_e3ec3cfd_0_0_A90:
+    component: gdsfactory.components.shapes.rectangle.rectangle
     settings:
       centered: true
-      layer: AB_DRAW
+      layer:
+      - 10
+      - 0
       port_orientations:
       - 180
       - 90
@@ -46,21 +49,18 @@ instances:
       - 8
 nets: []
 placements:
-  rectangle:
-    mirror: false
-    rotation: 90
-    x: 0
-    y: -21
-  rectangle2:
-    mirror: false
-    rotation: 90
-    x: 0
-    y: 21
-  rectangle3:
-    mirror: false
+  rectangle_S12_15_L10_1__8eb1e060_0_-21000_A90:
     rotation: 90
     x: 0
     y: 0
+  rectangle_S12_15_L10_1__8eb1e060_0_21000_A90:
+    rotation: 90
+    x: 0
+    y: 0.32
+  rectangle_S30_8_L10_0_C_e3ec3cfd_0_0_A90:
+    rotation: 90
+    x: 0
+    y: 0.16
 ports:
-  e1: rectangle,e1
-  e2: rectangle2,e3
+  e1: rectangle_S12_15_L10_1__8eb1e060_0_-21000_A90,e1
+  e2: rectangle_S12_15_L10_1__8eb1e060_0_21000_A90,e3

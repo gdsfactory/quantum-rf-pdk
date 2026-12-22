@@ -3,25 +3,27 @@ info:
   n_squares: 402
   n_squares_convention: 'Hagedorn-Hall: a w x w sharp 90 deg corner counts 0.559 squares'
   wire_gap: 0.1
-name: nanowire_resonator_WW0p1_WL40_NT1_WGNone_LLNone_CSsharp_a512230f
+name: nanowire_resonator_WW0p_a2b477bd
 ports:
   o1:
     center:
     - -250
     - 0
-    layer: M1_DRAW
+    layer:
+    - 1
+    - 0
     name: o1
     orientation: 180
-    port_type: optical
     width: 10
   o2:
     center:
     - 250
     - 0
-    layer: M1_DRAW
+    layer:
+    - 1
+    - 0
     name: o2
     orientation: 0
-    port_type: optical
     width: 10
 settings:
   contact_overlap: 2
@@ -33,6 +35,8 @@ settings:
   pad_ground_gap: 50
   pad_height: 150
   pad_width: 300
-  wire_layer: NbTiN
+  wire_layer:
+  - 25
+  - 0
   wire_length: 40
   wire_width: 0.1

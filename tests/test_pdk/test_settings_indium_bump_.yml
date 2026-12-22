@@ -5,10 +5,11 @@ ports:
     center:
     - 0
     - 0
-    layer: IND
+    layer:
+    - 30
+    - 0
     name: center
     orientation: 0
-    port_type: placement
     width: 15
 settings:
   diameter: 15

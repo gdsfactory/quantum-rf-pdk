@@ -1,33 +1,36 @@
 info:
   qubit_type: gatemon
-name: gatemon_IS150_150_PG60_PGT40_ES60_60_ES100_LW2_JL1_JW0p_8458f2e0
+name: gatemon_IS150_150_PG60__e8b3c83b
 ports:
   gate:
     center:
     - 60
     - -246
-    layer: M1_DRAW
+    layer:
+    - 1
+    - 0
     name: gate
     orientation: 270
-    port_type: optical
     width: 10
   junction:
     center:
     - -20
     - -134
-    layer: CNT
+    layer:
+    - 24
+    - 0
     name: junction
     orientation: 90
-    port_type: placement
     width: 0.002
   readout:
     center:
     - 0
     - 75
-    layer: M1_DRAW
+    layer:
+    - 1
+    - 0
     name: readout
     orientation: 90
-    port_type: optical
     width: 150
 settings:
   electrode_offset: -40
@@ -49,8 +52,12 @@ settings:
   junction_length: 1
   junction_offset: 20
   junction_width: 0.002
-  layer_etch: M1_ETCH
-  layer_metal: M1_DRAW
+  layer_etch:
+  - 1
+  - 1
+  layer_metal:
+  - 1
+  - 0
   lead_width: 2
   nanotube_contact_overlap: 0.5
   pocket_gap: 60

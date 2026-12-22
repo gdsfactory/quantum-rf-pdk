@@ -1,67 +1,75 @@
 info: {}
-name: squid_junction_long
+name: squid_junction_long_LA4
 ports:
   left_left_wide:
     center:
     - 17.2
     - -15.4
-    layer: JJ_AREA
+    layer:
+    - 20
+    - 0
     name: left_left_wide
     orientation: 270
-    port_type: optical
     width: 0.2
   left_overlap:
     center:
     - 17.2
     - 0
-    layer: JJ_AREA
+    layer:
+    - 20
+    - 0
     name: left_overlap
     orientation: 90
-    port_type: placement
     width: 0.09
   left_right_wide:
     center:
     - 1.8
     - 0
-    layer: JJ_AREA
+    layer:
+    - 20
+    - 0
     name: left_right_wide
     orientation: 180
-    port_type: optical
     width: 0.2
   loop_center:
     center:
     - 16.2
     - -1
-    layer: JJ_AREA
+    layer:
+    - 20
+    - 0
     name: loop_center
     orientation: 0
-    port_type: placement
     width: 0.09
   right_left_wide:
     center:
-    - 15.2
+    - 15.200000000000001
     - 13.4
-    layer: JJ_AREA
+    layer:
+    - 20
+    - 0
     name: right_left_wide
     orientation: 90
-    port_type: optical
     width: 0.2
   right_overlap:
     center:
-    - 15.2
+    - 15.200000000000001
     - -2
-    layer: JJ_AREA
+    layer:
+    - 20
+    - 0
     name: right_overlap
     orientation: 270
-    port_type: placement
     width: 0.09
   right_right_wide:
     center:
     - 30.6
     - -2
-    layer: JJ_AREA
+    layer:
+    - 20
+    - 0
     name: right_right_wide
     orientation: 0
-    port_type: optical
     width: 0.2
-settings: {}
+settings:
+  loop_area: 4

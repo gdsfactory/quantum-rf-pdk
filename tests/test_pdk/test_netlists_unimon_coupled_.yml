@@ -1,7 +1,8 @@
+connections:
+  half_circle_coupler_R14_e6bc2961_161241_-100000_A90,anchor: unimon_AL3000_AM6_BSben_f3b3f067_0_0,readout_top
 instances:
-  half_circle_coupler:
-    component: half_circle_coupler
-    info: {}
+  half_circle_coupler_R14_e6bc2961_161241_-100000_A90:
+    component: qpdk.cells.capacitor.half_circle_coupler
     settings:
       angle: 180
       cross_section: cpw
@@ -9,38 +10,78 @@ instances:
       extra_straight_length: 20
       open_end: true
       radius: 140
-  unimon:
-    component: unimon
-    info:
-      arm_length: 3000
-      meander_radius: 100
-      qubit_type: unimon
-      total_resonator_length: 6000
+  unimon_AL3000_AM6_BSben_f3b3f067_0_0:
+    component: qpdk.cells.unimon.unimon
     settings:
       arm_length: 3000
       arm_meanders: 6
-      bend_spec: bend_circular
+      bend_spec:
+        definition: qpdk.cells.waveguides.bend_circular
+        kind: cell
+        params:
+          allow_min_radius_violation: true
+          angle: 90
+          angular_step: null
+          cross_section:
+            definition: qpdk.tech.coplanar_waveguide
+            kind: cross_section
+            params:
+              etch_layer:
+              - 1
+              - 1
+              gap: 6
+              waveguide_layer:
+              - 1
+              - 0
+              width: 10
+          layer: null
+          npoints: null
+          radius: 100
+          width: null
       cross_section: cpw
       junction_etch_width: 22
       junction_gap: 6
-      junction_spec: Fsquid_junction_Mqpdkpcellspjunction_SJSFjosephson_junction_Mqpdkpcellspjunction_SJOD1p8_WSL4_NSL0p5_TL4
+      junction_spec:
+        definition: qpdk.cells.junction.squid_junction
+        kind: cell
+        params:
+          junction_spec:
+            definition: qpdk.cells.junction.josephson_junction
+            kind: cell
+            params:
+              cross_section_narrow:
+                definition: qpdk.tech.josephson_junction_cross_section_narrow
+                kind: cross_section
+                params: {}
+              cross_section_wide:
+                definition: qpdk.tech.josephson_junction_cross_section_wide
+                kind: cross_section
+                params: {}
+              junction_overlap_displacement: 1.8
+              layer_patch:
+              - 20
+              - 1
+              narrow_straight_length: 0.5
+              size_patch:
+              - 1.5
+              - 1
+              taper_length: 4
+              wide_straight_length: 4
+          loop_area: 4
 nets:
-- p1: half_circle_coupler,anchor
-  p2: unimon,readout_top
+- p1: half_circle_coupler_R14_e6bc2961_161241_-100000_A90,anchor
+  p2: unimon_AL3000_AM6_BSben_f3b3f067_0_0,readout_top
 placements:
-  half_circle_coupler:
-    mirror: false
+  half_circle_coupler_R14_e6bc2961_161241_-100000_A90:
     rotation: 90
-    x: 161.241
-    y: -100
-  unimon:
-    mirror: false
-    rotation: 0
+    x: 0.2
+    y: 0
+  unimon_AL3000_AM6_BSben_f3b3f067_0_0:
     x: 0
     y: 0
 ports:
-  coupling_o3: half_circle_coupler,o3
-  unimon_junction: unimon,junction
-  unimon_o1: unimon,o1
-  unimon_o2: unimon,o2
-  unimon_readout_bottom: unimon,readout_bottom
+  coupling_o3: half_circle_coupler_R14_e6bc2961_161241_-100000_A90,o3
+  unimon_junction: unimon_AL3000_AM6_BSben_f3b3f067_0_0,junction
+  unimon_o1: unimon_AL3000_AM6_BSben_f3b3f067_0_0,o1
+  unimon_o2: unimon_AL3000_AM6_BSben_f3b3f067_0_0,o2
+  unimon_readout_bottom: unimon_AL3000_AM6_BSben_f3b3f067_0_0,readout_bottom

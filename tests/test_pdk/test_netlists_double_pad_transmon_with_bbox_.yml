@@ -1,26 +1,50 @@
 instances:
-  double_pad_transmon:
-    component: double_pad_transmon
-    info:
-      qubit_type: transmon
+  double_pad_transmon_PS2_fdb06cc7_0_0:
+    component: qpdk.cells.transmon.double_pad_transmon
     settings:
       junction_displacement: null
-      junction_spec: squid_junction
-      layer_metal: M1_DRAW
+      junction_spec:
+        definition: qpdk.cells.junction.squid_junction
+        kind: cell
+        params:
+          junction_spec:
+            definition: qpdk.cells.junction.josephson_junction
+            kind: cell
+            params:
+              cross_section_narrow:
+                definition: qpdk.tech.josephson_junction_cross_section_narrow
+                kind: cross_section
+                params: {}
+              cross_section_wide:
+                definition: qpdk.tech.josephson_junction_cross_section_wide
+                kind: cross_section
+                params: {}
+              junction_overlap_displacement: 1.8
+              layer_patch:
+              - 20
+              - 1
+              narrow_straight_length: 0.5
+              size_patch:
+              - 1.5
+              - 1
+              taper_length: 4.7
+              wide_straight_length: 8.3
+          loop_area: 4
+      layer_metal:
+      - 1
+      - 0
       pad_gap: 15
       pad_size:
       - 250
       - 400
 nets: []
 placements:
-  double_pad_transmon:
-    mirror: false
-    rotation: 0
+  double_pad_transmon_PS2_fdb06cc7_0_0:
     x: 0
     y: 0
 ports:
-  junction: double_pad_transmon,junction
-  left_pad: double_pad_transmon,left_pad
-  left_pad_inner: double_pad_transmon,left_pad_inner
-  right_pad: double_pad_transmon,right_pad
-  right_pad_inner: double_pad_transmon,right_pad_inner
+  junction: double_pad_transmon_PS2_fdb06cc7_0_0,junction
+  left_pad: double_pad_transmon_PS2_fdb06cc7_0_0,left_pad
+  left_pad_inner: double_pad_transmon_PS2_fdb06cc7_0_0,left_pad_inner
+  right_pad: double_pad_transmon_PS2_fdb06cc7_0_0,right_pad
+  right_pad_inner: double_pad_transmon_PS2_fdb06cc7_0_0,right_pad_inner

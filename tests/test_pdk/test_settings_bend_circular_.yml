@@ -1,36 +1,41 @@
 info:
-  dy: 100
   length: 157.08
   radius: 100
-  route_info_coplanar_waveguide_length: 157.08
-  route_info_length: 157.08
-  route_info_min_bend_radius: 100
-  route_info_n_bend_90: 1
-  route_info_type: coplanar_waveguide
-  route_info_weight: 157.08
-  width: 10
-name: bend_circular_A90_R100_NNone_CScoplanar_waveguide_AMRVTrue
+name: bend_circular_A90_R100__670c72e4
 ports:
   o1:
     center:
     - 0
     - 0
-    layer: M1_DRAW
+    layer:
+    - 1
+    - 0
     name: o1
     orientation: 180
-    port_type: optical
     width: 10
   o2:
     center:
     - 100
     - 100
-    layer: M1_DRAW
+    layer:
+    - 1
+    - 0
     name: o2
     orientation: 90
-    port_type: optical
     width: 10
 settings:
   allow_min_radius_violation: true
   angle: 90
-  cross_section: coplanar_waveguide
+  cross_section:
+    definition: qpdk.tech.coplanar_waveguide
+    kind: cross_section
+    params:
+      etch_layer:
+      - 1
+      - 1
+      gap: 6
+      waveguide_layer:
+      - 1
+      - 0
+      width: 10
   radius: 100

@@ -4,30 +4,35 @@ info:
   n_squares_convention: 'Hagedorn-Hall: a w x w sharp 90 deg corner counts 0.559 squares'
   n_squares_drawn: 504.472
   total_wire_length: 1016
-name: meander_inductor_NT5_TL200_CSmeander_inductor_cross_sec_4dd04d40
+name: meander_inductor_NT5_TL_10c8d6a3
 ports:
   o1:
     center:
     - -100
     - -12
-    layer: M1_DRAW
+    layer:
+    - 1
+    - 0
     name: o1
     orientation: 180
-    port_type: optical
     width: 2
   o2:
     center:
     - 100
     - 12
-    layer: M1_DRAW
+    layer:
+    - 1
+    - 0
     name: o2
     orientation: 0
-    port_type: optical
     width: 2
 settings:
   add_etch: true
   corner_style: sharp
-  cross_section: meander_inductor_cross_section
+  cross_section:
+    definition: qpdk.tech.meander_inductor_cross_section
+    kind: cross_section
+    params: {}
   etch_bbox_margin: 2
   n_turns: 5
   turn_length: 200
