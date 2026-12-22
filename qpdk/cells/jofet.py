@@ -1,50 +1,30 @@
-r"""Top-gated graphene Josephson field-effect transistor (JoFET).
-
-The device follows the wafer-scale CVD-graphene JoFETs of
-:cite:`generalovWaferscaleCMOScompatibleGraphene2024`. A graphene mesa runs
-between two Ti/Al contacts, and a Ti/Al top gate on an ALD
-:math:`\text{Al}_2\text{O}_3` film tunes the supercurrent through it. The
-films are extruded by :func:`~qpdk.tech.get_jofet_layer_stack`.
-
-The default channel, :math:`L = 0.35\,\text{µm}` by
-:math:`W = 20\,\text{µm}`, is the example device of the compact model
-:cite:`gamaethigeVeroligACodeJosephson2026`. Here :math:`L` is the
-source-drain spacing, the length of graphene between the contacts. The drawn
-gate is longer, :math:`L + 2\,g_\text{overlap}`, so that it covers the whole
-channel. Contact, gate and lead dimensions are illustrative, not taken from the
-paper.
-
-Transport runs along x with the source at -x and the drain at +x. The channel
-width runs along y and the gate leaves towards +y. All lengths are in µm and
-every dimension must be a positive multiple of 2 nm, so that the
-centred geometry stays on the 1 nm grid.
-
-``GRAPHENE`` marks the channel mesa. The layout keeps the two
-``GRAPHENE_CONTACT`` polygons separate and isolates ``TOP_GATE`` from both.
-The circuit model supplies the bias-dependent weak link.
-
-References:
-    - :cite:`generalovWaferscaleCMOScompatibleGraphene2024`
-    - :cite:`gamaethigeVeroligACodeJosephson2026`
-"""
+"""Graphene Josephson field-effect transistor cells for gdsfactory 10."""
 
 from __future__ import annotations
 
-import gdsfactory as gf
-from gdsfactory.component import Component
+import math
 
-from qpdk.cells._schematic import jofet_schematic
-from qpdk.tech import LAYER
-from qpdk.utils import add_rect
+import gdsfactory as gf
+from gdsfactory.typings import LayerSpec
+
+from qpdk.cells.transmon import _open_ring
+from qpdk.tech import LAYER, _resolve_layer
 
 __all__ = ["jofet", "jofet_dc_witness", "jofet_gate_access"]
+
 
 _GRID = 0.002  # µm, twice the 1 nm database unit
 
 
 def _dbu(value: float) -> int:
-    """``value`` in µm as a whole number of 1 nm database units."""
+    """Return ``value`` in µm as a whole number of 1 nm database units."""
     return round(value / (_GRID / 2))
+
+
+def _snap_coordinate(value: float, dbu: float) -> float:
+    """Snap a coordinate to the database grid, rounding halves away from zero."""
+    units = value / dbu
+    return math.copysign(math.floor(abs(units) + 0.5), units) * dbu
 
 
 def _check_grid(**values: float) -> None:
@@ -60,7 +40,72 @@ def _check_grid(**values: float) -> None:
             raise ValueError(f"{name}={value} µm must be a multiple of 2 nm")
 
 
-@gf.cell(tags=["junctions"], schematic_function=jofet_schematic)
+def _add_rect(
+    component: gf.Component,
+    layer: LayerSpec,
+    *,
+    x0: float | None = None,
+    x1: float | None = None,
+    y0: float | None = None,
+    y1: float | None = None,
+    x_center: float | None = None,
+    y_center: float | None = None,
+    width: float | None = None,
+    height: float | None = None,
+) -> None:
+    """Add a rectangle using edge or centre coordinates."""
+    if x0 is not None and x1 is not None:
+        x_lo, x_hi = min(x0, x1), max(x0, x1)
+    elif x_center is not None and width is not None:
+        x_lo, x_hi = x_center - width / 2, x_center + width / 2
+    else:
+        raise ValueError("Provide (x0, x1) or (x_center, width)")
+    if y0 is not None and y1 is not None:
+        y_lo, y_hi = min(y0, y1), max(y0, y1)
+    elif y_center is not None and height is not None:
+        y_lo, y_hi = y_center - height / 2, y_center + height / 2
+    else:
+        raise ValueError("Provide (y0, y1) or (y_center, height)")
+    component.add_polygon(
+        [(x_lo, y_lo), (x_hi, y_lo), (x_hi, y_hi), (x_lo, y_hi)],
+        layer=_resolve_layer(layer),
+    )
+
+
+def _layer_region(component: gf.Component, layer: LayerSpec) -> gf.Component:
+    """Return one layer of a component as a flat component."""
+    layer_tuple = _resolve_layer(layer)
+    region = gf.Component()
+    for polygon in component.polygons(layer_tuple):
+        region.add_polygon(_open_ring(polygon), layer=layer_tuple)
+    return region
+
+
+def _boolean_region(
+    a: gf.Component,
+    b: gf.Component,
+    operation: str,
+    layer_a: LayerSpec,
+    layer_b: LayerSpec,
+    output_layer: LayerSpec,
+) -> gf.Component:
+    """Apply a boolean operation between two layers of two components."""
+    return gf.boolean(
+        a,
+        b,
+        operation=operation,
+        layer=_resolve_layer(output_layer),
+        layer1=_resolve_layer(layer_a),
+        layer2=_resolve_layer(layer_b),
+    )
+
+
+def _has_polygons(component: gf.Component, layer: LayerSpec) -> bool:
+    """Return whether a component holds any polygon on a layer."""
+    return bool(component.polygons(_resolve_layer(layer)))
+
+
+@gf.cell(symbol="symbols/jofet.svg", tags=["junctions"])
 def jofet(
     channel_length: float = 0.35,
     channel_width: float = 20.0,
@@ -69,8 +114,8 @@ def jofet(
     contact_enclosure: float = 0.5,
     gate_overlap: float = 0.1,
     gate_extension: float = 1.0,
-) -> Component:
-    r"""Intrinsic three-terminal graphene JoFET.
+) -> gf.Component:
+    r"""Create an intrinsic three-terminal graphene JoFET.
 
     The graphene mesa runs ``contact_overlap`` under each contact. The top gate
     covers the channel, overlaps each contact by ``gate_overlap`` across the
@@ -107,7 +152,7 @@ def jofet(
     if gate_overlap >= contact_length:
         raise ValueError("gate_overlap must be shorter than contact_length")
 
-    c = Component()
+    c = gf.Component()
     x_channel = channel_length / 2
     x_edge = x_channel + contact_length
     x_gate = x_channel + gate_overlap
@@ -115,7 +160,7 @@ def jofet(
     y_contact = y_graphene + contact_enclosure
     y_edge = y_contact + gate_extension
 
-    add_rect(
+    _add_rect(
         c,
         LAYER.GRAPHENE,
         x_center=0,
@@ -124,7 +169,7 @@ def jofet(
         y1=y_graphene,
     )
     for sign in (-1, 1):
-        add_rect(
+        _add_rect(
             c,
             LAYER.GRAPHENE_CONTACT,
             x0=min(sign * x_channel, sign * x_edge),
@@ -132,7 +177,7 @@ def jofet(
             y0=-y_contact,
             y1=y_contact,
         )
-    add_rect(c, LAYER.TOP_GATE, x_center=0, width=2 * x_gate, y0=-y_edge, y1=y_edge)
+    _add_rect(c, LAYER.TOP_GATE, x_center=0, width=2 * x_gate, y0=-y_edge, y1=y_edge)
 
     for name, sign in (("d", 1), ("s", -1)):
         c.add_port(
@@ -140,7 +185,7 @@ def jofet(
             center=(sign * x_edge, 0),
             width=2 * y_contact,
             orientation=0 if sign > 0 else 180,
-            layer=LAYER.GRAPHENE_CONTACT,
+            layer=_resolve_layer(LAYER.GRAPHENE_CONTACT),
             port_type="electrical",
         )
     c.add_port(
@@ -148,7 +193,7 @@ def jofet(
         center=(0, y_edge),
         width=2 * x_gate,
         orientation=90,
-        layer=LAYER.TOP_GATE,
+        layer=_resolve_layer(LAYER.TOP_GATE),
         port_type="electrical",
     )
     c.info["channel_length"] = channel_length
@@ -156,15 +201,21 @@ def jofet(
     return c
 
 
-@gf.cell(tags=["junctions"], schematic_function=jofet_schematic)
+@gf.cell(symbol="symbols/jofet.svg", tags=["junctions"])
 def jofet_gate_access(
     access_length: float = 10.0,
     sd_access_width: float = 5.0,
     gate_neck_length: float = 2.0,
     gate_access_width: float = 2.0,
-    **kwargs: float,
-) -> Component:
-    r"""Graphene JoFET with source, drain and gate access leads.
+    channel_length: float = 0.35,
+    channel_width: float = 20.0,
+    contact_overlap: float = 1.0,
+    contact_length: float = 3.0,
+    contact_enclosure: float = 0.5,
+    gate_overlap: float = 0.1,
+    gate_extension: float = 1.0,
+) -> gf.Component:
+    r"""Create a graphene JoFET with source, drain and gate access leads.
 
     Source and drain leads run ``access_length`` outwards from the contacts in
     the contact metal. The gate keeps its finger width for
@@ -177,7 +228,13 @@ def jofet_gate_access(
         sd_access_width: Source and drain lead width in µm.
         gate_neck_length: Length of the narrow gate section in µm.
         gate_access_width: Width of the wide gate lead in µm.
-        kwargs: Forwarded to :func:`jofet`.
+        channel_length: Source-drain spacing :math:`L` in µm.
+        channel_width: Graphene channel width :math:`W` in µm.
+        contact_overlap: Graphene length under each contact in µm.
+        contact_length: Contact length along x in µm.
+        contact_enclosure: Contact extension past the graphene edge in y, in µm.
+        gate_overlap: Gate overlap onto each contact in µm.
+        gate_extension: Gate extension past the contacts in y, in µm.
 
     Returns:
         Component with electrical ports ``d``, ``s`` and ``g``.
@@ -193,8 +250,18 @@ def jofet_gate_access(
         gate_neck_length=gate_neck_length,
         gate_access_width=gate_access_width,
     )
-    c = Component()
-    device = c.add_ref(jofet(**kwargs))
+    c = gf.Component()
+    device = c.add_ref(
+        jofet(
+            channel_length=channel_length,
+            channel_width=channel_width,
+            contact_overlap=contact_overlap,
+            contact_length=contact_length,
+            contact_enclosure=contact_enclosure,
+            gate_overlap=gate_overlap,
+            gate_extension=gate_extension,
+        )
+    )
     drain, gate = device.ports["d"], device.ports["g"]
     if sd_access_width > drain.width:
         raise ValueError("sd_access_width must not exceed the contact width")
@@ -208,7 +275,7 @@ def jofet_gate_access(
             "gate_access_width must keep both signal ports at the cell boundary"
         )
     for sign in (-1, 1):
-        add_rect(
+        _add_rect(
             c,
             LAYER.GRAPHENE_CONTACT,
             x0=min(sign * x_edge, sign * x_out),
@@ -217,8 +284,8 @@ def jofet_gate_access(
             height=sd_access_width,
         )
     y_neck = y_edge + gate_neck_length
-    add_rect(c, LAYER.TOP_GATE, x_center=0, width=gate.width, y0=y_edge, y1=y_neck)
-    add_rect(
+    _add_rect(c, LAYER.TOP_GATE, x_center=0, width=gate.width, y0=y_edge, y1=y_neck)
+    _add_rect(
         c, LAYER.TOP_GATE, x_center=0, width=gate_access_width, y0=y_neck, y1=y_out
     )
 
@@ -228,7 +295,7 @@ def jofet_gate_access(
             center=(sign * x_out, 0),
             width=sd_access_width,
             orientation=0 if sign > 0 else 180,
-            layer=LAYER.GRAPHENE_CONTACT,
+            layer=_resolve_layer(LAYER.GRAPHENE_CONTACT),
             port_type="electrical",
         )
     c.add_port(
@@ -236,14 +303,17 @@ def jofet_gate_access(
         center=(0, y_out),
         width=gate_access_width,
         orientation=90,
-        layer=LAYER.TOP_GATE,
+        layer=_resolve_layer(LAYER.TOP_GATE),
         port_type="electrical",
     )
-    for key in ("channel_length", "channel_width"):
-        c.info[key] = device.cell.info[key]
+    device_info = {
+        key: device.cell.info[key] for key in ("channel_length", "channel_width")
+    }
     # The leads join the device ports with drawn metal, so no instance carries
-    # the cell ports. Absorb the device to make the cell a netlist leaf.
-    c.absorb(device)
+    # the cell ports. Flatten the device to make the cell a netlist leaf.
+    c.flatten()
+    for key, value in device_info.items():
+        c.info[key] = value
     return c
 
 
@@ -256,8 +326,8 @@ def jofet_dc_witness(
     kelvin: bool = True,
     sense_width: float = 2.0,
     sense_tap_offset: float = 20.0,
-) -> Component:
-    r"""Graphene JoFET with access leads, routed to DC probe pads.
+) -> gf.Component:
+    r"""Create a graphene JoFET with access leads, routed to DC probe pads.
 
     Pads ``s``, ``d`` and ``g`` sit ``pad_offset`` from the device centre at
     -x, +x and +y. Source and drain pads are in the contact metal and the gate
@@ -301,7 +371,7 @@ def jofet_dc_witness(
     )
     if pad_size < max(sd_lead_width, gate_lead_width, sense_width if kelvin else 0):
         raise ValueError("pad_size must be at least the width of each connected lead")
-    c = Component()
+    c = gf.Component()
     device = c.add_ref(
         jofet_gate_access(
             sd_access_width=sd_lead_width, gate_access_width=gate_lead_width
@@ -326,7 +396,7 @@ def jofet_dc_witness(
         raise ValueError("The gate pad overlaps the device")
 
     for sign in (-1, 1):
-        add_rect(
+        _add_rect(
             c,
             LAYER.GRAPHENE_CONTACT,
             x0=min(sign * x_device, sign * x_pad),
@@ -335,7 +405,7 @@ def jofet_dc_witness(
             height=sd_lead_width,
         )
         if kelvin:
-            add_rect(
+            _add_rect(
                 c,
                 LAYER.GRAPHENE_CONTACT,
                 x_center=sign * x_tap,
@@ -343,7 +413,7 @@ def jofet_dc_witness(
                 y0=-pad_offset - sense_width / 2,
                 y1=0,
             )
-            add_rect(
+            _add_rect(
                 c,
                 LAYER.GRAPHENE_CONTACT,
                 x0=min(sign * (x_tap - sense_width / 2), sign * x_pad),
@@ -351,7 +421,7 @@ def jofet_dc_witness(
                 y_center=-pad_offset,
                 height=sense_width,
             )
-    add_rect(
+    _add_rect(
         c, LAYER.TOP_GATE, x_center=0, width=gate_lead_width, y0=y_device, y1=x_pad
     )
 
@@ -364,19 +434,22 @@ def jofet_dc_witness(
         pads["sense_d"] = ((pad_offset, -pad_offset), LAYER.GRAPHENE_CONTACT, 0)
         pads["sense_s"] = ((-pad_offset, -pad_offset), LAYER.GRAPHENE_CONTACT, 180)
     for name, ((x, y), layer, orientation) in pads.items():
-        add_rect(c, layer, x_center=x, width=pad_size, y_center=y, height=pad_size)
+        _add_rect(c, layer, x_center=x, width=pad_size, y_center=y, height=pad_size)
         edge = {0: (x + half, y), 180: (x - half, y), 90: (x, y + half)}
         c.add_port(
             name,
             center=edge[orientation],
             width=pad_size,
             orientation=orientation,
-            layer=layer,
+            layer=_resolve_layer(layer),
             port_type="electrical",
         )
-    for key in ("channel_length", "channel_width"):
-        c.info[key] = device.cell.info[key]
+    device_info = {
+        key: device.cell.info[key] for key in ("channel_length", "channel_width")
+    }
     # The leads join the device ports with drawn metal, so no instance carries
-    # the cell ports. Absorb the device to make the cell a netlist leaf.
-    c.absorb(device)
+    # the cell ports. Flatten the device to make the cell a netlist leaf.
+    c.flatten()
+    for key, value in device_info.items():
+        c.info[key] = value
     return c

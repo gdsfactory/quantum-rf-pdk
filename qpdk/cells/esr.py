@@ -5,14 +5,11 @@ from __future__ import annotations
 import math
 
 import gdsfactory as gf
-from gdsfactory.component import Component
-from gdsfactory.typings import CrossSectionSpec
+from gdsfactory.typings import CrossSectionSpec, LayerSpec
 
-from qpdk.cells._schematic import esr_lc_resonator_schematic
 from qpdk.cells.capacitor import interdigital_capacitor
 from qpdk.cells.waveguides import straight
-from qpdk.tech import get_etch_section
-from qpdk.utils import add_rect
+from qpdk.tech import _resolve_cross_section, _resolve_layer, get_etch_section
 
 __all__ = ["esr_lc_resonator"]
 
@@ -27,6 +24,40 @@ Both design references pattern the resonator from a 50 nm aluminium film.
 
 _MU_0 = 4e-7 * math.pi
 """Vacuum permeability in H/m, to the precision of the strip formula."""
+
+
+def _add_rect(
+    component: gf.Component,
+    layer: LayerSpec,
+    *,
+    x0: float | None = None,
+    x1: float | None = None,
+    y0: float | None = None,
+    y1: float | None = None,
+    x_center: float | None = None,
+    y_center: float | None = None,
+    width: float | None = None,
+    height: float | None = None,
+) -> None:
+    """Add a rectangle to a component using edge or centre coordinates."""
+    if x0 is not None and x1 is not None:
+        x_lo, x_hi = min(x0, x1), max(x0, x1)
+    elif x_center is not None and width is not None:
+        x_lo, x_hi = x_center - width / 2, x_center + width / 2
+    else:
+        raise ValueError("Provide (x0, x1) or (x_center, width)")
+
+    if y0 is not None and y1 is not None:
+        y_lo, y_hi = min(y0, y1), max(y0, y1)
+    elif y_center is not None and height is not None:
+        y_lo, y_hi = y_center - height / 2, y_center + height / 2
+    else:
+        raise ValueError("Provide (y0, y1) or (y_center, height)")
+
+    component.add_polygon(
+        [(x_lo, y_lo), (x_hi, y_lo), (x_hi, y_hi), (x_lo, y_hi)],
+        layer=_resolve_layer(layer),
+    )
 
 
 def _wire_mode_volume(wire_width: float, wire_length: float) -> float:
@@ -53,8 +84,8 @@ def _wire_mode_volume(wire_width: float, wire_length: float) -> float:
 
 
 @gf.cell(
+    symbol="symbols/esr_lc_resonator.svg",
     tags=["resonators", "inductors", "capacitors"],
-    schematic_function=esr_lc_resonator_schematic,
 )
 def esr_lc_resonator(
     wire_width: float = 5.0,
@@ -67,7 +98,7 @@ def esr_lc_resonator(
     ground_gap: float = 50.0,
     feedline_length: float = 2000.0,
     cross_section: CrossSectionSpec = "cpw",
-) -> Component:
+) -> gf.Component:
     r"""Planar LC resonator for inductive-detection electron spin resonance.
 
     A floating :func:`~qpdk.cells.capacitor.interdigital_capacitor` whose two
@@ -165,9 +196,12 @@ def esr_lc_resonator(
             f"bars, finger_length + finger_gap = {span}"
         )
 
-    xs = gf.get_cross_section(cross_section)
-    metal_layer = xs.layer
-    etch_layer = get_etch_section(xs).layer
+    xs = _resolve_cross_section(cross_section)
+    if xs.layer is None:
+        msg = f"Cross-section '{xs.name}' has no core layer."
+        raise ValueError(msg)
+    metal_layer = _resolve_layer(xs.layer)
+    etch_layer = _resolve_layer(get_etch_section(xs).layer)
     centre_width = xs.width
 
     # Extent of the capacitor along the feedline (bus bar length) and across it.
@@ -202,14 +236,14 @@ def esr_lc_resonator(
         etch_layer=None,
         etch_bbox_margin=finger_thickness,
         cross_section=gf.cross_section.cross_section(
-            width=bar_length, layer=metal_layer
+            width=bar_length, layer=metal_layer, domain="electrical"
         ),
     )
 
-    c = Component()
+    c = gf.Component()
 
-    feed = c << straight(length=feedline_length, cross_section=cross_section)
-    feed.dcenter = (0, 0)
+    feed = c << straight(length=feedline_length, cross_section=xs)
+    feed.center = (0, 0)
 
     idc_top = -centre_width / 2 - coupling_gap
     idc_bottom = idc_top - idc_height
@@ -220,9 +254,9 @@ def esr_lc_resonator(
     # Clockwise turn: the electrode holding the first finger becomes the upper
     # bus bar, and that finger becomes the right-most one.
     idc_ref.rotate(-90)
-    idc_ref.dcenter = ((idc_left + idc_right) / 2, (idc_top + idc_bottom) / 2)
+    idc_ref.center = ((idc_left + idc_right) / 2, (idc_top + idc_bottom) / 2)
 
-    add_rect(
+    _add_rect(
         c,
         etch_layer,
         x0=-window_width / 2,
@@ -235,7 +269,9 @@ def esr_lc_resonator(
     rail_left = idc_right + finger_gap
     rail_right = rail_left + finger_thickness
     for y0 in (idc_top - bar_height, idc_bottom):
-        add_rect(c, metal_layer, x0=idc_right, x1=rail_right, y0=y0, y1=y0 + bar_height)
+        _add_rect(
+            c, metal_layer, x0=idc_right, x1=rail_right, y0=y0, y1=y0 + bar_height
+        )
 
     # Leads from each bus bar to the wire, which sits midway between the bars.
     span_top = idc_top - bar_height
@@ -244,7 +280,7 @@ def esr_lc_resonator(
     lead_length = (span - wire_length) / 2
     if lead_length > 0:
         for y0 in (span_top - lead_length, span_bottom):
-            add_rect(
+            _add_rect(
                 c,
                 metal_layer,
                 x0=rail_left,
@@ -252,7 +288,7 @@ def esr_lc_resonator(
                 y0=y0,
                 y1=y0 + lead_length,
             )
-    add_rect(
+    _add_rect(
         c,
         metal_layer,
         x_center=(rail_left + rail_right) / 2,

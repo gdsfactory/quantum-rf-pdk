@@ -1,4 +1,4 @@
-"""Josephson junction array (junction chain) components."""
+"""Josephson junction array (junction chain) components for gdsfactory 10."""
 
 from __future__ import annotations
 
@@ -7,13 +7,9 @@ import math
 from typing import Literal
 
 import gdsfactory as gf
-import scipy.constants
-from gdsfactory.component import Component
 from gdsfactory.typings import LayerSpec
-from klayout import db as kdb
 
-from qpdk.cells._schematic import josephson_junction_array_schematic
-from qpdk.tech import LAYER
+from qpdk.tech import LAYER, _resolve_layer
 
 __all__ = ["josephson_junction_array", "josephson_junction_array_compact"]
 
@@ -21,9 +17,37 @@ LayoutStyle = Literal["dolan", "manhattan"]
 
 _DBU = gf.kcl.dbu
 """Database unit in µm."""
-# Not qpdk.models.constants: importing qpdk.models pulls in jax, which the
-# cells must not need.
-_Φ_0 = scipy.constants.physical_constants["mag. flux quantum"][0]
+# CODATA magnetic flux quantum in Wb; the v10 slice must not require scipy.
+_Φ_0 = 2.067833848e-15
+_WORK_LAYER = (0, 0)
+
+
+def _box(x0: float, y0: float, x1: float, y1: float) -> list[tuple[float, float]]:
+    """Return the corners of an axis-aligned box in µm."""
+    x0, x1 = sorted((x0, x1))
+    y0, y1 = sorted((y0, y1))
+    return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+
+
+def _rotate_polygon(
+    polygon: list[tuple[float, float]], angle: float
+) -> list[tuple[float, float]]:
+    """Rotate polygon points counterclockwise about the origin."""
+    radians = math.radians(angle)
+    cos, sin = math.cos(radians), math.sin(radians)
+    return [(x * cos - y * sin, x * sin + y * cos) for x, y in polygon]
+
+
+def _row_transform(
+    polygon: list[tuple[float, float]],
+    direction: int,
+    x_start: float,
+    y: float,
+) -> list[tuple[float, float]]:
+    """Map a row-frame polygon into the unfolded chain frame."""
+    if direction > 0:
+        return [(x + x_start, yy + y) for x, yy in polygon]
+    return [(x_start - x, yy + y) for x, yy in polygon]
 
 
 def _manhattan_island(
@@ -35,8 +59,8 @@ def _manhattan_island(
     *,
     first: bool,
     last: bool,
-) -> list[kdb.DPolygon]:
-    """Island of a Manhattan chain, centred at the origin, chain along +x.
+) -> list[list[tuple[float, float]]]:
+    """Island polygons of a Manhattan chain, centred at the origin.
 
     The island is a bar at +45° (even ``index``) or -45° (odd ``index``) to the
     chain axis. Its wide body has length ``island_length`` and width
@@ -51,13 +75,11 @@ def _manhattan_island(
     """
     half_axis = pitch / math.sqrt(2)  # centre to junction, along the bar axis
     polygons = [
-        kdb.DPolygon(
-            kdb.DBox(
-                -island_length / 2,
-                -island_width / 2,
-                island_length / 2,
-                island_width / 2,
-            )
+        _box(
+            -island_length / 2,
+            -island_width / 2,
+            island_length / 2,
+            island_width / 2,
         )
     ]
     # In the bar frame the +u finger points towards the next junction for even
@@ -65,82 +87,219 @@ def _manhattan_island(
     # For odd islands (-45°) the same holds after the rotation.
     if not last:
         polygons.append(
-            kdb.DPolygon(
-                kdb.DBox(
-                    island_length / 2,
-                    -tip_width / 2,
-                    half_axis + tip_width / 2,
-                    tip_width / 2,
-                )
+            _box(
+                island_length / 2,
+                -tip_width / 2,
+                half_axis + tip_width / 2,
+                tip_width / 2,
             )
         )
     if not first:
         polygons.append(
-            kdb.DPolygon(
-                kdb.DBox(
-                    -half_axis - tip_width / 2,
-                    -tip_width / 2,
-                    -island_length / 2,
-                    tip_width / 2,
-                )
+            _box(
+                -half_axis - tip_width / 2,
+                -tip_width / 2,
+                -island_length / 2,
+                tip_width / 2,
             )
         )
     angle = 45.0 if index % 2 == 0 else -45.0
-    rotation = kdb.DCplxTrans(1.0, angle, False, 0.0, 0.0)
-    return [rotation * polygon for polygon in polygons]
+    return [_rotate_polygon(polygon, angle) for polygon in polygons]
 
 
-def _merged(polygons: list[kdb.DPolygon]) -> kdb.Region:
-    """Merge polygons in µm into a database-unit region.
-
-    Returns:
-        The merged region.
-    """
-    region = kdb.Region()
+def _merged(
+    polygons: list[list[tuple[float, float]]],
+) -> gf.Component:
+    """Merge polygons in µm into a component on the working layer."""
+    component = gf.Component()
     for polygon in polygons:
-        region.insert(polygon.to_itype(_DBU))
-    return region.merged()
+        component.add_polygon(polygon, layer=_WORK_LAYER)
+    return gf.merge(component, layer=_WORK_LAYER)
 
 
-def _check_island_contacts(islands: list[kdb.Region], *, junction_area: float) -> None:
+def _open_ring(
+    points: list[tuple[float, float]],
+) -> list[tuple[float, float]]:
+    """Drop the repeated closing point of a closed polygon."""
+    if len(points) > 1 and points[0] == points[-1]:
+        return points[:-1]
+    return points
+
+
+def _cross(
+    origin: tuple[int, int],
+    first: tuple[int, int],
+    second: tuple[int, int],
+) -> int:
+    """Return the cross product of vectors from origin to the other points."""
+    return (first[0] - origin[0]) * (second[1] - origin[1]) - (first[1] - origin[1]) * (
+        second[0] - origin[0]
+    )
+
+
+def _on_segment(
+    start: tuple[int, int],
+    point: tuple[int, int],
+    end: tuple[int, int],
+) -> bool:
+    """Return whether a point lies on the closed segment between two points."""
+    return min(start[0], end[0]) <= point[0] <= max(start[0], end[0]) and min(
+        start[1], end[1]
+    ) <= point[1] <= max(start[1], end[1])
+
+
+def _segments_intersect(
+    a: tuple[int, int],
+    b: tuple[int, int],
+    c: tuple[int, int],
+    d: tuple[int, int],
+) -> bool:
+    """Return whether the closed line segments ab and cd intersect."""
+    o1 = _cross(a, b, c)
+    o2 = _cross(a, b, d)
+    o3 = _cross(c, d, a)
+    o4 = _cross(c, d, b)
+    if o1 == 0 and _on_segment(a, c, b):
+        return True
+    if o2 == 0 and _on_segment(a, d, b):
+        return True
+    if o3 == 0 and _on_segment(c, a, d):
+        return True
+    if o4 == 0 and _on_segment(c, b, d):
+        return True
+    return o1 * o2 < 0 and o3 * o4 < 0
+
+
+def _polygons_dbu(
+    component: gf.Component,
+    layer: tuple[int, int],
+) -> list[list[tuple[int, int]]]:
+    """Return a component's polygons on a layer in integer database units."""
+    return [
+        [(round(x / _DBU), round(y / _DBU)) for x, y in _open_ring(polygon)]
+        for polygon in component.polygons(layer)
+    ]
+
+
+def _polygon_bbox(
+    polygons: list[list[tuple[int, int]]],
+) -> tuple[int, int, int, int] | None:
+    """Return the inclusive database-unit bounding box of polygons."""
+    xs = [x for polygon in polygons for x, _ in polygon]
+    ys = [y for polygon in polygons for _, y in polygon]
+    if not xs:
+        return None
+    return (min(xs), min(ys), max(xs), max(ys))
+
+
+def _bboxes_touch(
+    left: tuple[int, int, int, int],
+    right: tuple[int, int, int, int],
+) -> bool:
+    """Return whether two closed bounding boxes touch or overlap."""
+    return (
+        left[0] <= right[2]
+        and right[0] <= left[2]
+        and left[1] <= right[3]
+        and right[1] <= left[3]
+    )
+
+
+def _boundaries_touch(left: gf.Component, right: gf.Component) -> bool:
+    """Return whether any polygon boundaries of two islands touch."""
+    left_polygons = _polygons_dbu(left, _WORK_LAYER)
+    right_polygons = _polygons_dbu(right, _WORK_LAYER)
+    for poly_a in left_polygons:
+        if not poly_a:
+            continue
+        for poly_b in right_polygons:
+            if not poly_b:
+                continue
+            for i, a in enumerate(poly_a):
+                b = poly_a[(i + 1) % len(poly_a)]
+                for j, c in enumerate(poly_b):
+                    d = poly_b[(j + 1) % len(poly_b)]
+                    if _segments_intersect(a, b, c, d):
+                        return True
+    return False
+
+
+def _check_island_contacts(
+    islands: list[gf.Component], *, junction_area: float
+) -> None:
     """Check that islands only touch their chain neighbours, as intended.
 
     Neighbouring islands must overlap by exactly ``junction_area`` (µm², 0 for
     a Dolan chain, where they must not touch at all), and islands further apart
-    in the chain must not overlap. A row of the chain can only touch the rows
-    next to it, so the non-neighbour check compares the sum of the island areas,
-    less the neighbour overlaps, with the area of their union.
+    in the chain must not overlap or touch. A row of the chain can only touch
+    the rows next to it, so the non-neighbour overlap check compares the sum of
+    the island areas, less the neighbour overlaps, with the area of their union,
+    and remaining touches are checked after grid rounding with bounding-box
+    pruning.
 
     Raises:
         ValueError: If islands short each other or a junction is malformed.
     """
-    expected = junction_area / _DBU**2
-    tolerance = 0.05 * expected + 4
+    expected = junction_area
+    tolerance = 0.05 * expected + 4 * _DBU**2
     overlap_total = 0.0
     for index, (left, right) in enumerate(itertools.pairwise(islands)):
-        overlap = (left & right).area()
-        touching = not left.merged().interacting(right).is_empty()
+        overlap = gf.boolean(left, right, operation="and", layer=_WORK_LAYER).area(
+            _WORK_LAYER
+        )
+        touching = expected == 0 and (overlap > 0 or _boundaries_touch(left, right))
         if (expected == 0 and touching) or abs(overlap - expected) > tolerance:
             raise ValueError(
                 f"Junction {index} is malformed: islands {index} and {index + 1} "
-                f"overlap by {overlap * _DBU**2:g} µm² instead of {junction_area:g} µm²"
+                f"overlap by {overlap:g} µm² instead of {junction_area:g} µm²"
             )
         overlap_total += overlap
-    union = kdb.Region()
+    union_input = gf.Component()
     for island in islands:
-        union += island
-    union_area = union.merged().area()
-    disjoint_area = sum(island.area() for island in islands) - overlap_total
+        for polygon in island.polygons(_WORK_LAYER):
+            union_input.add_polygon(_open_ring(polygon), layer=_WORK_LAYER)
+    union_area = gf.merge(union_input, layer=_WORK_LAYER).area(_WORK_LAYER)
+    disjoint_area = sum(island.area(_WORK_LAYER) for island in islands) - overlap_total
     if union_area < disjoint_area - tolerance:
         raise ValueError(
             "Islands that are not neighbours in the chain overlap: increase "
             "pitch or fold_spacing, or reduce island_length or island_width"
         )
+    boxes: list[tuple[int, int, tuple[int, int, int, int]]] = []
+    for index, island in enumerate(islands):
+        bbox = _polygon_bbox(_polygons_dbu(island, _WORK_LAYER))
+        if bbox is not None:
+            boxes.append((bbox[0], index, bbox))
+    active: list[tuple[int, tuple[int, int, int, int]]] = []
+    for xmin, index, bbox in sorted(boxes):
+        active = [item for item in active if item[1][2] >= xmin]
+        for other_index, other_bbox in active:
+            if abs(index - other_index) <= 1 or not _bboxes_touch(bbox, other_bbox):
+                continue
+            if _boundaries_touch(islands[index], islands[other_index]):
+                raise ValueError(
+                    "Islands that are not neighbours in the chain overlap: increase "
+                    "pitch or fold_spacing, or reduce island_length or island_width"
+                )
+        active.append((index, bbox))
+
+
+def _perimeter(component: gf.Component, layer: tuple[int, int]) -> float:
+    """Return the total polygon boundary length of a component in µm."""
+    total = 0.0
+    for polygon in component.polygons(layer):
+        points = _open_ring(polygon)
+        if len(points) < 2:
+            continue
+        for index, point in enumerate(points):
+            nxt = points[(index + 1) % len(points)]
+            total += math.hypot(nxt[0] - point[0], nxt[1] - point[1])
+    return total
 
 
 @gf.cell(
+    symbol="symbols/josephson_junction_array.svg",
     tags=["junctions", "inductors"],
-    schematic_function=josephson_junction_array_schematic,
 )
 def josephson_junction_array(
     n_junctions: int = 43,
@@ -157,7 +316,7 @@ def josephson_junction_array(
     layer_junction: LayerSpec = LAYER.JJ_AREA,
     layer_patch: LayerSpec | None = LAYER.JJ_PATCH,
     layer_etch: LayerSpec = LAYER.M1_ETCH,
-) -> Component:
+) -> gf.Component:
     r"""Creates a chain of Josephson junctions in series between two ports.
 
     The array is used as a superinductance, for example in the fluxonium
@@ -272,17 +431,18 @@ def josephson_junction_array(
         case _:
             raise ValueError(f"Unknown layout_style {layout_style!r}")
 
-    def island(index: int, *, first: bool, last: bool) -> list[kdb.DPolygon]:
+    def island(
+        index: int, *, first: bool, last: bool
+    ) -> list[list[tuple[float, float]]]:
+        """Return the island polygons in the unfolded chain frame."""
         if layout_style == "dolan":
             # End islands are drawn as interior islands; the leads are added below.
             return [
-                kdb.DPolygon(
-                    kdb.DBox(
-                        -island_length / 2,
-                        -island_width / 2,
-                        island_length / 2,
-                        island_width / 2,
-                    )
+                _box(
+                    -island_length / 2,
+                    -island_width / 2,
+                    island_length / 2,
+                    island_width / 2,
                 )
             ]
         return _manhattan_island(
@@ -292,30 +452,31 @@ def josephson_junction_array(
     # Lateral extent of an island along the chain axis, used to place the leads.
     interior = island(1, first=False, last=False)
     island_half_extent = max(
-        abs(point.x)
+        abs(point[0])
         for polygon in island(0, first=False, last=False)
-        for point in polygon.each_point_hull()
+        for point in polygon
     )
-    row_height = (
-        max(
-            _merged(island(index, first=False, last=False)).bbox().height()
-            for index in (0, 1)
-        )
-        * _DBU
-    )
+    row_height = 0.0
+    for index in (0, 1):
+        (_, ymin), (_, ymax) = _merged(
+            island(index, first=False, last=False)
+        ).dbbox_bounds(_WORK_LAYER)
+        row_height = max(row_height, ymax - ymin)
     if n_folds and fold_spacing <= max(row_height, island_width):
         raise ValueError(
             f"fold_spacing={fold_spacing} must exceed the row height "
             f"{max(row_height, island_width):g} µm"
         )
 
-    patches: list[kdb.DPolygon] = []
+    patches: list[list[tuple[float, float]]] = []
     island_index = 0
     x_start = 0.0
     port_specs: list[tuple[str, float, float, float]] = []
     connector_width = island_length if layout_style == "dolan" else tip_width
     # Polygons of each island, for the contact check below.
-    island_polygons: list[list[kdb.DPolygon]] = [[] for _ in range(n_junctions + 1)]
+    island_polygons: list[list[list[tuple[float, float]]]] = [
+        [] for _ in range(n_junctions + 1)
+    ]
 
     # Split the junctions over the rows, earlier rows taking the remainder.
     base, extra = divmod(n_junctions, n_rows)
@@ -323,10 +484,6 @@ def josephson_junction_array(
     for row, n_row in enumerate(junctions_per_row):
         direction = 1 if row % 2 == 0 else -1
         y = -row * fold_spacing
-        # Odd rows run in -x: mirror about the y axis (mirror about x, then 180°).
-        mirror = kdb.DCplxTrans(
-            1.0, 0.0 if direction > 0 else 180.0, direction < 0, x_start, y
-        )
         for local in range(n_row + 1):
             global_index = island_index + local
             is_first = global_index == 0
@@ -335,41 +492,43 @@ def josephson_junction_array(
             # the outward finger; row turns keep only the finger inside the row.
             first = local == 0
             last = local == n_row
-            shift = kdb.DCplxTrans(local * pitch, 0.0)
-            island_polygons[global_index].extend(
-                mirror * shift * polygon
-                for polygon in island(global_index, first=first, last=last)
-            )
+            local_shift = local * pitch
+            for polygon in island(global_index, first=first, last=last):
+                shifted = [(x + local_shift, yy) for x, yy in polygon]
+                island_polygons[global_index].append(
+                    _row_transform(shifted, direction, x_start, y)
+                )
             if is_first or is_last:
                 outward = -1 if is_first else 1
                 x_island = local * pitch
                 x_outer = x_island + outward * (island_half_extent + lead_length)
-                lead = kdb.DPolygon(
-                    kdb.DBox(x_island, -island_width / 2, x_outer, island_width / 2)
+                lead = _box(
+                    x_island,
+                    -island_width / 2,
+                    x_outer,
+                    island_width / 2,
                 )
-                island_polygons[global_index].append(mirror * lead)
-                patch = kdb.DPolygon(
-                    kdb.DBox(
-                        x_outer - outward * lead_length,
-                        -island_width / 2 - lead_length / 4,
-                        x_outer + outward * lead_length / 4,
-                        island_width / 2 + lead_length / 4,
-                    )
+                island_polygons[global_index].append(
+                    _row_transform(lead, direction, x_start, y)
                 )
-                patches.append(mirror * patch)
+                patch = _box(
+                    x_outer - outward * lead_length,
+                    -island_width / 2 - lead_length / 4,
+                    x_outer + outward * lead_length / 4,
+                    island_width / 2 + lead_length / 4,
+                )
+                patches.append(_row_transform(patch, direction, x_start, y))
                 x_port = x_start + direction * x_outer
                 orientation = 0.0 if direction * outward > 0 else 180.0
                 port_specs.append(("o1" if is_first else "o2", x_port, y, orientation))
         x_end = x_start + direction * n_row * pitch
         if row < n_rows - 1:
             island_polygons[island_index + n_row].append(
-                kdb.DPolygon(
-                    kdb.DBox(
-                        x_end - connector_width / 2,
-                        y - fold_spacing,
-                        x_end + connector_width / 2,
-                        y,
-                    )
+                _box(
+                    x_end - connector_width / 2,
+                    y - fold_spacing,
+                    x_end + connector_width / 2,
+                    y,
                 )
             )
         island_index += n_row
@@ -379,19 +538,21 @@ def josephson_junction_array(
     _check_island_contacts(
         islands, junction_area=junction_area if layout_style == "manhattan" else 0.0
     )
-    c = Component()
-    region = kdb.Region()
-    for island_region in islands:
-        region += island_region
-    region.merge()
-    c.add_polygon(region, layer=layer_junction)
+    junction_layer = _resolve_layer(layer_junction)
+    c = gf.Component()
+    for island_component in islands:
+        for polygon in island_component.polygons(_WORK_LAYER):
+            c.add_polygon(_open_ring(polygon), layer=junction_layer)
+    c = gf.merge(c, layer=junction_layer)
 
     if layer_patch is not None:
-        patch_region = kdb.Region()
+        patch_layer = _resolve_layer(layer_patch)
+        patch_component = gf.Component()
         for polygon in patches:
-            patch_region.insert(polygon.to_itype(_DBU))
-        patch_region.merge()
-        c.add_polygon(patch_region, layer=layer_patch)
+            patch_component.add_polygon(polygon, layer=patch_layer)
+        patch_component = gf.merge(patch_component, layer=patch_layer)
+        for polygon in patch_component.polygons(patch_layer):
+            c.add_polygon(_open_ring(polygon), layer=patch_layer)
 
     for name, x, y, orientation in sorted(port_specs):
         c.add_port(
@@ -399,7 +560,8 @@ def josephson_junction_array(
             center=(x, y),
             width=island_width,
             orientation=orientation,
-            layer=layer_junction,
+            layer=junction_layer,
+            port_type="electrical",
         )
 
     if ground_plane_distance is not None:
@@ -407,12 +569,21 @@ def josephson_junction_array(
             raise ValueError(
                 f"ground_plane_distance must be positive, got {ground_plane_distance}"
             )
-        bbox = c.dbbox().enlarged(ground_plane_distance, ground_plane_distance)
-        c.add_polygon(kdb.DPolygon(bbox), layer=layer_etch)
+        (xmin, ymin), (xmax, ymax) = c.dbbox_bounds(None)
+        distance = ground_plane_distance
+        c.add_polygon(
+            [
+                (xmin - distance, ymin - distance),
+                (xmax + distance, ymin - distance),
+                (xmax + distance, ymax + distance),
+                (xmin - distance, ymax + distance),
+            ],
+            layer=_resolve_layer(layer_etch),
+        )
 
     interior_region = _merged(interior)
-    island_area = interior_region.area() * _DBU**2
-    island_perimeter = interior_region.perimeter() * _DBU
+    island_area = interior_region.area(_WORK_LAYER)
+    island_perimeter = _perimeter(interior_region, _WORK_LAYER)
 
     critical_current = critical_current_density * 1e-6 * junction_area  # A
     junction_inductance = _Φ_0 / (2 * math.pi * critical_current)
@@ -431,8 +602,8 @@ def josephson_junction_array(
 
 
 @gf.cell(
+    symbol="symbols/josephson_junction_array.svg",
     tags=["junctions", "inductors"],
-    schematic_function=josephson_junction_array_schematic,
 )
 def josephson_junction_array_compact(
     n_junctions: int = 43,
@@ -449,7 +620,7 @@ def josephson_junction_array_compact(
     layer_junction: LayerSpec = LAYER.JJ_AREA,
     layer_patch: LayerSpec | None = LAYER.JJ_PATCH,
     layer_etch: LayerSpec = LAYER.M1_ETCH,
-) -> Component:
+) -> gf.Component:
     r"""Creates a folded Josephson junction array that fits a compact bounding box.
 
     Same as :func:`josephson_junction_array` with ``n_folds`` defaulting to 2, so
@@ -484,7 +655,7 @@ def josephson_junction_array_compact(
     Returns:
         The folded junction array component.
     """
-    c = Component()
+    c = gf.Component()
     array = josephson_junction_array(
         n_junctions=n_junctions,
         junction_area=junction_area,
@@ -503,6 +674,6 @@ def josephson_junction_array_compact(
     )
     ref = c << array
     c.add_ports(ref.ports)
-    c.info.update(array.info.model_dump())
+    c.info.update(array.info)
     c.flatten()
     return c

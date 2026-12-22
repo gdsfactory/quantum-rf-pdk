@@ -1,27 +1,46 @@
-"""Lumped resonator made of a high-kinetic-inductance nanowire."""
+"""Nanowire resonator cells for gdsfactory 10."""
 
 from __future__ import annotations
 
 import gdsfactory as gf
-from gdsfactory.component import Component
 from gdsfactory.typings import CrossSectionSpec, LayerSpec
 
-from qpdk.cells._schematic import nanowire_resonator_schematic
 from qpdk.cells.inductor import meander_inductor
 from qpdk.cells.waveguides import straight
 from qpdk.tech import (
     LAYER,
     MeanderCornerStyle,
+    _resolve_cross_section,
+    _resolve_layer,
     get_etch_section,
     validate_nanowire_layout,
 )
-from qpdk.utils import add_rect
 
 __all__ = ["nanowire_resonator"]
 
 
+def _add_rect(
+    component: gf.Component,
+    layer: LayerSpec,
+    *,
+    x_center: float,
+    width: float,
+    y0: float,
+    y1: float,
+) -> None:
+    """Add a rectangle centred at x_center spanning y0 to y1."""
+    x_lo = x_center - width / 2
+    x_hi = x_center + width / 2
+    y_lo, y_hi = sorted((y0, y1))
+    component.add_polygon(
+        [(x_lo, y_lo), (x_hi, y_lo), (x_hi, y_hi), (x_lo, y_hi)],
+        layer=_resolve_layer(layer),
+    )
+
+
 @gf.cell(
-    tags=["resonators", "inductors"], schematic_function=nanowire_resonator_schematic
+    symbol="symbols/nanowire_resonator.svg",
+    tags=["resonators", "inductors"],
 )
 def nanowire_resonator(
     wire_width: float = 0.1,
@@ -39,39 +58,25 @@ def nanowire_resonator(
     feedline_length: float = 500.0,
     cross_section: CrossSectionSpec = "cpw",
     wire_layer: LayerSpec = LAYER.NbTiN,
-) -> Component:
+) -> gf.Component:
     r"""Creates a lumped resonator from a high-kinetic-inductance nanowire.
 
     A nanowire on ``wire_layer`` joins two capacitor pads. The upper pad sits
     ``coupling_gap`` below the centre conductor of a CPW feedline and couples to
     it capacitively. The lower pad is tied to the ground plane along its bottom
     edge, so the resonator is a parallel LC to ground, shunt-coupled to the
-    feedline:
-
-    .. svgbob::
-
-        o1 ────────────────────────────── o2   feedline
-             ┌──────────────────────┐
-             │       pad (C)        │
-             └──────────┬───────────┘
-                        │  nanowire (L)
-             ┌──────────┴───────────┐
-             │     ground pad       │
-        ─────┘                      └─────   ground
-
-    The wire is straight for ``n_turns=1``, or a :func:`meander_inductor` with
-    vertical runs of length ``wire_length`` otherwise, so ``n_turns`` must be odd
-    for the wire to end on the opposite pad. The meander sits ``lead_length``
-    away from both pads and joins each pad through one straight lead from its
-    end run, so the wire contacts each pad once and the U-turns stay clear of
-    the metal. ``info["n_squares"]`` is the drawn square count between the pad
-    edges: :func:`qpdk.tech.meander_n_squares_drawn` for the meander plus
-    ``lead_length / wire_width`` for each lead. The ``contact_overlap`` stubs
-    under the pads are not counted.
+    feedline. The wire is straight for ``n_turns=1``, or a
+    :func:`meander_inductor` with vertical runs of length ``wire_length``
+    otherwise, so ``n_turns`` must be odd for the wire to end on the opposite
+    pad. The meander sits ``lead_length`` away from both pads and joins each pad
+    through one straight lead from its end run, so the wire contacts each pad
+    once and the U-turns stay clear of the metal. ``info["n_squares"]`` is the
+    drawn square count between the pad edges: the meander's
+    ``n_squares_drawn`` plus ``lead_length / wire_width`` for each lead. The
+    ``contact_overlap`` stubs under the pads are not counted.
 
     Design references for the nanowire geometry and its kinetic inductance are
     :cite:`joshiStrongKineticinductanceKerr2022,maleevaCircuitQuantumElectrodynamics2018`.
-    The matching SAX model is :func:`qpdk.models.nanowire_resonator`.
 
     Args:
         wire_width: Nanowire width in µm, between 0.05 and 1.
@@ -111,13 +116,19 @@ def nanowire_resonator(
             f"contact_overlap={contact_overlap} must not exceed pad_height={pad_height}"
         )
 
-    xs = gf.get_cross_section(cross_section)
-    metal_layer = xs.layer
-    etch_layer = get_etch_section(xs).layer
+    xs = _resolve_cross_section(cross_section)
+    if xs.layer is None:
+        msg = f"Cross-section '{xs.name}' has no core layer."
+        raise ValueError(msg)
+    metal_layer = _resolve_layer(xs.layer)
+    etch_layer = _resolve_layer(get_etch_section(xs).layer)
     centre_width = xs.width
 
     window_width = pad_width + 2 * pad_ground_gap
-    wire_xs = gf.cross_section.cross_section(width=wire_width, layer=wire_layer)
+    wire_layer_tuple = _resolve_layer(wire_layer)
+    wire_xs = gf.cross_section.cross_section(
+        width=wire_width, layer=wire_layer_tuple, domain="electrical"
+    )
     wire_gap = wire_width if wire_gap is None else wire_gap
     lead_length = wire_gap if lead_length is None else lead_length
     validate_nanowire_layout(
@@ -141,10 +152,10 @@ def nanowire_resonator(
         corner_style=corner_style,
         radius=radius,
     )
-    c = Component()
+    c = gf.Component()
 
-    feed = c << straight(length=feedline_length, cross_section=cross_section)
-    feed.dcenter = (0, 0)
+    feed = c << straight(length=feedline_length, cross_section=xs)
+    feed.center = (0, 0)
 
     pad_top = -centre_width / 2 - coupling_gap
     pad_bottom = pad_top - pad_height
@@ -152,7 +163,7 @@ def nanowire_resonator(
     ground_pad_top = pad_bottom - pad_separation
     ground_pad_bottom = ground_pad_top - pad_height
 
-    add_rect(
+    _add_rect(
         c,
         etch_layer,
         x_center=0,
@@ -161,21 +172,26 @@ def nanowire_resonator(
         y1=-centre_width / 2,
     )
     for y0 in (pad_bottom, ground_pad_bottom):
-        add_rect(c, metal_layer, x_center=0, width=pad_width, y0=y0, y1=y0 + pad_height)
+        _add_rect(
+            c,
+            metal_layer,
+            x_center=0,
+            width=pad_width,
+            y0=y0,
+            y1=y0 + pad_height,
+        )
 
     wire_ref = c << wire
     wire_ref.rotate(90)
     y_mid = pad_bottom - pad_separation / 2
-    wire_ref.dcenter = (0, y_mid)
-    # Only the two end runs reach the pads, through leads that end
-    # contact_overlap inside the metal.
+    wire_ref.center = (0, y_mid)
     for port in wire_ref.ports:
-        x, y = port.dcenter
+        x, y = port.center
         outward = 1 if y > y_mid else -1
         y_end = y + outward * (lead_length + contact_overlap)
-        add_rect(
+        _add_rect(
             c,
-            wire_layer,
+            wire_layer_tuple,
             x_center=x,
             width=wire_width,
             y0=min(y, y_end),
