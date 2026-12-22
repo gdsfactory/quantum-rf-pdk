@@ -1861,6 +1861,7 @@ class _Declarations(Mapping[str, Callable[..., Any]]):
     """The QPDK factories of one kind, keyed by qualified name or leaf."""
 
     def __init__(self, kind: str, prefix: str = "qpdk") -> None:
+        """Store the factory kind and package prefix."""
         self.kind = kind
         self.prefix = prefix
 
@@ -1882,6 +1883,7 @@ class _Declarations(Mapping[str, Callable[..., Any]]):
         return getattr(owner, leaf)
 
     def __getitem__(self, key: str) -> Callable[..., Any]:
+        """Return a QPDK factory by qualified name or unique leaf name."""
         names = self._names()
         if key in names:
             return self._factory(key)
@@ -1893,13 +1895,16 @@ class _Declarations(Mapping[str, Callable[..., Any]]):
         raise KeyError(key)
 
     def __iter__(self) -> Iterator[str]:
+        """Iterate over the qualified QPDK factory names."""
         return iter(self._names())
 
     def __len__(self) -> int:
+        """Return the number of QPDK factories of this kind."""
         return len(self._names())
 
     @override
     def __contains__(self, key: object) -> bool:
+        """Return whether a qualified or leaf name resolves to a QPDK factory."""
         names = self._names()
         return key in names or any(name.rpartition(".")[2] == key for name in names)
 
