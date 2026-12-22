@@ -6,7 +6,6 @@ import inspect
 import pkgutil
 from functools import lru_cache, partial
 from importlib.metadata import PackageNotFoundError, version as _distribution_version
-from types import ModuleType
 
 from gdsfactory.typings import ComponentFactory
 
@@ -40,40 +39,13 @@ def get_pdk() -> QPdkTechnology:
     return TECH
 
 
-def _import_sample_module(modname: str) -> ModuleType | None:
-    """Import a sample module, skipping it when the kfactory API is unavailable.
-
-    Args:
-        modname: Qualified name of the sample module.
-
-    Returns:
-        The imported module, or ``None`` if it needs the unported kfactory API.
-
-    Raises:
-        ModuleNotFoundError: If the sample imports another missing module.
-    """
-    try:
-        return importlib.import_module(modname)
-    except ModuleNotFoundError as exc:
-        missing = exc.name or ""
-        if missing == "kfactory" or missing.startswith("kfactory."):
-            logger.warning(
-                "Skipping sample module %s: optional dependency %r is unavailable",
-                modname,
-                missing,
-            )
-            return None
-        raise
-
-
 @lru_cache(maxsize=1)
 def get_sample_functions() -> dict[str, ComponentFactory]:
-    """Lazily discover and return all migrated sample component functions.
+    """Lazily discover and return all sample component functions.
 
     Walks ``qpdk.samples`` sub-modules and collects every public function
     and :class:`~functools.partial` whose defining module matches the
-    discovered module. Modules requiring the unported kfactory API are skipped.
-    Results are cached so the cost is paid at most once.
+    discovered module. Results are cached so the cost is paid at most once.
 
     Returns:
         A mapping from qualified names to component factory callables.
@@ -82,9 +54,7 @@ def get_sample_functions() -> dict[str, ComponentFactory]:
     for _importer, modname, _ispkg in pkgutil.walk_packages(
         qpdk.samples.__path__, qpdk.samples.__name__ + "."
     ):
-        module = _import_sample_module(modname)
-        if module is None:
-            continue
+        module = importlib.import_module(modname)
         for name, obj in inspect.getmembers(module):
             if (
                 (inspect.isfunction(obj) or isinstance(obj, partial))

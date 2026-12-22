@@ -12,16 +12,12 @@ from pathlib import Path
 
 import gdsfactory as gf
 import kwasm.embed
-import matplotlib as mpl
-import matplotlib.pyplot as plt
 from gdsfactory.serialization import clean_value_json
 from jinja2 import Environment, FileSystemLoader
 
 import qpdk
 from qpdk.config import PATH
 from qpdk.samples._testchip_loader import _load_sample
-
-mpl.use("Agg")
 
 filepath_cells = PATH.docs / "cells.rst"
 filepath_samples = PATH.docs / "samples.rst"
@@ -144,15 +140,6 @@ skip_plot: set[str] = {"transform_component"}
 skip_settings: set[str] = set()
 
 
-def _is_gf10() -> bool:
-    """Return whether the installed gdsfactory is version 10 or newer."""
-    try:
-        major = int(gf.__version__.split(".", 1)[0])
-    except (AttributeError, ValueError):
-        return hasattr(gf, "open_store")
-    return major >= 10
-
-
 def _factory_module(factory) -> str:
     """Return the defining module of a cell factory, unwrapping partials."""
     while isinstance(factory, functools.partial):
@@ -161,18 +148,10 @@ def _factory_module(factory) -> str:
     return getattr(wrapped, "__module__", "")
 
 
-def _open_store_if_needed() -> None:
-    """Open the gdsfactory 10 project store before building cells."""
-    if not _is_gf10():
-        return
-    open_store = getattr(gf, "open_store", None)
-    store_path = getattr(gf, "store_path", None)
-    if callable(open_store) and callable(store_path):
-        open_store(store_path())
+def _open_store() -> None:
+    """Open the project store before building cells."""
+    gf.open_store(gf.store_path())
 
-
-if not _is_gf10():
-    qpdk.PDK.activate()
 
 cells: dict[str, object] = {}
 for qualified_name in sorted(qpdk.PDK.cells):
@@ -184,22 +163,6 @@ for qualified_name in sorted(qpdk.PDK.cells):
 samples = qpdk.get_sample_functions()
 
 
-@functools.cache
-def _legacy_tags() -> dict[int, list[str]]:
-    """Return the gdsfactory 9 kfactory wrapper tag table when available."""
-    tags_by_function: dict[int, list[str]] = {}
-    try:
-        factories = (gf.kcl.factories, gf.kcl.virtual_factories)
-    except Exception:
-        factories = ()
-    for collection in factories:
-        for wrapped in getattr(collection, "_all", ()):
-            original = getattr(wrapped, "_f_orig", None)
-            if original is not None:
-                tags_by_function[id(original)] = sorted(wrapped.tags)
-    return tags_by_function
-
-
 def cell_tags(factory) -> list[str]:
     """Return the tags of a cell, following ``functools.partial`` to its base cell.
 
@@ -209,9 +172,7 @@ def cell_tags(factory) -> list[str]:
     while isinstance(factory, functools.partial):
         factory = factory.func
     tags = getattr(factory, "tags", None)
-    if tags is not None:
-        return sorted(str(tag) for tag in tags)
-    return _legacy_tags().get(id(inspect.unwrap(factory)), [])
+    return sorted(str(tag) for tag in tags) if tags is not None else []
 
 
 def _subsection_title(tag: str) -> str:
@@ -477,19 +438,13 @@ def _generate_artifacts(
     """Generate GDS and PNG plot for the component."""
     c.write_gds(gds_out / f"{name}.gds")
     png_path = png_out / f"{name}.png"
-    if _is_gf10():
-        c.plot(
-            out=png_path,
-            show=False,
-            theme="light",
-            layer_views=qpdk.PDK.layer_views,
-            layer_stack=qpdk.PDK.layer_stack,
-        )
-        return
-    fig, ax = plt.subplots()
-    c.plot(ax=ax)
-    fig.savefig(png_path, dpi=150, bbox_inches="tight")
-    plt.close(fig)
+    c.plot(
+        out=png_path,
+        show=False,
+        theme="light",
+        layer_views=qpdk.PDK.layer_views,
+        layer_stack=qpdk.PDK.layer_stack,
+    )
 
 
 def _schematic_sample_factory(name: str) -> tuple[object, str | None]:
@@ -552,7 +507,7 @@ def get_kwargs(sig: inspect.Signature) -> str:
     ])
 
 
-_open_store_if_needed()
+_open_store()
 _setup_kwasm_viewer()
 
 # Generate cells.rst

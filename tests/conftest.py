@@ -7,13 +7,11 @@ import os
 import sys
 from collections.abc import Iterator
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 
 import gdsfactory as gf
 import pytest
 from gdsfactory import _context
-
-from qpdk import PDK
 
 # jpype.imports, loaded with the COMSOL dependency, registers a meta-path finder
 # that raises for Java top-level names like "com" during find_spec. gdsfactory's
@@ -37,11 +35,6 @@ if TYPE_CHECKING:
 #: When set to "1", tests needing gdsfactoryplus fail instead of skipping.
 GFP_REQUIRED_ENV = "GFP_REQUIRED"
 _REPOSITORY_ROOT = str(Path(__file__).resolve().parents[1])
-
-
-def _is_gdsfactory_10() -> bool:
-    """Return whether the installed gdsfactory uses the v10 store API."""
-    return not hasattr(gf.kcl, "each_cell_top_down")
 
 
 def import_gfp_module(module: str = "gdsfactoryplus") -> ModuleType:
@@ -115,23 +108,13 @@ def pytest_collection_modifyitems(
 
 
 @pytest.fixture(autouse=True)
-def activate_pdk() -> None:
-    """Activate the global PDK on gdsfactory 9; gdsfactory 10 needs no activation."""
-    if hasattr(gf.kcl, "each_cell_top_down"):
-        PDK.activate()
-
-
-@pytest.fixture(autouse=True)
-def ensure_v10_project_root() -> Iterator[None]:
-    """Keep the open v10 store's project context rooted at this repository.
+def ensure_project_root() -> Iterator[None]:
+    """Keep the open store's project context rooted at this repository.
 
     A shared store opened outside the repository (for example a test harness's
     temporary ``public.gdsf``) otherwise leaves from-YAML composition without
     the project flavor, so its instances have no realization.
     """
-    if not _is_gdsfactory_10():
-        yield
-        return
     from gdsfactory import _session  # ruff: ignore[import-outside-top-level]
 
     previous = _session._PROJECT_ROOT
@@ -201,21 +184,18 @@ def _restore_store_state(
 
 @pytest.fixture(scope="session", autouse=True)
 def _fresh_session_store(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
-    """Open a fresh gdsfactory 10 store once per pytest worker.
+    """Open a fresh gdsfactory store once per pytest worker.
 
     The project's default store is reused across runs, where stale stored
     artifacts caused false failures. A store under ``tmp_path_factory`` gives
     every run and every xdist worker a clean store without deleting the project
-    cache or mutating the store at import time.
+    cache.
 
     Yields:
         Path to the fresh store file.
     """
     worker = os.environ.get("PYTEST_XDIST_WORKER", "main")
     store_path = tmp_path_factory.mktemp(f"gdsf-store-{worker}-") / "store.gdsf"
-    if not _is_gdsfactory_10():
-        yield store_path
-        return
     state = _capture_store_state()
     _open_store(store_path)
     try:
@@ -227,10 +207,7 @@ def _fresh_session_store(tmp_path_factory: pytest.TempPathFactory) -> Iterator[P
 
 @pytest.fixture
 def temporary_store(tmp_path: Path) -> Iterator[Path]:
-    """Open a temporary v10 store and restore the previous store session."""
-    if not _is_gdsfactory_10():
-        yield tmp_path
-        return
+    """Open a temporary store and restore the previous store session."""
     state = _capture_store_state()
     _open_store(tmp_path / "store.gdsf")
     try:
@@ -240,34 +217,16 @@ def temporary_store(tmp_path: Path) -> Iterator[Path]:
 
 
 @pytest.fixture(autouse=True)
-def preserve_kcl_cells():
-    """Fail a test that deletes pre-existing cells from the shared layout or store.
+def preserve_store_cells():
+    """Fail a test that deletes pre-existing cells from the open store.
 
-    On gdsfactory 9, ``gf.kcl`` is process-global; deleting cells from it silently
-    invalidates cells other code still references (they are rebuilt through the
-    ``@cell`` cache-purge path instead). gdsfactory 10 has no shared KLayout
-    cells, so the same check guards the open store's cell definitions. Tests must
-    only ever delete cells they created themselves.
-
-    Comparison is by cell name, not index: rebuilding a cell under the same
-    name is legitimate (kfactory's ``overwrite_existing`` path, used by the
-    gdsfactoryplus layout pipeline) and the replacement gets a fresh cell
-    index, so index-based comparison would false-positive on it.
+    Tests must only ever delete cells they created themselves. Comparison is by
+    cell name, not index: rebuilding a cell under the same name is legitimate and
+    the replacement gets a fresh index, so index comparison would false-positive.
     """
-    if not hasattr(gf.kcl, "each_cell_top_down"):
-        definitions = getattr(gf, "definitions", None)
-        if definitions is None:
-            yield
-            return
-        before = {name for name, kind in definitions() if kind == "cell"}
-        yield
-        after = {name for name, kind in definitions() if kind == "cell"}
-        deleted = before - after
-        assert not deleted, f"Test deleted pre-existing store cells: {sorted(deleted)}"
-        return
-    kcl = cast(Any, gf.kcl)
-    before = {kcl[ci].name for ci in kcl.each_cell_top_down()}
+    definitions = gf.definitions
+    before = {name for name, kind in definitions() if kind == "cell"}
     yield
-    after = {kcl[ci].name for ci in kcl.each_cell_top_down()}
+    after = {name for name, kind in definitions() if kind == "cell"}
     deleted = before - after
-    assert not deleted, f"Test deleted pre-existing KCLayout cells: {sorted(deleted)}"
+    assert not deleted, f"Test deleted pre-existing store cells: {sorted(deleted)}"

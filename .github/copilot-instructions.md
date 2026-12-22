@@ -60,7 +60,7 @@ Pre-commit hooks **must** pass before every commit (`just run-pre`, or `uvx prek
 
 ```text
 qpdk/                   Core Python package
-  __init__.py            PDK object, version, public API
+  __init__.py            TECH technology value and PDK alias, version, public API
   cells/                Component definitions (transmons, resonators, …)
     __init__.py          Aggregates all cells via `from ... import *`
     derived/             Composite cells (e.g. transmon_with_resonator_and_probeline)
@@ -129,8 +129,9 @@ Comment on these in roughly this order, and stay quiet about the rest:
 - **Secrets:** never approve a committed key, token, or licence file.
 - **Fork guide:** `docs/customizing.md` documents QPDK's identity locations, cell and model registration, LFS and
   regression-reference layout, and release tagging for downstream forks. Flag a PR that changes any of these (a new
-  hardcoded `qpdk` name, `get_pdk()` or `qpdk/cells/__init__.py` registration, `SAX_MODEL_ALIASES`, `.gitattributes`
-  patterns, the `release.yml` tag scheme) without updating that page's identity table or ownership map.
+  hardcoded `qpdk` name, `get_pdk()` or `qpdk/cells/__init__.py` registration, the `models` catalog in
+  `qpdk/models/__init__.py`, `.gitattributes` patterns, the `release.yml` tag scheme) without updating that page's
+  identity table or ownership map.
 
 ## What not to flag
 
