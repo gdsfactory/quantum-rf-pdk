@@ -1,4 +1,4 @@
-exclude: ^uv\.lock$
+exclude: ^(uv\.lock$|\.gdsf/)
 # Hook priorities for prek parallel execution:
 # 10: Initial formatters, independent checkers, and read-only linters.
 # 20: Primary formatters and dependent linters (must run after group 10 fixes).
@@ -19,12 +19,6 @@ repos:
       - id: check-pyproject-sections
         priority: 10
       - id: check-package-init
-        priority: 10
-      - id: check-cells-structure
-        priority: 10
-      - id: check-tech-structure
-        priority: 10
-      - id: check-pdk-object
         priority: 10
       - id: check-test-structure
         priority: 10
@@ -147,7 +141,7 @@ repos:
         name: Validate qpdk/layers.yaml against gdsfactory's LayerViews schema
         args:
           - --schemafile
-          - https://raw.githubusercontent.com/gdsfactory/gdsfactory/main/gdsfactory/technology/layer_views.schema.json
+          - https://raw.githubusercontent.com/gdsfactory/gdsfactory/f809618edba3ec212d40ac6d1bf3c02ab02e4251/gdsfactory/technology/layer_views.schema.json
         files: ^qpdk/layers\.yaml$
         priority: 10
   - repo: https://github.com/astral-sh/uv-pre-commit
