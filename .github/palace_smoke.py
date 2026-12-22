@@ -25,11 +25,11 @@ import argparse
 import csv
 from functools import partial
 from pathlib import Path
+from typing import Any
 
 import gdsfactory as gf
 import klayout.db as kdb
 
-from qpdk import PDK
 from qpdk.cells import (
     double_pad_transmon_with_bbox,
     plate_capacitor_single,
@@ -38,7 +38,7 @@ from qpdk.cells import (
 )
 from qpdk.models.resonator import resonator_frequency
 from qpdk.simulation import FEM_LAYERS, to_fem_regions
-from qpdk.tech import LAYER
+from qpdk.tech import LAYER, coplanar_waveguide
 
 MEANDER_LENGTH = 2000.0  # µm
 RESONATOR_MEANDERS = 3
@@ -50,8 +50,52 @@ JUNCTION_PORT_WIDTH = 2.0
 JUNCTION_PORT_LENGTH = PAD_GAP
 
 
+def _layer(layer: gf.typings.LayerSpec) -> tuple[int, int]:
+    """Resolve a QPDK layer specification to a GDS layer and datatype pair."""
+    return LAYER.get_layer_tuple(layer)
+
+
+def _layer_region(component: gf.Component, layer: tuple[int, int]) -> kdb.Region:
+    """Return a flattened component layer as a merged KLayout region."""
+    dbu = float(component.kcl.dbu)
+    region = kdb.Region()
+    polygons = component.get_polygons(merge=False, by="tuple", layers=[layer]).get(
+        layer, []
+    )
+    for polygon in polygons:
+        points = [
+            kdb.Point(round(float(x) / dbu), round(float(y) / dbu)) for x, y in polygon
+        ]
+        if len(points) > 1 and points[0] == points[-1]:
+            points.pop()
+        region.insert(kdb.Polygon(points))
+    return region.merged()
+
+
+def _rotate_port(component: gf.Component, port_name: str, angle: float) -> None:
+    """Rotate one port on a component by ``angle`` degrees, keeping the others."""
+    ports = {port.name: port for port in component.ports}
+    component.clear_ports()
+    for name, port in ports.items():
+        if name == port_name:
+            component.add_port(
+                name=name,
+                port=port,
+                orientation=(port.orientation + angle) % 360.0,
+            )
+        else:
+            component.add_port(name=name, port=port)
+
+
 def _device(resonator_length: float) -> gf.Component:
-    """Build the notebook device with the same open and short end conditions."""
+    """Build the notebook device with the same open and short end conditions.
+
+    Args:
+        resonator_length: Resonator length in µm.
+
+    Returns:
+        The assembled device.
+    """
     device = transmon_with_resonator_and_probeline(
         qubit=partial(
             double_pad_transmon_with_bbox,
@@ -73,14 +117,14 @@ def _device(resonator_length: float) -> gf.Component:
         qubit_rotation=90,
     )
     qubit, coupler = list(device.insts)[:2]
-    assert coupler.dbbox().top - 2.0 < qubit.dbbox().bottom < coupler.dbbox().top
-    assert qubit.ports["left_pad"].y - (coupler.dbbox().top - 2.0) >= 20.0
+    assert coupler.bbox.top - 2.0 < qubit.bbox.bottom < coupler.bbox.top
+    assert qubit.ports["left_pad"].y - (coupler.bbox.top - 2.0) >= 20.0
     meander = next(
         inst
         for inst in device.insts
         if inst.cell.info.get("resonator_type") == "quarter_wave"
     )
-    assert meander.dbbox().right < coupler.ports["o1"].x - 30.0
+    assert meander.bbox.right < coupler.ports["o1"].x - 30.0
     return device
 
 
@@ -96,52 +140,56 @@ def _total_length() -> float:
     return MEANDER_LENGTH + probe_length - meander.cell.info["length"]
 
 
-def build_sim():
+@gf.cell
+def sim_component() -> gf.Component:
+    """Small transmon-resonator layout with the notebook's end conditions."""
+    c = gf.Component()
+    ref = c << _device(_total_length())
+    junction = ref.ports["junction"]
+    c.add_port(
+        "junction",
+        center=junction.center,
+        width=JUNCTION_PORT_WIDTH,
+        orientation=junction.orientation,
+        layer=junction.layer,
+        port_type=junction.port_type,
+    )
+    for port in ref.ports:
+        if port.name != "junction":
+            c.add_port(name=port.name, port=port)
+    etch_cross_section = coplanar_waveguide(waveguide_layer=_layer(LAYER.M1_ETCH))
+    for name in ("coupling_o1", "coupling_o2"):
+        ext = c << straight(length=10.0, cross_section=etch_cross_section)
+        ext.connect("o1", ref.ports[name], allow_layer_mismatch=True)
+    (xmin, ymin), (xmax, ymax) = c.dbbox_bounds(None)
+    c.add_rectangle(
+        _layer(LAYER.SIM_AREA),
+        xmin - 100.0,
+        ymin - 100.0,
+        xmax + 100.0,
+        ymax + 100.0,
+    )
+    return c
+
+
+def build_sim() -> tuple[Any, float]:
     """Return (configured eigenmode simulation, analytical estimate in Hz)."""
     from gsim.palace import EigenmodeSim
 
     from qpdk.simulation import single_chip_stack
 
-    PDK.activate()
-
-    @gf.cell
-    def sim_component() -> gf.Component:
-        """Small transmon-resonator layout with the notebook's end conditions."""
-        c = gf.Component()
-        ref = c << _device(_total_length())
-        junction = ref.ports["junction"]
-        c.add_port(
-            "junction",
-            center=junction.center,
-            width=JUNCTION_PORT_WIDTH,
-            orientation=junction.orientation,
-            layer=junction.layer,
-            port_type=junction.port_type,
-        )
-        c.add_ports(ref.ports.filter(regex=r"^(?!junction$)"))
-        for name in ("coupling_o1", "coupling_o2"):
-            ext = c << straight(length=10.0, cross_section="etch")
-            ext.connect("o1", ref.ports[name], allow_layer_mismatch=True)
-        c.kdb_cell.shapes(LAYER.SIM_AREA).insert(c.bbox().enlarged(100, 100))
-        return c
-
     layout = sim_component()
     etched = to_fem_regions(layout)
-    metal = kdb.Region(
-        etched.kdb_cell.begin_shapes_rec(
-            etched.kdb_cell.layout().layer(*FEM_LAYERS["SUPERCONDUCTOR"])
-        )
-    ).merged()
+    metal = _layer_region(etched, FEM_LAYERS["SUPERCONDUCTOR"])
     assert len(metal) == 4, "expected grounded readout, feed, and two qubit pads"
+    (xmin, _), (_, ymax) = layout.dbbox_bounds(None)
     ground = kdb.Point(
-        round((layout.dbbox().left + 5.0) / etched.kcl.dbu),
-        round((layout.dbbox().top - 5.0) / etched.kcl.dbu),
+        round((xmin + 5.0) / etched.kcl.dbu),
+        round((ymax - 5.0) / etched.kcl.dbu),
     )
     readout = kdb.Point(*(round(v / etched.kcl.dbu) for v in layout.ports["o1"].center))
     assert any(polygon.inside(ground) and polygon.inside(readout) for polygon in metal)
-    etched.ports["junction"].orientation = (
-        etched.ports["junction"].orientation + 90.0
-    ) % 360.0
+    _rotate_port(etched, "junction", 90.0)
     junction_sheet = kdb.Region(
         kdb.DBox(
             -JUNCTION_PORT_WIDTH / 2,
@@ -196,7 +244,6 @@ def cmd_generate(out_dir: Path) -> None:
 
 def cmd_check(sim_dir: Path) -> None:
     """Sanity-check the eigenmode CSV of a finished Palace run."""
-    PDK.activate()
     eig_csv = sim_dir / "output" / "palace" / "eig.csv"
     with eig_csv.open() as f:
         rows = [
