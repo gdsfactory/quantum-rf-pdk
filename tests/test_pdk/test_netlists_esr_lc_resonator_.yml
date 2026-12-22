@@ -1,41 +1,53 @@
 instances:
-  interdigital_capacitor:
-    component: interdigital_capacitor
-    info: {}
+  interdigital_capacitor__73c60035_-50000_-580000_A270:
+    component: qpdk.cells.capacitor.interdigital_capacitor
     settings:
-      cross_section: xs_5c83bc38
+      cross_section:
+        definition: gdsf.builtin.cross_section
+        kind: cross_section
+        params:
+          bands:
+          - - 1
+            - 0
+            - -575000
+            - 575000
+          dbu_m: 1.0e-09
+          domain: electrical
       etch_bbox_margin: 50
       etch_layer: null
       finger_gap: 50
       finger_length: 800
       fingers: 12
-      layer_metal: M1_DRAW
+      layer_metal:
+      - 1
+      - 0
       thickness: 50
-  straight:
-    component: straight
-    info:
-      length: 2000
-      route_info_coplanar_waveguide_length: 2000
-      route_info_length: 2000
-      route_info_type: coplanar_waveguide
-      route_info_weight: 2000
-      width: 10
+  straight_L2000_CScoplan_283d1298_-1000000_0:
+    component: qpdk.cells.waveguides.straight
     settings:
-      cross_section: cpw
+      cross_section:
+        definition: qpdk.tech.coplanar_waveguide
+        kind: cross_section
+        params:
+          etch_layer:
+          - 1
+          - 1
+          gap: 6
+          waveguide_layer:
+          - 1
+          - 0
+          width: 10
       length: 2000
       npoints: 2
 nets: []
 placements:
-  interdigital_capacitor:
-    mirror: false
+  interdigital_capacitor__73c60035_-50000_-580000_A270:
     rotation: 270
-    x: -50
-    y: -580
-  straight:
-    mirror: false
-    rotation: 0
-    x: -1000
+    x: 0.2
+    y: 0
+  straight_L2000_CScoplan_283d1298_-1000000_0:
+    x: 0
     y: 0
 ports:
-  o1: straight,o1
-  o2: straight,o2
+  o1: straight_L2000_CScoplan_283d1298_-1000000_0,o1
+  o2: straight_L2000_CScoplan_283d1298_-1000000_0,o2

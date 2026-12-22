@@ -4,37 +4,62 @@ info:
   cross_section_name: coplanar_waveguide
   length: 4000
   resonator_type: quarter_wave
-name: quarter_wave_resonator_coupled_L4000_M6_BSbend_circular_e32fad4e
+name: quarter_wave_resonator__5662cb7a
 ports:
   coupling_o1:
     center:
     - 0
     - 0
-    layer: M1_DRAW
+    layer:
+    - 1
+    - 0
     name: coupling_o1
     orientation: 180
-    port_type: optical
     width: 10
   coupling_o2:
     center:
     - 200
     - 0
-    layer: M1_DRAW
+    layer:
+    - 1
+    - 0
     name: coupling_o2
     orientation: 0
-    port_type: optical
     width: 10
   resonator_o1:
     center:
     - 0
     - -30
-    layer: M1_ETCH
+    layer:
+    - 1
+    - 1
     name: resonator_o1
     orientation: 180
-    port_type: optical
     width: 22
 settings:
-  bend_spec: bend_circular
+  bend_spec:
+    definition: qpdk.cells.waveguides.bend_circular
+    kind: cell
+    params:
+      allow_min_radius_violation: true
+      angle: 90
+      angular_step: null
+      cross_section:
+        definition: qpdk.tech.coplanar_waveguide
+        kind: cross_section
+        params:
+          etch_layer:
+          - 1
+          - 1
+          gap: 6
+          waveguide_layer:
+          - 1
+          - 0
+          width: 10
+      layer: null
+      npoints: null
+      radius: 100
+      width: null
   coupling_gap: 20
   coupling_straight_length: 200
   cross_section: cpw

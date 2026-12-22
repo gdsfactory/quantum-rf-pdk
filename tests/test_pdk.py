@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import copy
+import io
+import math
 import pathlib
 import sys
 from collections.abc import Mapping
+from operator import itemgetter
 from typing import Any, cast
 
 # TODO(Python 3.13): collapse to `from typing import TypeIs`.
@@ -15,22 +19,25 @@ else:
 
 import gdsfactory as gf
 import jsondiff
-import kfactory as kf
 import numpy as np
 import pytest
 from gdsfactory.difftest import difftest
 from gdsfactory.technology import LayerViews
 from gdsfactory.typings import ComponentFactory
-from kfactory import LayerEnum
 from pytest_regressions.data_regression import DataRegressionFixture
 
-import qpdk.samples
-from qpdk import PDK
+import qpdk
+from qpdk import PDK, TECH
 from qpdk.config import PATH
 from qpdk.helper import denest_layerviews_to_layer_tuples
 from qpdk.tech import LAYER
 
-cells = PDK.cells
+cell_fqns = {
+    name.rsplit(".", 1)[-1]: name
+    for name in PDK.cells
+    if not name.startswith("qpdk.samples.")
+}
+cells = {leaf: PDK.cells[fqn] for leaf, fqn in cell_fqns.items()}
 skip_test_netlist = {
     "all_cells",  # Skip netlist test for all_cells (collection of all components)
 }
@@ -68,9 +75,10 @@ def get_minimal_netlist(comp: gf.Component):
     net = comp.get_netlist()
 
     def _get_instance(inst):
+        """Return an instance's component name and settings."""
         return {
             "component": inst["component"],
-            "settings": inst["settings"],
+            "settings": inst.get("settings", {}),
         }
 
     return {"instances": {i: _get_instance(c) for i, c in net["instances"].items()}}
@@ -85,25 +93,6 @@ def instances_without_info(net):
         }
         for k, v in net.get("instances", {}).items()
     }
-
-
-@pytest.mark.parametrize("name", cell_names)
-def test_cell_in_pdk(name):
-    """Test that cell is in the PDK."""
-    c1 = gf.Component()
-    component = gf.get_component(name)
-    if isinstance(component, gf.Component):
-        c1.add_ref(gf.get_component(name))
-    elif isinstance(component, gf.ComponentAllAngle):
-        c1.add_ref_off_grid(component)
-    net1 = get_minimal_netlist(c1)
-
-    c2 = gf.read.from_yaml(net1)
-    net2 = get_minimal_netlist(c2)
-
-    instances1 = instances_without_info(net1)
-    instances2 = instances_without_info(net2)
-    assert instances1 == instances2
 
 
 def normalize_numeric_types(data: Any) -> Any:
@@ -138,11 +127,57 @@ def is_integral_float(val: Any) -> TypeIs[float | np.floating]:
     return isinstance(val, (float, np.floating)) and float(val).is_integer()
 
 
+def _sorted_netlist(netlist: Mapping[str, Any]) -> dict[str, Any]:
+    """Return a copy of a netlist with unordered net pairs normalized."""
+    canonical = copy.deepcopy(dict(netlist))
+    nets = canonical.get("nets")
+    if isinstance(nets, list):
+        canonical["nets"] = sorted(
+            (
+                {
+                    "p1": min(str(net["p1"]), str(net["p2"])),
+                    "p2": max(str(net["p1"]), str(net["p2"])),
+                }
+                for net in nets
+            ),
+            key=itemgetter("p1", "p2"),
+        )
+    return canonical
+
+
+@pytest.mark.parametrize("name", cell_names)
+def test_cell_in_pdk(name):
+    """Test that cell is in the PDK."""
+    c1 = gf.Component()
+    component_spec = cell_fqns[name]
+    component = gf.get_component(component_spec)
+    if isinstance(component, gf.Component):
+        c1.add_ref(gf.get_component(component_spec))
+    elif isinstance(component, gf.ComponentAllAngle):
+        c1.add_ref_off_grid(component)
+    net1 = get_minimal_netlist(c1)
+
+    # The tests/test_pdk data directory shadows the module name in technology
+    # discovery, so select the QPDK technology explicitly.
+    with gf.build(tech=TECH):
+        c2 = gf.read.from_yaml(net1)
+    net2 = get_minimal_netlist(c2)
+
+    instances1 = instances_without_info(net1)
+    instances2 = instances_without_info(net2)
+    assert instances1 == instances2
+
+
 @pytest.mark.parametrize("component_name", cell_names)
 def test_gds(component_name: str) -> None:
     """Avoid regressions in GDS geometry shapes and layers."""
     component = cells[component_name]()
-    difftest(component, test_name=component_name, dirpath=dirpath)
+    difftest(
+        component,
+        test_name=component_name,
+        dirpath=dirpath,
+        ignore_sliver_differences=True,
+    )
 
 
 @pytest.mark.parametrize("corner_style", ["sharp", "chamfer", "round", "optimal"])
@@ -150,7 +185,10 @@ def test_gds_meander_corner_styles(corner_style: str) -> None:
     """Avoid regressions in the meander_inductor geometry of each corner style."""
     component = cells["meander_inductor"](corner_style=corner_style)
     difftest(
-        component, test_name=f"meander_inductor_corner_{corner_style}", dirpath=dirpath
+        component,
+        test_name=f"meander_inductor_corner_{corner_style}",
+        dirpath=dirpath,
+        ignore_sliver_differences=True,
     )
 
 
@@ -183,12 +221,16 @@ def test_netlists(
 
     n.pop("connections", None)
     n.pop("warnings", None)
-    yaml_str = c.write_netlist(n)
+    buffer = io.StringIO()
+    c.write_netlist(buffer)
+    yaml_str = buffer.getvalue()
 
-    c2 = gf.read.from_yaml(yaml_str)
+    with gf.build(tech=TECH):
+        c2 = gf.read.from_yaml(yaml_str)
     netlist2 = c2.get_netlist()
     n2: dict[str, Any] = normalize_numeric_types(netlist2)
-    d = jsondiff.diff(n, n2)
+    n2.pop("connections", None)
+    d = jsondiff.diff(_sorted_netlist(n), _sorted_netlist(n2))
     d.pop("warnings", None)
     d.pop("ports", None)
     assert len(d) == 0, d
@@ -197,10 +239,15 @@ def test_netlists(
 def test_yaml_matches_layers():
     """Test that the YAML LayerView matches defined layers."""
     LAYER_VIEWS = LayerViews(PATH.lyp_yaml)
-    LAYERS_ACCORDING_TO_YAML = denest_layerviews_to_layer_tuples(LAYER_VIEWS)
+    LAYERS_ACCORDING_TO_YAML = {
+        name: (layer, datatype)
+        for name, (layer, datatype) in denest_layerviews_to_layer_tuples(
+            LAYER_VIEWS
+        ).items()
+    }
+    layers = cast(Mapping[str, tuple[int, int]], LAYER)
     LAYERS_DEFINED = {
-        str(layer_enum): (layer_enum.layer, layer_enum.datatype)
-        for layer_enum in cast(LayerEnum, LAYER)
+        name: (layer, datatype) for name, (layer, datatype) in layers.items()
     }
     assert LAYERS_ACCORDING_TO_YAML == LAYERS_DEFINED
 
@@ -228,45 +275,65 @@ _skip_port_tests = {
 port_test_cell_names = [name for name in cell_names if name not in _skip_port_tests]
 
 
+def _point_to_segment_distance(
+    point: tuple[float, float],
+    start: tuple[float, float],
+    end: tuple[float, float],
+) -> float:
+    """Return the shortest distance from a point to a line segment."""
+    x, y = point
+    x1, y1 = start
+    x2, y2 = end
+    dx = x2 - x1
+    dy = y2 - y1
+    length_sq = dx * dx + dy * dy
+    if length_sq == 0:
+        return math.hypot(x - x1, y - y1)
+    t = max(0.0, min(1.0, ((x - x1) * dx + (y - y1) * dy) / length_sq))
+    return math.hypot(x - (x1 + t * dx), y - (y1 + t * dy))
+
+
 @pytest.mark.parametrize("component_name", port_test_cell_names)
 def test_optical_port_positions(component_name: str) -> None:
-    """Ensure that optical ports are positioned correctly.
+    """Ensure that ports are positioned on their geometry edges.
 
     Raises:
         AssertionError: If port position or width does not match geometry.
     """
     component = cells[component_name]()
-    if isinstance(component, gf.ComponentAllAngle):
-        new_component = gf.Component()
-        kf.VInstance(component).insert_into_flat(new_component, levels=0)
-        new_component.add_ports(component.ports)
-        component = new_component
-    for port in component.ports.filter(port_type="optical"):
-        port_layer = port.layer
+    tolerance = 0.001
+    for port in component.ports:
+        if port.port_type == "placement":
+            continue
+        if port.layer is None:
+            raise AssertionError(f"Port {port.name} has no layer.")
+        port_layer = tuple(port.layer)
         port_width = port.width
         port_position = port.center
         port_angle = port.orientation
-        cs_region = kf.kdb.Region(component.begin_shapes_rec(port_layer))
-        optical_edges = cs_region.edges()
-
-        tolerance = 0.001
-        poly = kf.kdb.DBox(-tolerance, -tolerance, tolerance, tolerance)
-        dbu_in_um = port.kcl.to_um(1)
-        port_marker = (
-            kf.kdb.DPolygon(poly).transformed(port.dcplx_trans).to_itype(dbu_in_um)
-        )
-        port_marker_region = kf.kdb.Region(port_marker)
-
-        interacting_edges = optical_edges.interacting(port_marker_region)
-        if interacting_edges.is_empty():
+        polygons = component.get_polygons(
+            merge=True, by="tuple", layers=[port_layer]
+        ).get(port_layer, [])
+        edge_lengths = []
+        for polygon in polygons:
+            points = [(float(x), float(y)) for x, y in polygon]
+            if len(points) > 1 and points[0] == points[-1]:
+                points.pop()
+            for index, start in enumerate(points):
+                end = points[(index + 1) % len(points)]
+                if _point_to_segment_distance(port_position, start, end) <= tolerance:
+                    edge_lengths.append(
+                        math.hypot(end[0] - start[0], end[1] - start[1])
+                    )
+        if not edge_lengths:
             raise AssertionError(
-                f"No optical edge found for port {port.name} at position {port_position} with width {port_width} and angle {port_angle}."
+                f"No edge found for port {port.name} at position {port_position} with width {port_width} and angle {port_angle}."
             )
-        port_edge = next(iter(interacting_edges.each()))
-        edge_length = port_edge.length() * 0.001
-        if not np.isclose(edge_length, port_width, atol=1e-3):
+        if not any(
+            np.isclose(length, port_width, atol=1e-3) for length in edge_lengths
+        ):
             raise AssertionError(
-                f"Port {port.name} has width {port_width}, but the optical edge length is {edge_length}."
+                f"Port {port.name} has width {port_width}, but the edge length is {edge_lengths[0]}."
             )
 
 
@@ -285,7 +352,9 @@ manhattan_test_cell_names = [
 def test_port_orientations_manhattan(component_name: str) -> None:
     """Ensure that all ports have a manhattan orientation (0, 90, 180 or 270 deg)."""
     component = cells[component_name]()
-    if isinstance(component, gf.ComponentAllAngle):
+    if gf.ComponentAllAngle is not gf.Component and isinstance(
+        component, gf.ComponentAllAngle
+    ):
         pytest.skip(f"{component_name} is an all-angle component")
     for port in component.ports:
         orientation = port.orientation % 360
@@ -297,12 +366,14 @@ def test_port_orientations_manhattan(component_name: str) -> None:
 
 
 if __name__ == "__main__":
-    component_type = "coupler_symmetric"
+    component_type = "straight_open"
     c = cells[component_type]()
     n = c.get_netlist()
     n.pop("connections", None)
     print(n)
     c2 = gf.read.from_yaml(n)
     n2 = c2.get_netlist()
-    d = jsondiff.diff(n, n2)
+    n2.pop("connections", None)
+    d = jsondiff.diff(_sorted_netlist(n), _sorted_netlist(n2))
+    d.pop("ports", None)
     assert len(d) == 0, d

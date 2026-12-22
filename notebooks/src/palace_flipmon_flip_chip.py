@@ -175,11 +175,12 @@ BUMP_DIAMETER = 30.0  # µm, within the paper's reported 20 to 50 µm range
 BUMP_RADIUS = BUMP_DIAMETER / 2
 
 
-def _bump(x: float, y: float) -> kdb.DPolygon:
+def _bump(x: float, y: float) -> list[tuple[float, float]]:
     """Return a circular bump polygon of the standard radius at (x, y)."""
-    return kdb.DPolygon.ellipse(
+    polygon = kdb.DPolygon.ellipse(
         kdb.DBox(x - BUMP_RADIUS, y - BUMP_RADIUS, x + BUMP_RADIUS, y + BUMP_RADIUS), 64
     )
+    return [(point.x, point.y) for point in polygon.each_point_hull()]
 
 
 @gf.cell
@@ -190,17 +191,20 @@ def sim_component() -> gf.Component:
     c.add_ports(ref.ports)
     # Tie the two chips' ground planes into a single ground node.
     for x, y in ((-150, -150), (150, -150), (-150, 150), (150, 150)):
-        c.kdb_cell.shapes(gf.get_layer(LAYER.IND)).insert(_bump(x, y))
+        c.add_polygon(_bump(x, y), layer=LAYER.IND)
     # Junction lead tabs: straight metal edges across the junction gap so the
     # lumped port spans a rectangular lead gap instead of curved circle arcs.
     half_width = ref.ports["junction"].width / 2
-    c.kdb_cell.shapes(gf.get_layer(LAYER.M1_DRAW)).insert(
-        kdb.DBox(52.0, -half_width, 60.0, half_width)
+    c.add_rectangle(LAYER.M1_DRAW, 52.0, -half_width, 60.0, half_width)
+    c.add_rectangle(LAYER.M1_DRAW, 72.0, -half_width, 80.0, half_width)
+    bbox = c.bbox()
+    c.add_rectangle(
+        LAYER.SIM_AREA,
+        bbox.left - 100,
+        bbox.bottom - 100,
+        bbox.right + 100,
+        bbox.top + 100,
     )
-    c.kdb_cell.shapes(gf.get_layer(LAYER.M1_DRAW)).insert(
-        kdb.DBox(72.0, -half_width, 80.0, half_width)
-    )
-    c.kdb_cell.shapes(gf.get_layer(LAYER.SIM_AREA)).insert(c.bbox().enlarged(100, 100))
     return c
 
 
@@ -221,13 +225,28 @@ for port in layout_c.ports:
 # own region. The result carries six regions: two sapphire substrates, the two
 # zero-thickness metal sheets, the vacuum gap, and the bumps.
 
+
 # %%
+def _layer_region(component: gf.Component, layer: tuple[int, int]) -> kdb.Region:
+    """Return a flattened layer's geometry as a merged KLayout region."""
+    dbu = float(component.kcl.dbu)
+    region = kdb.Region()
+    polygons = component.get_polygons(by="tuple", layers=[layer]).get(layer, [])
+    for polygon in polygons:
+        points = [
+            kdb.Point(round(float(x) / dbu), round(float(y) / dbu)) for x, y in polygon
+        ]
+        if len(points) > 1 and points[0] == points[-1]:
+            points.pop()
+        region.insert(kdb.Polygon(points))
+    return region.merged()
+
+
 regions = to_flip_chip_regions(layout_c)
-rlayout = regions.kdb_cell.layout()
 for name, (lnum, ldt) in FLIP_CHIP_FEM_LAYERS.items():
-    region = kdb.Region(regions.kdb_cell.begin_shapes_rec(rlayout.layer(lnum, ldt)))
+    region = _layer_region(regions, (lnum, ldt))
     logger.info(
-        f"{name:>14} ({lnum},{ldt}): {len(region.merged())} polygons,"
+        f"{name:>14} ({lnum},{ldt}): {len(region)} polygons,"
         f" {region.area() / 1e6:.0f} µm²"
     )
 
@@ -240,15 +259,9 @@ for name, (lnum, ldt) in FLIP_CHIP_FEM_LAYERS.items():
 # island); the four at the corners join the ground planes.
 
 # %%
-m1 = kdb.Region(
-    regions.kdb_cell.begin_shapes_rec(rlayout.layer(*FLIP_CHIP_FEM_LAYERS["M1"]))
-).merged()
-m2 = kdb.Region(
-    regions.kdb_cell.begin_shapes_rec(rlayout.layer(*FLIP_CHIP_FEM_LAYERS["M2"]))
-).merged()
-bumps = kdb.Region(
-    regions.kdb_cell.begin_shapes_rec(rlayout.layer(*FLIP_CHIP_FEM_LAYERS["BUMP"]))
-).merged()
+m1 = _layer_region(regions, FLIP_CHIP_FEM_LAYERS["M1"])
+m2 = _layer_region(regions, FLIP_CHIP_FEM_LAYERS["M2"])
+bumps = _layer_region(regions, FLIP_CHIP_FEM_LAYERS["BUMP"])
 assert (bumps - m1).is_empty(), "a bump does not land on the bottom-chip metal"
 assert (bumps - m2).is_empty(), "a bump does not land on the top-chip metal"
 
@@ -315,7 +328,7 @@ logger.info(f"qubit frequency upper bound: {f_q_upper / 1e9:.2f} GHz")
 # keeps the linearized junction purely reactive.
 
 # %%
-from gsim.common.stack.materials import MATERIALS_DB
+from gsim.common.stack.materials import MATERIALS_DB  # pyrefly: ignore[missing-import]
 
 from qpdk.simulation import flip_chip_stack
 
@@ -323,10 +336,18 @@ stack = flip_chip_stack(substrate_thickness=500.0, bump_thickness=BUMP_THICKNESS
 for name in ("SUBSTRATE", "SUBSTRATE_TOP"):
     stack.layers[name].material = "sapphire"
 stack.materials["sapphire"] = MATERIALS_DB["sapphire"].to_dict()
-regions.ports["junction"].orientation = 0.0
-# Center the port exactly on the 12 um lead gap (x from 60 to 72) so the
-# port rectangle abuts both tab edges instead of overhanging them.
-regions.ports["junction"].center = (66.0, 0.0)
+junction_port = regions.ports["junction"]
+updated_junction = gf.Port(
+    name=junction_port.name,
+    port=junction_port,
+    center=(66.0, 0.0),
+    orientation=0.0,
+)
+other_ports = [port for port in regions.ports if port.name != "junction"]
+regions.clear_ports()
+for port in other_ports:
+    regions.add_port(name=port.name, port=port)
+regions.add_port(name=updated_junction.name, port=updated_junction)
 
 # %% [markdown]
 # ### Mesh checks
@@ -336,7 +357,7 @@ regions.ports["junction"].center = (66.0, 0.0)
 # %%
 import json
 
-from gsim.palace import EigenmodeSim, resolve_physical_groups
+from gsim.palace import EigenmodeSim, resolve_physical_groups  # pyrefly: ignore[missing-import]
 
 sim = EigenmodeSim()
 sim.set_geometry(regions)

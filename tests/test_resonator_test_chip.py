@@ -8,6 +8,7 @@ import numpy as np
 import sax
 import yaml
 
+from qpdk.helper import get_circuit_netlist
 from qpdk.models import models
 from qpdk.samples.resonator_test_chip import resonator_test_chip_python
 
@@ -104,7 +105,7 @@ def test_python_chip_resonances_are_visible_in_coarse_sweep() -> None:
     """Resolve all eight notches per probeline in a typical SAX plot."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        netlist = resonator_test_chip_python().get_netlist()
+        netlist = get_circuit_netlist(resonator_test_chip_python())
 
     frequencies = jnp.linspace(4e9, 10e9, 1001)
     s_params = _simulate_netlist(netlist, frequencies)

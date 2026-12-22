@@ -1,19 +1,22 @@
 info: {}
-name: plate_capacitor_single_L26_W5_LMM1_DRAW_ELM1_ETCH_EBM2_CScpw
+name: plate_capacitor_single__1bc01d04
 ports:
   o1:
     center:
     - -4.5
     - 0
-    layer: M1_DRAW
+    layer:
+    - 1
+    - 0
     name: o1
     orientation: 180
-    port_type: optical
     width: 10
 settings:
   cross_section: cpw
   etch_bbox_margin: 2
   etch_layer: M1_ETCH
-  layer_metal: M1_DRAW
+  layer_metal:
+  - 1
+  - 0
   length: 26
   width: 5

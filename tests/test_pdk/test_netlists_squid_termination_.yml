@@ -1,10 +1,11 @@
 instances:
-  rectangle:
-    component: rectangle
-    info: {}
+  rectangle_S10p005_22_L1_9a6e4c06_10000_-11000:
+    component: gdsfactory.components.shapes.rectangle.rectangle
     settings:
       centered: false
-      layer: M1_ETCH
+      layer:
+      - 1
+      - 1
       port_orientations:
       - 180
       - 90
@@ -14,41 +15,60 @@ instances:
       size:
       - 10.005
       - 22
-  squid_junction:
-    component: squid_junction
-    info: {}
+  squid_junction_JSjoseph_9fd73524_8992_-4596_A45:
+    component: qpdk.cells.junction.squid_junction
     settings:
-      junction_spec: Fjosephson_junction_Mqpdkpcellspjunction_SJOD1p8_WSL4_NSL0p5_TL4
+      junction_spec:
+        definition: qpdk.cells.junction.josephson_junction
+        kind: cell
+        params:
+          cross_section_narrow:
+            definition: qpdk.tech.josephson_junction_cross_section_narrow
+            kind: cross_section
+            params: {}
+          cross_section_wide:
+            definition: qpdk.tech.josephson_junction_cross_section_wide
+            kind: cross_section
+            params: {}
+          junction_overlap_displacement: 1.8
+          layer_patch:
+          - 20
+          - 1
+          narrow_straight_length: 0.5
+          size_patch:
+          - 1.5
+          - 1
+          taper_length: 4
+          wide_straight_length: 4
       loop_area: 4
-  straight:
-    component: straight
-    info:
-      length: 10
-      route_info_coplanar_waveguide_length: 10
-      route_info_length: 10
-      route_info_type: coplanar_waveguide
-      route_info_weight: 10
-      width: 10
+  straight_L10_CScoplanar_4ca27807_0_0:
+    component: qpdk.cells.waveguides.straight
     settings:
-      cross_section: cpw
+      cross_section:
+        definition: qpdk.tech.coplanar_waveguide
+        kind: cross_section
+        params:
+          etch_layer:
+          - 1
+          - 1
+          gap: 6
+          waveguide_layer:
+          - 1
+          - 0
+          width: 10
       length: 10
       npoints: 2
 nets: []
 placements:
-  rectangle:
-    mirror: false
-    rotation: 0
-    x: 10
-    y: -11
-  squid_junction:
-    mirror: false
-    rotation: 45
-    x: 8.992
-    y: -4.596
-  straight:
-    mirror: false
-    rotation: 0
-    x: 0
+  rectangle_S10p005_22_L1_9a6e4c06_10000_-11000:
+    x: 0.2
     y: 0
+  squid_junction_JSjoseph_9fd73524_8992_-4596_A45:
+    rotation: 45
+    x: 0.2
+    y: 0.16
+  straight_L10_CScoplanar_4ca27807_0_0:
+    x: 0
+    y: 0.16
 ports:
-  o1: straight,o1
+  o1: straight_L10_CScoplanar_4ca27807_0_0,o1

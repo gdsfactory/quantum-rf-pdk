@@ -3,6 +3,7 @@
 import warnings
 from collections.abc import Callable
 from importlib import import_module
+from typing import Any
 from unittest.mock import Mock
 
 import jax
@@ -14,6 +15,7 @@ import sax
 from qpdk.cells.resonator import (
     quarter_wave_resonator_coupled as quarter_wave_resonator_coupled_cell,
 )
+from qpdk.helper import get_circuit_netlist
 from qpdk.models import models
 from qpdk.models.generic import open as open_model, short as short_model
 from qpdk.models.resonator import (
@@ -31,6 +33,7 @@ resonator_models = import_module("qpdk.models.resonator")
 
 
 def test_resonator_models_port_count() -> None:
+    """Resonator models expose the expected two-port S-parameters."""
     f = jnp.array([5e9])
 
     # Half wave and basic resonator are 2-port
@@ -47,6 +50,7 @@ def test_resonator_models_port_count() -> None:
 
 
 def test_resonator_coupled_basic_structure() -> None:
+    """The coupled resonator exposes four ports of S-parameters."""
     f = jnp.array([5e9])
     rc = resonator_coupled(f=f, length=2000)
     assert len(rc) == 16  # 4 ports -> 16 S-parameters
@@ -57,6 +61,7 @@ def test_coupled_resonator_uses_feedline_cross_section_override(
     monkeypatch: pytest.MonkeyPatch,
     model: Callable[..., sax.SDict],
 ) -> None:
+    """Feedline sections use the non-resonator cross-section override."""
     resonator_cross_section = coplanar_waveguide(width=10, gap=6)
     feedline_cross_section = coplanar_waveguide(width=20, gap=10)
     straight_mock = Mock(wraps=resonator_models.straight)
@@ -78,6 +83,7 @@ def test_coupled_resonator_uses_feedline_cross_section_override(
 
 
 def test_resonator_frequency_shifts_with_length() -> None:
+    """A longer quarter-wave resonator has a lower resonance frequency."""
     # Use quarter_wave_resonator_coupled to find resonance (notch filter on the probeline)
     # Quarter-wave resonance for 8000 um is ~3.75 GHz, for 10000 um is ~3.0 GHz
     f = jnp.linspace(2e9, 5e9, 1000)
@@ -137,12 +143,12 @@ def test_explicit_open_and_short_match_quarter_wave_model() -> None:
     ],
 )
 def test_layout_netlist_matches_whole_device_model(
-    layout_settings: dict[str, int | bool | float],
+    layout_settings: dict[str, Any],
 ) -> None:
     """The extracted layout netlist retains the whole-device RF response."""
     frequencies = jnp.linspace(4e9, 10e9, 101)
     layout = quarter_wave_resonator_coupled_cell(**layout_settings)
-    netlist = layout.get_netlist()
+    netlist = get_circuit_netlist(layout)
     circuit, _ = sax.circuit(
         netlist, models=models, ignore_impossible_connections=False
     )
@@ -150,9 +156,8 @@ def test_layout_netlist_matches_whole_device_model(
     modeled_length = sum(
         instance["settings"]["length"]
         for instance in netlist["instances"].values()
-        if instance["component"]
-        in {"resonator_coupled", "resonator_meander", "straight"}
-        or (instance["component"] == "coupler_straight")
+        if instance["component"].rsplit(".", 1)[-1]
+        in {"resonator_coupled", "resonator_meander", "straight", "coupler_straight"}
     )
     assert abs(modeled_length - layout.info["length"]) <= 0.003
     whole_response = quarter_wave_resonator_coupled(
@@ -170,6 +175,7 @@ def test_layout_netlist_matches_whole_device_model(
 
 @pytest.mark.parametrize("model", [resonator_meander])
 def test_resonator_section_models_jit(model: Callable[..., sax.SDict]) -> None:
+    """Resonator section models jit to finite S-parameters."""
     response = jax.jit(model)(f=jnp.array([5e9]))
     assert all(jnp.isfinite(value).all() for value in response.values())
 

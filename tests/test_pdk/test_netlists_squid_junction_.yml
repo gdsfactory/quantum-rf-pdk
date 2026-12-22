@@ -1,26 +1,40 @@
 instances:
-  josephson_junction:
-    component: josephson_junction
-    info: {}
+  josephson_junction_JOD1_7267d4f7_0_0:
+    component: qpdk.cells.junction.josephson_junction
     settings:
-      cross_section_narrow: josephson_junction_cross_section_narrow
-      cross_section_wide: josephson_junction_cross_section_wide
+      cross_section_narrow:
+        definition: qpdk.tech.josephson_junction_cross_section_narrow
+        kind: cross_section
+        params: {}
+      cross_section_wide:
+        definition: qpdk.tech.josephson_junction_cross_section_wide
+        kind: cross_section
+        params: {}
       junction_overlap_displacement: 1.8
-      layer_patch: JJ_PATCH
+      layer_patch:
+      - 20
+      - 1
       narrow_straight_length: 0.5
       size_patch:
       - 1.5
       - 1
       taper_length: 4.7
       wide_straight_length: 8.3
-  josephson_junction2:
-    component: josephson_junction
-    info: {}
+  josephson_junction_JOD1_7267d4f7_25000_-2000_A180:
+    component: qpdk.cells.junction.josephson_junction
     settings:
-      cross_section_narrow: josephson_junction_cross_section_narrow
-      cross_section_wide: josephson_junction_cross_section_wide
+      cross_section_narrow:
+        definition: qpdk.tech.josephson_junction_cross_section_narrow
+        kind: cross_section
+        params: {}
+      cross_section_wide:
+        definition: qpdk.tech.josephson_junction_cross_section_wide
+        kind: cross_section
+        params: {}
       junction_overlap_displacement: 1.8
-      layer_patch: JJ_PATCH
+      layer_patch:
+      - 20
+      - 1
       narrow_straight_length: 0.5
       size_patch:
       - 1.5
@@ -29,20 +43,17 @@ instances:
       wide_straight_length: 8.3
 nets: []
 placements:
-  josephson_junction:
-    mirror: false
-    rotation: 0
+  josephson_junction_JOD1_7267d4f7_0_0:
     x: 0
     y: 0
-  josephson_junction2:
-    mirror: false
+  josephson_junction_JOD1_7267d4f7_25000_-2000_A180:
     rotation: 180
-    x: 25
-    y: -2
+    x: 0.2
+    y: 0
 ports:
-  left_left_wide: josephson_junction,left_wide
-  left_overlap: josephson_junction,overlap
-  left_right_wide: josephson_junction,right_wide
-  right_left_wide: josephson_junction2,left_wide
-  right_overlap: josephson_junction2,overlap
-  right_right_wide: josephson_junction2,right_wide
+  left_left_wide: josephson_junction_JOD1_7267d4f7_0_0,left_wide
+  left_overlap: josephson_junction_JOD1_7267d4f7_0_0,overlap
+  left_right_wide: josephson_junction_JOD1_7267d4f7_0_0,right_wide
+  right_left_wide: josephson_junction_JOD1_7267d4f7_25000_-2000_A180,left_wide
+  right_overlap: josephson_junction_JOD1_7267d4f7_25000_-2000_A180,overlap
+  right_right_wide: josephson_junction_JOD1_7267d4f7_25000_-2000_A180,right_wide

@@ -1,25 +1,27 @@
 info:
   num_couplers: 35
   num_resonators: 42
-name: hyperbolic_lattice_P7_Q3_S1_DR6000_RL7500_SL400_PP11_0__c666162c
+name: hyperbolic_lattice_P7_Q_5d79ba04
 ports:
   o1:
     center:
     - -5823.936
     - 0
-    layer: M1_DRAW
+    layer:
+    - 1
+    - 0
     name: o1
     orientation: 180
-    port_type: optical
     width: 200
   o2:
     center:
     - 5481.406
     - 631.238
-    layer: M1_DRAW
+    layer:
+    - 1
+    - 0
     name: o2
     orientation: 0
-    port_type: optical
     width: 200
 settings:
   bend_radius: 30

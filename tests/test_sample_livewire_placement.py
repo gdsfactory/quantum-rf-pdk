@@ -6,11 +6,11 @@ the ports of the current cell around that centre. When a cell's bbox changes but
 ``.pic.yml`` still builds the right GDS.
 """
 
-import importlib
 import json
 import math
 from pathlib import Path
 
+import gdsfactory as gf
 import pytest
 import yaml
 
@@ -27,19 +27,22 @@ _TOLERANCE_UM = 1e-3
 
 def _livewire_port_positions(device: dict) -> dict[str, tuple[float, float]]:
     """Return world port positions as Livewire draws them for the current cell."""
-    module, function = device["model"].rsplit(".", 1)
-    cell = getattr(importlib.import_module(module), function)(**device.get("props", {}))
-    center = cell.dbbox().center()
-    orientation = device.get("irl_orientation") or 0
-    positions = {}
-    for port in cell.ports:
-        # Livewire's world frame is y-down; flip mirrors y, then rotation applies.
-        x, y = port.x - center.x, center.y - port.y
-        if device.get("irl_flip"):
-            y = -y
-        x, y = {0: (x, y), 90: (-y, x), 180: (-x, -y), 270: (y, -x)}[orientation]
-        positions[port.name] = (device["irl_x"] + x, device["irl_y"] + y)
-    return positions
+    cell = gf.get_component(device["model"], **device.get("props", {}))
+    scratch = gf.Component()
+    placed = scratch.add_ref_off_grid(
+        cell,
+        angle=-(device.get("irl_orientation") or 0),
+        reflection=bool(device.get("irl_flip")),
+    )
+    center_x, center_y = placed.dcenter
+    # Livewire's world frame is y-down, so the native rotation and y signs invert.
+    return {
+        port.name: (
+            device["irl_x"] + port.x - center_x,
+            device["irl_y"] - port.y + center_y,
+        )
+        for port in placed.ports
+    }
 
 
 @pytest.mark.parametrize("stem", SAMPLE_STEMS)

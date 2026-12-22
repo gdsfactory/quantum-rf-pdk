@@ -1,124 +1,155 @@
+connections:
+  bend_circular_A90_R100__670c72e4_-100000_-1200000_A-360,o1: coupler_straight_L800_G_a7fbd6f8_-900000_-1226000,o3
+  bend_circular_A90_R100__670c72e4_-100000_-1200000_A-360,o2: straight_L785p5_CScopla_a0051ea3_0_-1100000_A90,o1
+  coupler_straight_L800_G_a7fbd6f8_-900000_-1226000,o2: resonator_quarter_wave__8088f797_-900000_-1200000_A270,o1
+  plate_capacitor_single__6c8205fb_0_-302500_A90,o1: straight_L785p5_CScopla_a0051ea3_0_-1100000_A90,o2
 instances:
-  bend_circular:
-    component: bend_circular
-    info:
-      dy: 100
-      length: 157.08
-      radius: 100
-      route_info_coplanar_waveguide_length: 157.08
-      route_info_length: 157.08
-      route_info_min_bend_radius: 100
-      route_info_n_bend_90: 1
-      route_info_type: coplanar_waveguide
-      route_info_weight: 157.08
-      width: 10
+  bend_circular_A90_R100__670c72e4_-100000_-1200000_A-360:
+    component: qpdk.cells.waveguides.bend_circular
     settings:
       allow_min_radius_violation: true
       angle: 90
-      cross_section: coplanar_waveguide
+      angular_step: null
+      cross_section:
+        definition: qpdk.tech.coplanar_waveguide
+        kind: cross_section
+        params:
+          etch_layer:
+          - 1
+          - 1
+          gap: 6
+          waveguide_layer:
+          - 1
+          - 0
+          width: 10
+      layer: null
       npoints: null
       radius: 100
-  coupler_straight:
-    component: coupler_straight
-    info: {}
+      width: null
+  coupler_straight_L800_G_a7fbd6f8_-900000_-1226000:
+    component: qpdk.cells.waveguides.coupler_straight
     settings:
       cross_section: cpw
       cross_section_non_resonator: null
       gap: 16
       length: 800
       resonator_offset: 0
-  double_pad_transmon_with_bbox:
-    component: double_pad_transmon_with_bbox
-    info: {}
+  double_pad_transmon_wit_db5144e7_0_0_A90:
+    component: qpdk.cells.transmon.double_pad_transmon_with_bbox
     settings:
       bbox_extension: 200
       junction_displacement: null
-      junction_spec: squid_junction
-      layer_etch: M1_ETCH
-      layer_metal: M1_DRAW
+      junction_spec:
+        definition: qpdk.cells.junction.squid_junction
+        kind: cell
+        params:
+          junction_spec:
+            definition: qpdk.cells.junction.josephson_junction
+            kind: cell
+            params:
+              cross_section_narrow:
+                definition: qpdk.tech.josephson_junction_cross_section_narrow
+                kind: cross_section
+                params: {}
+              cross_section_wide:
+                definition: qpdk.tech.josephson_junction_cross_section_wide
+                kind: cross_section
+                params: {}
+              junction_overlap_displacement: 1.8
+              layer_patch:
+              - 20
+              - 1
+              narrow_straight_length: 0.5
+              size_patch:
+              - 1.5
+              - 1
+              taper_length: 4.7
+              wide_straight_length: 8.3
+          loop_area: 4
+      layer_etch:
+      - 1
+      - 1
+      layer_metal:
+      - 1
+      - 0
       pad_gap: 15
       pad_size:
       - 250
       - 400
-  plate_capacitor_single:
-    component: plate_capacitor_single
-    info: {}
+  plate_capacitor_single__6c8205fb_0_-302500_A90:
+    component: qpdk.cells.capacitor.plate_capacitor_single
     settings:
       cross_section: cpw
       etch_bbox_margin: 2
       etch_layer: M1_ETCH
-      layer_metal: M1_DRAW
+      layer_metal:
+      - 1
+      - 0
       length: 394
       width: 20
-  resonator_quarter_wave:
-    component: resonator_quarter_wave
-    info:
-      cross_section_name: coplanar_waveguide
-      length: 3257.42
-      resonator_type: quarter_wave
+  resonator_quarter_wave__8088f797_-900000_-1200000_A270:
+    component: qpdk.cells.resonator.resonator_quarter_wave
     settings:
       bend_spec: bend_circular
       cross_section: cpw
       end_with_bend: false
-      length: 3257.42
+      length: 3257.4204522
       meanders: 5
       open_end: true
       open_start: false
       start_with_bend: true
-  straight:
-    component: straight
-    info:
-      length: 785.5
-      route_info_coplanar_waveguide_length: 785.5
-      route_info_length: 785.5
-      route_info_type: coplanar_waveguide
-      route_info_weight: 785.5
-      width: 10
+  straight_L785p5_CScopla_a0051ea3_0_-1100000_A90:
+    component: qpdk.cells.waveguides.straight
     settings:
-      cross_section: coplanar_waveguide
+      cross_section:
+        definition: qpdk.tech.coplanar_waveguide
+        kind: cross_section
+        params:
+          etch_layer:
+          - 1
+          - 1
+          gap: 6
+          waveguide_layer:
+          - 1
+          - 0
+          width: 10
       length: 785.5
       npoints: 2
 nets:
-- p1: bend_circular,o1
-  p2: straight,o1
-- p1: bend_circular,o2
-  p2: coupler_straight,o3
-- p1: coupler_straight,o2
-  p2: resonator_quarter_wave,o1
-- p1: plate_capacitor_single,o1
-  p2: straight,o2
+- p1: bend_circular_A90_R100__670c72e4_-100000_-1200000_A-360,o1
+  p2: coupler_straight_L800_G_a7fbd6f8_-900000_-1226000,o3
+- p1: bend_circular_A90_R100__670c72e4_-100000_-1200000_A-360,o2
+  p2: straight_L785p5_CScopla_a0051ea3_0_-1100000_A90,o1
+- p1: coupler_straight_L800_G_a7fbd6f8_-900000_-1226000,o2
+  p2: resonator_quarter_wave__8088f797_-900000_-1200000_A270,o1
+- p1: plate_capacitor_single__6c8205fb_0_-302500_A90,o1
+  p2: straight_L785p5_CScopla_a0051ea3_0_-1100000_A90,o2
 placements:
-  bend_circular:
-    mirror: true
-    rotation: 270
-    x: 0
-    y: -1100
-  coupler_straight:
-    mirror: false
-    rotation: 0
-    x: -900
-    y: -1226
-  double_pad_transmon_with_bbox:
-    mirror: false
-    rotation: 90
+  bend_circular_A90_R100__670c72e4_-100000_-1200000_A-360:
+    rotation: -360
+    x: 0.2
+    y: 0.16
+  coupler_straight_L800_G_a7fbd6f8_-900000_-1226000:
     x: 0
     y: 0
-  plate_capacitor_single:
-    mirror: false
+  double_pad_transmon_wit_db5144e7_0_0_A90:
     rotation: 90
-    x: 0
-    y: -302.5
-  resonator_quarter_wave:
-    mirror: false
+    x: 0.4
+    y: 0.48
+  plate_capacitor_single__6c8205fb_0_-302500_A90:
+    rotation: 90
+    x: 0.4
+    y: 0.32
+  resonator_quarter_wave__8088f797_-900000_-1200000_A270:
     rotation: 270
-    x: -900
-    y: -1200
-  straight:
-    mirror: false
-    rotation: 90
     x: 0
-    y: -1100
+    y: 0.16
+  straight_L785p5_CScopla_a0051ea3_0_-1100000_A90:
+    rotation: 90
+    x: 0.4
+    y: 0.16
 ports:
-  coupling_o1: coupler_straight,o1
-  coupling_o2: coupler_straight,o4
-  junction: double_pad_transmon_with_bbox,junction
+  coupling_o1: coupler_straight_L800_G_a7fbd6f8_-900000_-1226000,o1
+  coupling_o2: coupler_straight_L800_G_a7fbd6f8_-900000_-1226000,o4
+  junction: double_pad_transmon_wit_db5144e7_0_0_A90,junction
+  o1: coupler_straight_L800_G_a7fbd6f8_-900000_-1226000,o2

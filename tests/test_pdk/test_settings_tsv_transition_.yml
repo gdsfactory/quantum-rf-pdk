@@ -1,23 +1,25 @@
 info: {}
-name: tsv_transition_CSNone_TL100_PW40_PG24_PL30_VW10_VL20_VP_2b35eba2
+name: tsv_transition_CSNone_T_f8720d3e
 ports:
   backside:
     center:
     - 0
     - 0
-    layer: MB_DRAW
+    layer:
+    - 3
+    - 0
     name: backside
     orientation: 0
-    port_type: placement
     width: 40
   o1:
     center:
     - -115
     - 0
-    layer: M1_DRAW
+    layer:
+    - 1
+    - 0
     name: o1
     orientation: 180
-    port_type: optical
     width: 10
 settings:
   chip: bottom

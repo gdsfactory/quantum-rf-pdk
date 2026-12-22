@@ -1,10 +1,11 @@
 instances:
-  rectangle:
-    component: rectangle
-    info: {}
+  rectangle_S250_400_L1_0_595c6b8c_-257500_-200000:
+    component: gdsfactory.components.shapes.rectangle.rectangle
     settings:
       centered: false
-      layer: M1_DRAW
+      layer:
+      - 1
+      - 0
       port_orientations:
       - 180
       - 90
@@ -14,12 +15,13 @@ instances:
       size:
       - 250
       - 400
-  rectangle2:
-    component: rectangle
-    info: {}
+  rectangle_S250_400_L1_0_595c6b8c_7500_-200000:
+    component: gdsfactory.components.shapes.rectangle.rectangle
     settings:
       centered: false
-      layer: M1_DRAW
+      layer:
+      - 1
+      - 0
       port_orientations:
       - 180
       - 90
@@ -29,27 +31,42 @@ instances:
       size:
       - 250
       - 400
-  squid_junction:
-    component: squid_junction
-    info: {}
+  squid_junction_JSjoseph_9fd73524_-9546_-8132_A45:
+    component: qpdk.cells.junction.squid_junction
     settings:
-      junction_spec: josephson_junction
+      junction_spec:
+        definition: qpdk.cells.junction.josephson_junction
+        kind: cell
+        params:
+          cross_section_narrow:
+            definition: qpdk.tech.josephson_junction_cross_section_narrow
+            kind: cross_section
+            params: {}
+          cross_section_wide:
+            definition: qpdk.tech.josephson_junction_cross_section_wide
+            kind: cross_section
+            params: {}
+          junction_overlap_displacement: 1.8
+          layer_patch:
+          - 20
+          - 1
+          narrow_straight_length: 0.5
+          size_patch:
+          - 1.5
+          - 1
+          taper_length: 4.7
+          wide_straight_length: 8.3
       loop_area: 4
 nets: []
 placements:
-  rectangle:
-    mirror: false
-    rotation: 0
-    x: -257.5
-    y: -200
-  rectangle2:
-    mirror: false
-    rotation: 0
-    x: 7.5
-    y: -200
-  squid_junction:
-    mirror: false
+  rectangle_S250_400_L1_0_595c6b8c_-257500_-200000:
+    x: 0
+    y: 0
+  rectangle_S250_400_L1_0_595c6b8c_7500_-200000:
+    x: 0.2
+    y: 0
+  squid_junction_JSjoseph_9fd73524_-9546_-8132_A45:
     rotation: 45
-    x: -9.546
-    y: -8.132
+    x: 0.2
+    y: 0.16
 ports: {}

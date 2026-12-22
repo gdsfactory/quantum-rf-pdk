@@ -31,7 +31,15 @@ An ideal-bond circuit uses ``junction_model(path, junction=("inner_pad",
 from pathlib import Path
 
 import gdsfactory as gf
-from _experiment import Geometry, Recipe, Settings, run_cli, stack_geometry
+import klayout.db as kdb
+from _experiment import (
+    Geometry,
+    Recipe,
+    Settings,
+    component_region,
+    run_cli,
+    stack_geometry,
+)
 
 from qpdk.cells import flipmon_with_bbox
 from qpdk.tech import LAYER
@@ -55,7 +63,7 @@ def geometry(point: dict[str, float], settings: Settings, processes: int) -> Geo
     device = flipmon_with_bbox(
         inner_circle_radius=point["inner_radius"], top_circle_radius=point["top_radius"]
     )
-    bottom = device.get_region(LAYER.M1_DRAW).merged()
+    bottom = component_region(device, LAYER.M1_DRAW)
     polygons = sorted(bottom.each(), key=lambda polygon: polygon.area())
     if len(polygons) != 2:
         raise ValueError(
@@ -65,9 +73,9 @@ def geometry(point: dict[str, float], settings: Settings, processes: int) -> Geo
     top = gf.Component()
     top.add_ref(device.extract([LAYER.M2_DRAW])).dmovex(point["alignment"])
     electrodes = {
-        "inner_pad": (gf.kdb.Region(polygons[0]), 0.0, 0.2),
-        "outer_ring": (gf.kdb.Region(polygons[1]), 0.0, 0.2),
-        "top_pad": (top.get_region(LAYER.M2_DRAW), top_z, top_z + 0.2),
+        "inner_pad": (kdb.Region(polygons[0]), 0.0, 0.2),
+        "outer_ring": (kdb.Region(polygons[1]), 0.0, 0.2),
+        "top_pad": (component_region(top, LAYER.M2_DRAW), top_z, top_z + 0.2),
     }
     for name, z in [("bottom_ground", 0.0), ("top_ground", top_z)]:
         outer = gf.components.rectangle(
@@ -77,7 +85,7 @@ def geometry(point: dict[str, float], settings: Settings, processes: int) -> Geo
             radius=170, layer=LAYER.M1_DRAW, angle_resolution=5
         )
         frame = gf.boolean(outer, inner, operation="not", layer=LAYER.M1_DRAW)
-        electrodes[name] = (frame.get_region(LAYER.M1_DRAW), z, z + 0.2)
+        electrodes[name] = (component_region(frame, LAYER.M1_DRAW), z, z + 0.2)
     return stack_geometry(
         electrodes,
         terminals=TERMINALS,

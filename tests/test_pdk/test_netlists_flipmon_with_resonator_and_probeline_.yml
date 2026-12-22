@@ -1,129 +1,144 @@
+connections:
+  bend_circular_A90_R100__670c72e4_-100000_-1200000_A-360,o1: coupler_straight_L800_G_a7fbd6f8_-900000_-1226000,o3
+  bend_circular_A90_R100__670c72e4_-100000_-1200000_A-360,o2: straight_L943_CScoplana_3a6bca60_0_-1100000_A90,o1
+  coupler_straight_L800_G_a7fbd6f8_-900000_-1226000,o2: resonator_quarter_wave__eeb4c676_-900000_-1200000_A270,o1
+  plate_capacitor_single__2e433379_0_-150000_A90,o1: straight_L943_CScoplana_3a6bca60_0_-1100000_A90,o2
 instances:
-  bend_circular:
-    component: bend_circular
-    info:
-      dy: 100
-      length: 157.08
-      radius: 100
-      route_info_coplanar_waveguide_length: 157.08
-      route_info_length: 157.08
-      route_info_min_bend_radius: 100
-      route_info_n_bend_90: 1
-      route_info_type: coplanar_waveguide
-      route_info_weight: 157.08
-      width: 10
+  bend_circular_A90_R100__670c72e4_-100000_-1200000_A-360:
+    component: qpdk.cells.waveguides.bend_circular
     settings:
       allow_min_radius_violation: true
       angle: 90
-      cross_section: coplanar_waveguide
+      angular_step: null
+      cross_section:
+        definition: qpdk.tech.coplanar_waveguide
+        kind: cross_section
+        params:
+          etch_layer:
+          - 1
+          - 1
+          gap: 6
+          waveguide_layer:
+          - 1
+          - 0
+          width: 10
+      layer: null
       npoints: null
       radius: 100
-  coupler_straight:
-    component: coupler_straight
-    info: {}
+      width: null
+  coupler_straight_L800_G_a7fbd6f8_-900000_-1226000:
+    component: qpdk.cells.waveguides.coupler_straight
     settings:
       cross_section: cpw
       cross_section_non_resonator: null
       gap: 16
       length: 800
       resonator_offset: 0
-  flipmon_with_bbox:
-    component: flipmon_with_bbox
-    info: {}
+  flipmon_with_bbox_ICR60_60bf5c10_0_0_A270:
+    component: qpdk.cells.transmon.flipmon_with_bbox
     settings:
       bump_diameter: 15
       inner_circle_radius: 60
       junction_displacement: null
       junction_position_rotation: 180
-      junction_spec: squid_junction_long
-      layer_etch: M1_ETCH
-      layer_etch_top: M2_ETCH
-      layer_metal: M1_DRAW
-      layer_metal_top: M2_DRAW
+      junction_spec:
+        definition: qpdk.cells.junction.squid_junction_long
+        kind: cell
+        params:
+          loop_area: 4
+      layer_etch:
+      - 1
+      - 1
+      layer_etch_top:
+      - 2
+      - 1
+      layer_metal:
+      - 1
+      - 0
+      layer_metal_top:
+      - 2
+      - 0
       m1_etch_extension_gap: 30
       m2_etch_extension_gap: 40
       outer_ring_radius: 110
       outer_ring_width: 60
       top_circle_radius: 110
-  plate_capacitor_single:
-    component: plate_capacitor_single
-    info: {}
+  plate_capacitor_single__2e433379_0_-150000_A90:
+    component: qpdk.cells.capacitor.plate_capacitor_single
     settings:
       cross_section: cpw
       etch_bbox_margin: 2
       etch_layer: M1_ETCH
-      layer_metal: M1_DRAW
+      layer_metal:
+      - 1
+      - 0
       length: 58
       width: 10
-  resonator_quarter_wave:
-    component: resonator_quarter_wave
-    info:
-      cross_section_name: coplanar_waveguide
-      length: 3099.92
-      resonator_type: quarter_wave
+  resonator_quarter_wave__eeb4c676_-900000_-1200000_A270:
+    component: qpdk.cells.resonator.resonator_quarter_wave
     settings:
       bend_spec: bend_circular
       cross_section: cpw
       end_with_bend: false
-      length: 3099.92
+      length: 3099.9204522
       meanders: 5
       open_end: true
       open_start: false
       start_with_bend: true
-  straight:
-    component: straight
-    info:
-      length: 943
-      route_info_coplanar_waveguide_length: 943
-      route_info_length: 943
-      route_info_type: coplanar_waveguide
-      route_info_weight: 943
-      width: 10
+  straight_L943_CScoplana_3a6bca60_0_-1100000_A90:
+    component: qpdk.cells.waveguides.straight
     settings:
-      cross_section: coplanar_waveguide
+      cross_section:
+        definition: qpdk.tech.coplanar_waveguide
+        kind: cross_section
+        params:
+          etch_layer:
+          - 1
+          - 1
+          gap: 6
+          waveguide_layer:
+          - 1
+          - 0
+          width: 10
       length: 943
       npoints: 2
 nets:
-- p1: bend_circular,o1
-  p2: straight,o1
-- p1: bend_circular,o2
-  p2: coupler_straight,o3
-- p1: coupler_straight,o2
-  p2: resonator_quarter_wave,o1
-- p1: plate_capacitor_single,o1
-  p2: straight,o2
+- p1: bend_circular_A90_R100__670c72e4_-100000_-1200000_A-360,o1
+  p2: coupler_straight_L800_G_a7fbd6f8_-900000_-1226000,o3
+- p1: bend_circular_A90_R100__670c72e4_-100000_-1200000_A-360,o2
+  p2: straight_L943_CScoplana_3a6bca60_0_-1100000_A90,o1
+- p1: coupler_straight_L800_G_a7fbd6f8_-900000_-1226000,o2
+  p2: resonator_quarter_wave__eeb4c676_-900000_-1200000_A270,o1
+- p1: plate_capacitor_single__2e433379_0_-150000_A90,o1
+  p2: straight_L943_CScoplana_3a6bca60_0_-1100000_A90,o2
 placements:
-  bend_circular:
-    mirror: true
-    rotation: 270
-    x: 0
-    y: -1100
-  coupler_straight:
-    mirror: false
-    rotation: 0
-    x: -900
-    y: -1226
-  flipmon_with_bbox:
-    mirror: false
-    rotation: 270
+  bend_circular_A90_R100__670c72e4_-100000_-1200000_A-360:
+    rotation: -360
+    x: 0.2
+    y: 0.16
+  coupler_straight_L800_G_a7fbd6f8_-900000_-1226000:
     x: 0
     y: 0
-  plate_capacitor_single:
-    mirror: false
-    rotation: 90
-    x: 0
-    y: -150
-  resonator_quarter_wave:
-    mirror: false
+  flipmon_with_bbox_ICR60_60bf5c10_0_0_A270:
     rotation: 270
-    x: -900
-    y: -1200
-  straight:
-    mirror: false
+    x: 0.4
+    y: 0.48
+  plate_capacitor_single__2e433379_0_-150000_A90:
     rotation: 90
+    x: 0.4
+    y: 0.32
+  resonator_quarter_wave__eeb4c676_-900000_-1200000_A270:
+    rotation: 270
     x: 0
-    y: -1100
+    y: 0.16
+  straight_L943_CScoplana_3a6bca60_0_-1100000_A90:
+    rotation: 90
+    x: 0.4
+    y: 0.16
 ports:
-  coupling_o1: coupler_straight,o1
-  coupling_o2: coupler_straight,o4
-  junction: flipmon_with_bbox,junction
+  coupling_o1: coupler_straight_L800_G_a7fbd6f8_-900000_-1226000,o1
+  coupling_o2: coupler_straight_L800_G_a7fbd6f8_-900000_-1226000,o4
+  inner_ring_near_junction: flipmon_with_bbox_ICR60_60bf5c10_0_0_A270,inner_ring_near_junction
+  junction: flipmon_with_bbox_ICR60_60bf5c10_0_0_A270,junction
+  o1: coupler_straight_L800_G_a7fbd6f8_-900000_-1226000,o2
+  outer_ring_near_junction: flipmon_with_bbox_ICR60_60bf5c10_0_0_A270,outer_ring_near_junction

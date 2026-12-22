@@ -22,19 +22,20 @@ import math
 from typing import Literal
 
 import gdsfactory as gf
-from gdsfactory.component import Component
 from gdsfactory.typings import ComponentSpec, CrossSectionSpec
 
-from qpdk.cells._schematic import (
-    cpw_bulge_schematic,
-    neck_termination_schematic,
-    resonator_half_wave_bulge_schematic,
-    resonator_quarter_wave_neck_schematic,
-)
-from qpdk.cells.resonator import resonator
-from qpdk.cells.waveguides import bend_circular, straight, taper_cross_section
+from qpdk.cells.resonator import _cross_section_name, resonator
+from qpdk.cells.waveguides import bend_circular, straight
 from qpdk.logger import logger
-from qpdk.tech import LAYER, coplanar_waveguide, get_etch_section
+from qpdk.tech import (
+    _FLUX_QUANTUM,
+    LAYER,
+    _etch_band,
+    _resolve_cross_section,
+    _resolve_layer,
+    coplanar_waveguide,
+    vortex_trapping_threshold,
+)
 
 __all__ = [
     "cpw_bulge",
@@ -44,59 +45,26 @@ __all__ = [
     "vortex_trapping_threshold",
 ]
 
-_FLUX_QUANTUM = 2.067833848e-15
-"""Magnetic flux quantum :math:`\\Phi_0 = h / (2 e)` in Wb (exact in the 2019 SI).
-
-Defined here rather than imported from :mod:`qpdk.models.constants`, because
-cells must import without the optional ``models`` dependencies.
-"""
-
-
-def vortex_trapping_threshold(width: float, prefactor: float = 1.65) -> float:
-    r"""Return the field above which vortices are trapped in a strip of given width.
-
-    Field-cooled threshold of a thin-film strip in a perpendicular field,
-
-    .. math::
-
-        B_\text{th} = \alpha \frac{\Phi_0}{w^2}.
-
-    The default :math:`\alpha = 1.65` is the vortex-antivortex energy model of
-    Kuit *et al.* :cite:`kuitVortexTrappingExpulsion2008`. Stan, Field and
-    Martinis :cite:`stanCriticalFieldComplete2004` measured
-    :math:`\alpha \approx 1` in Nb strips. Measured thresholds in wider strips
-    fall between the two :cite:`nsanzinezaTrappingSingleVortex2014`.
-    Use the value to compare widths, not as an absolute prediction. It does not
-    apply to zero-field cooling, where entry is limited by the edge barrier and
-    depends on history, nor to strong microwave drive, which lowers the entry
-    field :cite:`shulgaObservationIndividualVortex2026`.
-
-    Args:
-        width: Strip width in µm.
-        prefactor: Dimensionless prefactor :math:`\alpha`.
-
-    Returns:
-        Threshold field in T.
-
-    Raises:
-        ValueError: If ``width`` or ``prefactor`` is not positive.
-    """
-    if not width > 0:
-        raise ValueError(f"width must be positive, got {width}.")
-    if not prefactor > 0:
-        raise ValueError(f"prefactor must be positive, got {prefactor}.")
-    return prefactor * _FLUX_QUANTUM / (width * 1e-6) ** 2
-
 
 def _cpw_dimensions(cross_section: CrossSectionSpec) -> tuple[gf.CrossSection, float]:
-    """Return the cross-section and its etch gap in µm."""
-    xs = gf.get_cross_section(cross_section)
-    return xs, get_etch_section(xs).width
+    """Return the resolved cross-section and its etch gap in µm."""
+    xs = _resolve_cross_section(cross_section)
+    return xs, _etch_band(xs)[1]
 
 
-@gf.cell(
-    tags=["resonators", "waveguides"], schematic_function=neck_termination_schematic
-)
+def _cpw_layers(
+    cross_section: gf.CrossSection,
+) -> tuple[tuple[int, int], tuple[int, int]]:
+    """Return the resolved conductor and etch layers of a CPW cross-section."""
+    if cross_section.layer is None:
+        msg = f"Cross-section '{cross_section.name}' has no core layer."
+        raise ValueError(msg)
+    return _resolve_layer(cross_section.layer), _resolve_layer(
+        _etch_band(cross_section)[0]
+    )
+
+
+@gf.cell(symbol="symbols/straight_shorted.svg", tags=["resonators", "waveguides"])
 def neck_termination(
     cross_section: CrossSectionSpec = "cpw",
     taper_length: float = 100.0,
@@ -109,7 +77,7 @@ def neck_termination(
     trap_hole_pitch: float = 5.5,
     trap_hole_offset: float = 6.0,
     trap_hole_keepout: float = 24.0,
-) -> Component:
+) -> gf.Component:
     r"""Shorted CPW termination through a taper and a narrow neck.
 
     Geometry of the grounded end of the resonators in Shulga *et al.*
@@ -241,7 +209,9 @@ def neck_termination(
             neck_width,
         )
 
-    c = Component()
+    c = gf.Component()
+    draw_layer, etch_layer = _cpw_layers(xs)
+    wg_layer = _resolve_layer(LAYER.WG)
     window_length = taper_length + neck_length
     c.add_polygon(
         [
@@ -250,7 +220,7 @@ def neck_termination(
             (window_length, window_width / 2),
             (0, window_width / 2),
         ],
-        layer=LAYER.M1_ETCH,
+        layer=etch_layer,
     )
     if taper_shape == "linear":
         profile = [(0.0, width), (taper_length, neck_width)]
@@ -269,8 +239,8 @@ def neck_termination(
     profile.append((window_length, neck_width))
     conductor = [(x, -w / 2) for x, w in profile]
     conductor += [(x, w / 2) for x, w in reversed(profile)]
-    c.add_polygon(conductor, layer=LAYER.M1_DRAW)
-    c.add_polygon(conductor, layer=LAYER.WG)
+    c.add_polygon(conductor, layer=draw_layer)
+    c.add_polygon(conductor, layer=wg_layer)
 
     if trap_hole_rows:
         # One square grid, anchored so that the innermost rows sit
@@ -300,7 +270,7 @@ def neck_termination(
                             (x + half, y + half),
                             (x - half, y + half),
                         ],
-                        layer=LAYER.M1_ETCH,
+                        layer=etch_layer,
                     )
 
     c.add_port(
@@ -308,8 +278,8 @@ def neck_termination(
         center=(0, 0),
         width=width,
         orientation=180,
-        layer=LAYER.M1_DRAW,
-        port_type="optical",
+        layer=draw_layer,
+        port_type="electrical",
         cross_section=xs,
     )
     c.info["taper_length"] = taper_length
@@ -322,13 +292,13 @@ def neck_termination(
     return c
 
 
-@gf.cell(tags=["waveguides"], schematic_function=cpw_bulge_schematic)
+@gf.cell(symbol="symbols/straight.svg", tags=["waveguides"])
 def cpw_bulge(
     cross_section: CrossSectionSpec = "cpw",
     bulge_width: float = 25.0,
     bulge_length: float = 50.0,
     taper_length: float = 20.0,
-) -> Component:
+) -> gf.Component:
     r"""CPW section with a locally widened centre conductor.
 
     Following Nsanzineza and Plourde
@@ -383,9 +353,15 @@ def cpw_bulge(
         if not value > 0:
             raise ValueError(f"{name} must be positive, got {value}.")
 
-    xs_bulge = coplanar_waveguide(width=bulge_width, gap=gap)
-    c = Component()
-    taper_in = c << taper_cross_section(
+    draw_layer, etch_layer = _cpw_layers(xs)
+    xs_bulge = coplanar_waveguide(
+        width=bulge_width,
+        gap=gap,
+        waveguide_layer=draw_layer,
+        etch_layer=etch_layer,
+    )
+    c = gf.Component()
+    taper_in = c << gf.c.taper_cross_section(
         cross_section1=xs,
         cross_section2=xs_bulge,
         length=taper_length,
@@ -394,7 +370,7 @@ def cpw_bulge(
         width_type="linear",
     )
     middle = c << straight(length=bulge_length, cross_section=xs_bulge)
-    taper_out = c << taper_cross_section(
+    taper_out = c << gf.c.taper_cross_section(
         cross_section1=xs_bulge,
         cross_section2=xs,
         length=taper_length,
@@ -418,7 +394,7 @@ def cpw_bulge(
     return c
 
 
-@gf.cell(tags=["resonators"], schematic_function=resonator_quarter_wave_neck_schematic)
+@gf.cell(tags=["resonators"])
 def resonator_quarter_wave_neck(
     length: float = 4000.0,
     meanders: int = 6,
@@ -434,7 +410,7 @@ def resonator_quarter_wave_neck(
     trap_hole_pitch: float = 5.5,
     trap_hole_offset: float = 6.0,
     trap_hole_keepout: float = 24.0,
-) -> Component:
+) -> gf.Component:
     """Quarter-wave resonator grounded through a :func:`neck_termination`.
 
     The open end carries the coupling port ``o1``. At the grounded end, the
@@ -463,10 +439,12 @@ def resonator_quarter_wave_neck(
     Returns:
         Component with the open-end port ``o1``.
     """
-    c = Component()
-    xs = gf.get_cross_section(cross_section)
+    c = gf.Component()
+    xs = _resolve_cross_section(cross_section)
     turn = gf.get_component(bend_spec, cross_section=xs, angle=90)
-    meander_length = length - turn.info["length"]
+    # Rounding to 3 decimals keeps the turn and resonator ports on the same grid.
+    turn_length = round(turn.info["length"], 3)
+    meander_length = length - turn_length
     body = c << resonator(
         length=meander_length,
         meanders=meanders,
@@ -478,9 +456,9 @@ def resonator_quarter_wave_neck(
     short_end = body.ports["o1"]
     turn_ref = c << turn
     # Turn away from the meander, which lies on the other side of the line.
-    meander_below = body.dbbox().center().y < short_end.dcenter[1]
+    meander_below = body.dcenter[1] < short_end.center[1]
     turn_ref.connect("o1", short_end, mirror=meander_below)
-    neck = c << neck_termination(
+    neck_ref = c << neck_termination(
         cross_section=xs,
         taper_length=taper_length,
         taper_shape=taper_shape,
@@ -493,17 +471,17 @@ def resonator_quarter_wave_neck(
         trap_hole_offset=trap_hole_offset,
         trap_hole_keepout=trap_hole_keepout,
     )
-    neck.connect("o1", turn_ref.ports["o2"])
+    neck_ref.connect("o1", turn_ref.ports["o2"])
     c.add_port("o1", port=body.ports["o2"])
 
-    c.info["length"] = body.cell.info["length"] + turn.info["length"]
+    c.info["length"] = body.cell.info["length"] + turn_length
     c.info["resonator_type"] = "quarter_wave"
-    c.info["cross_section_name"] = xs.name
-    c.info.update(neck.cell.info.model_dump())
+    c.info["cross_section_name"] = _cross_section_name(xs)
+    c.info.update(neck_ref.cell.info)
     return c
 
 
-@gf.cell(tags=["resonators"], schematic_function=resonator_half_wave_bulge_schematic)
+@gf.cell(symbol="symbols/resonator_half_wave.svg", tags=["resonators"])
 def resonator_half_wave_bulge(
     length: float = 8000.0,
     meanders: int = 6,
@@ -512,7 +490,7 @@ def resonator_half_wave_bulge(
     bulge_width: float = 25.0,
     bulge_length: float = 50.0,
     taper_length: float = 20.0,
-) -> Component:
+) -> gf.Component:
     """Half-wave resonator with a :func:`cpw_bulge` at its centre.
 
     The centre of an open-ended half-wave resonator is the current antinode of
@@ -546,7 +524,9 @@ def resonator_half_wave_bulge(
         taper_length=taper_length,
     )
     n_rows = meanders + 1
-    row_length = (length - meanders * bend.info["length"]) / n_rows
+    # Rounding to 3 decimals keeps the row and bulge ports on the same grid.
+    bend_length = round(bend.info["length"], 3)
+    row_length = (length - meanders * bend_length) / n_rows
     side_length = (row_length - bulge.info["length"]) / 2
     if side_length <= 0:
         raise ValueError(
@@ -557,7 +537,7 @@ def resonator_half_wave_bulge(
     side = straight(length=side_length, cross_section=xs)
 
     centre_row = meanders // 2
-    chain: list[tuple[Component, bool]] = []
+    chain: list[tuple[gf.Component, bool]] = []
     for i in range(n_rows):
         if i == centre_row:
             chain += [(side, False), (bulge, False), (side, False)]
@@ -566,7 +546,7 @@ def resonator_half_wave_bulge(
         if i < meanders:
             chain.append((bend, i % 2 == 0))
 
-    c = Component()
+    c = gf.Component()
     refs = []
     for component, mirror in chain:
         ref = c << component
@@ -574,32 +554,32 @@ def resonator_half_wave_bulge(
             ref.connect("o1", refs[-1].ports["o2"], mirror=mirror)
         refs.append(ref)
 
-    etch = get_etch_section(xs)
+    etch_layer, etch_width = _etch_band(xs)
     open_etch = gf.c.rectangle(
-        size=(etch.width, 2 * etch.width + xs.width),
-        layer=etch.layer,
+        size=(etch_width, 2 * etch_width + xs.width),
+        layer=etch_layer,
         centered=True,
-        port_type="optical",
+        port_type="electrical",
         port_orientations=(0, 180),
     )
     start_etch = c << open_etch
     start_etch.connect(
-        "o2", refs[0].ports["o1"], allow_width_mismatch=True, allow_layer_mismatch=True
+        "e2", refs[0].ports["o1"], allow_width_mismatch=True, allow_layer_mismatch=True
     )
     end_etch = c << open_etch
     end_etch.connect(
-        "o1", refs[-1].ports["o2"], allow_width_mismatch=True, allow_layer_mismatch=True
+        "e1", refs[-1].ports["o2"], allow_width_mismatch=True, allow_layer_mismatch=True
     )
-    c.add_port("o1", port=start_etch.ports["o1"])
-    c.add_port("o2", port=end_etch.ports["o2"])
+    c.add_port("o1", port=start_etch.ports["e1"])
+    c.add_port("o2", port=end_etch.ports["e2"])
 
     c.info["length"] = (
-        meanders * bend.info["length"]
+        meanders * bend_length
         + (n_rows - 1) * row.info["length"]
         + 2 * side.info["length"]
         + bulge.info["length"]
     )
     c.info["resonator_type"] = "half_wave"
-    c.info["cross_section_name"] = xs.name
-    c.info.update({k: v for k, v in bulge.info.model_dump().items() if k != "length"})
+    c.info["cross_section_name"] = _cross_section_name(xs)
+    c.info.update({key: value for key, value in bulge.info.items() if key != "length"})
     return c

@@ -1,27 +1,18 @@
-"""Airbridge components for superconducting quantum circuits.
+"""Airbridge components for superconducting quantum circuits."""
 
-This module provides airbridge components for crossing transmission lines
-without electrical contact, essential for complex quantum circuit layouts.
-Airbridges are elevated metal structures that span over underlying circuits.
-"""
-
-from __future__ import annotations
-
-from typing import TYPE_CHECKING
+import math
+from collections.abc import Callable
 
 import gdsfactory as gf
+from gdsfactory._materializers import Spine, place_bends_at_corners, place_straights
 from gdsfactory.component import Component
 from gdsfactory.typings import LayerSpec
 
-from qpdk import tech
-from qpdk.cells._schematic import airbridge_schematic
-from qpdk.tech import LAYER
-
-if TYPE_CHECKING:
-    from qpdk.utils import PortConfig
+from qpdk.cells.waveguides import straight
+from qpdk.tech import LAYER, coplanar_waveguide
 
 
-@gf.cell(tags=["interconnects"], schematic_function=airbridge_schematic)
+@gf.cell(symbol="symbols/airbridge.svg", tags=["interconnects"])
 def airbridge(
     bridge_length: float = 30.0,
     bridge_width: float = 8.0,
@@ -32,112 +23,111 @@ def airbridge(
 ) -> Component:
     """Generate a superconducting airbridge component.
 
-    Creates an airbridge consisting of a suspended bridge span and landing pads
-    on either side. The bridge allows transmission lines to cross over each other
-    without electrical contact, which is essential for complex quantum circuit
-    routing without crosstalk.
-
-    .. svgbob::
-
-        +─────────+
-        │ landing │  AB_VIA
-        │   pad   │
-        +─+     +─+
-          │     │
-          │     │ bridge  AB_DRAW
-          │     │
-        +─+     +─+
-        │ landing │  AB_VIA
-        │   pad   │
-        +─────────+
-
-    The bridge_layer (AB_DRAW) represents the elevated metal bridge structure,
-    while the pad_layer (AB_VIA) represents the contact/landing pads that connect
-    to the underlying circuit.
-
-    Note:
-        To be used with :class:`~gdsfactory.cross_section.ComponentAlongPath`
-        the unrotated version should be *oriented for placement on a horizontal line*.
+    A suspended bridge span on ``bridge_layer`` lands on two contact pads on
+    ``pad_layer``, letting one line cross another without electrical contact.
+    The component is rotated 90 degrees so it crosses a horizontal line.
 
     Args:
-        bridge_length: Total length of the airbridge span in µm.
-        bridge_width: Width of the suspended bridge in µm.
-        pad_width: Width of the landing pads in µm.
-        pad_length: Length of each landing pad in µm.
-        bridge_layer: Layer for the suspended bridge metal (default: AB_DRAW).
-        pad_layer: Layer for the landing pads/contacts (default: AB_VIA).
+        bridge_length: Total length of the airbridge span in um.
+        bridge_width: Width of the suspended bridge in um.
+        pad_width: Width of the landing pads in um.
+        pad_length: Length of each landing pad in um.
+        bridge_layer: Layer for the suspended bridge metal.
+        pad_layer: Layer for the landing pads and contacts.
 
     Returns:
-        Component containing the airbridge geometry with appropriate ports.
+        Component containing the airbridge geometry and its ports.
     """
     c = gf.Component()
 
-    # Create the suspended bridge
-    c << gf.components.rectangle(
-        size=(bridge_length, bridge_width),
+    c.add_ref(
+        gf.components.rectangle(
+            size=(bridge_length, bridge_width),
+            layer=bridge_layer,
+            centered=True,
+        ),
+        x=0,
+        y=0,
+        angle=90,
+    )
+
+    bottom_pad = c.add_ref(
+        gf.components.rectangle(
+            size=(pad_length, pad_width),
+            layer=pad_layer,
+            centered=True,
+        ),
+        x=0,
+        y=-(bridge_length / 2 + pad_length / 2),
+        angle=90,
+    )
+
+    top_pad = c.add_ref(
+        gf.components.rectangle(
+            size=(pad_length, pad_width),
+            layer=pad_layer,
+            centered=True,
+        ),
+        x=0,
+        y=bridge_length / 2 + pad_length / 2,
+        angle=90,
+    )
+
+    c.add_port(
+        name="o1",
+        center=(-bridge_width / 2, 0),
+        width=bridge_width,
+        orientation=180,
         layer=bridge_layer,
-        centered=True,
+        port_type="placement",
     )
-
-    # Create left landing pad
-    left_pad = c << gf.components.rectangle(
-        size=(pad_length, pad_width),
-        layer=pad_layer,
-        centered=True,
+    c.add_port(
+        name="o2",
+        center=(bridge_width / 2, 0),
+        width=bridge_width,
+        orientation=0,
+        layer=bridge_layer,
+        port_type="placement",
     )
-    left_pad.move((-bridge_length / 2 - pad_length / 2, 0))
-
-    # Create right landing pad
-    right_pad = c << gf.components.rectangle(
-        size=(pad_length, pad_width),
-        layer=pad_layer,
-        centered=True,
-    )
-    right_pad.move((bridge_length / 2 + pad_length / 2, 0))
-
-    # Port configuration data
-    port_configs: list[PortConfig] = [
-        {
-            "name": "o1",
-            "center": (0, bridge_width / 2),
-            "width": bridge_width,
-            "orientation": 90,
-            "layer": bridge_layer,
-            "port_type": "placement",
-        },
-        {
-            "name": "o2",
-            "center": (0, -bridge_width / 2),
-            "width": bridge_width,
-            "orientation": 270,
-            "layer": bridge_layer,
-            "port_type": "placement",
-        },
-        {
-            "name": "e1",
-            "center": (-bridge_length / 2 - pad_length, 0),
-            "width": pad_width,
-            "orientation": 180,
-            "layer": pad_layer,
-            "port_type": "electrical",
-        },
-        {
-            "name": "e2",
-            "center": (bridge_length / 2 + pad_length, 0),
-            "width": pad_width,
-            "orientation": 0,
-            "layer": pad_layer,
-            "port_type": "electrical",
-        },
-    ]
-
-    # Add all ports using the configuration data
-    for config in port_configs:
-        c.add_port(**config)
-
-    c.rotate(90)
+    c.add_port(name="e1", port=bottom_pad.ports["e1"])
+    c.add_port(name="e2", port=top_pad.ports["e3"])
 
     return c
+
+
+def _place_airbridges_on_straight(
+    component: Component,
+    spine: Spine,
+    bridge_component: Component,
+    spacing: float,
+    padding: float,
+) -> None:
+    """Place airbridge references at regular intervals along one straight spine."""
+    first_point = spine.points[0]
+    last_point = spine.points[-1]
+    x0 = float(first_point[0])
+    y0 = float(first_point[1])
+    dx = float(last_point[0]) - x0
+    dy = float(last_point[1]) - y0
+    total_length = math.hypot(dx, dy)
+    if total_length == 0:
+        return
+
+    length = round(total_length, 3)
+    number = int((length - 2 * padding) // spacing + 1)
+    if number <= 0:
+        return
+    first = (length - (number - 1) * spacing) / 2
+    angle = math.degrees(math.atan2(dy, dx))
+    for bridge_index in range(number):
+        distance = min(first + bridge_index * spacing, total_length)
+        fraction = distance / total_length
+        component.add_ref(
+            bridge_component,
+            x=x0 + dx * fraction,
+            y=y0 + dy * fraction,
+            angle=angle,
+        )
 
 
 def cpw_with_airbridges(
@@ -145,34 +135,69 @@ def cpw_with_airbridges(
     airbridge_padding: float = 10.0,
     bridge_component: Component | None = None,
     **cpw_kwargs,
-) -> gf.CrossSection:
-    """Create a coplanar waveguide cross-section with airbridges.
+) -> Callable[[Component, list[Spine]], list[Spine]]:
+    """Create a routing materializer for a coplanar waveguide with airbridges.
 
-    This function creates a CPW cross-section that includes airbridges placed
-    at regular intervals along the transmission line. This is useful for
-    preventing slot mode propagation and reducing crosstalk in quantum circuits.
+    The returned callable materializes each spine with the configured CPW
+    cross-section and places airbridges at regular intervals along its
+    straight runs.
 
     Args:
-        airbridge_spacing: Distance between airbridge centers in µm.
-        airbridge_padding: Minimum distance from path start to first airbridge in µm.
+        airbridge_spacing: Distance between airbridge centers in um.
+        airbridge_padding: Minimum distance from path start to first airbridge in um.
         bridge_component: Custom airbridge component. If None, uses default airbridge.
-        **cpw_kwargs: Additional arguments passed to the coplanar_waveguide function.
+        **cpw_kwargs: Additional arguments passed to :func:`coplanar_waveguide`.
 
     Returns:
-        CrossSection with airbridges for use in routing functions.
+        Materializer callable ``(component, spines) -> leftovers``.
+
+    Raises:
+        ValueError: If ``airbridge_spacing`` is not finite and positive, or
+            ``airbridge_padding`` is not finite and non-negative.
     """
+    if not math.isfinite(airbridge_spacing) or airbridge_spacing <= 0:
+        raise ValueError(
+            f"airbridge_spacing must be finite and positive, got {airbridge_spacing}"
+        )
+    if not math.isfinite(airbridge_padding) or airbridge_padding < 0:
+        raise ValueError(
+            f"airbridge_padding must be finite and non-negative, got {airbridge_padding}"
+        )
+
     if bridge_component is None:
         bridge_component = airbridge()
 
-    # Create base CPW cross-section
-    base_xs = tech.coplanar_waveguide(**cpw_kwargs)
-
-    # Create ComponentAlongPath for airbridges
-    component_along_path = gf.ComponentAlongPath(
-        component=bridge_component,
-        spacing=airbridge_spacing,
-        padding=airbridge_padding,
+    base_xs = coplanar_waveguide(**cpw_kwargs)
+    bend = gf.get_component(
+        gf.routing.utils.get_default_bend(base_xs.domain, base_xs),
+        cross_section=base_xs,
     )
 
-    # Create a copy with airbridges using Pydantic model_copy
-    return base_xs.model_copy(update={"components_along_path": (component_along_path,)})
+    def straight_cell(length: float, **_kwargs: object) -> Component:
+        """Build a CPW straight with the configured cross-section."""
+        return straight(length=length, cross_section=base_xs)
+
+    def materialize(component: Component, spines: list[Spine]) -> list[Spine]:
+        """Place CPW straights and bends with airbridges along the spines."""
+        declined: list[Spine] = []
+        for span in place_bends_at_corners(
+            component,
+            spines,
+            bend,
+            in_port="e1",
+            out_port="e2",
+        ):
+            remaining = place_straights(component, [span], straight_cell)
+            if remaining:
+                declined.extend(remaining)
+                continue
+            _place_airbridges_on_straight(
+                component,
+                span,
+                bridge_component,
+                airbridge_spacing,
+                airbridge_padding,
+            )
+        return declined
+
+    return materialize

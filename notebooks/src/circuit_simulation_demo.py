@@ -198,6 +198,9 @@ feedline_segment_length = 500  # um
 resonator_length = 4000  # um
 coupling_cap_val = 20e-15  # F
 
+# SAX deepcopies netlist settings; CrossSection objects cannot be pickled.
+cross_section_ref = cross_section.reference
+
 # Define models for sax circuit
 models: sax.Models = {
     "straight": straight,
@@ -211,11 +214,17 @@ netlist = {
     "instances": {
         "feedline1": {
             "component": "straight",
-            "settings": {"length": feedline_segment_length, "media": cross_section},
+            "settings": {
+                "length": feedline_segment_length,
+                "cross_section": cross_section_ref,
+            },
         },
         "feedline2": {
             "component": "straight",
-            "settings": {"length": feedline_segment_length, "media": cross_section},
+            "settings": {
+                "length": feedline_segment_length,
+                "cross_section": cross_section_ref,
+            },
         },
         "cap": {
             "component": "capacitor",
@@ -223,7 +232,10 @@ netlist = {
         },
         "res": {
             "component": "straight_shorted",
-            "settings": {"length": resonator_length, "media": cross_section},
+            "settings": {
+                "length": resonator_length,
+                "cross_section": cross_section_ref,
+            },
         },
         "tee": "tee",
     },

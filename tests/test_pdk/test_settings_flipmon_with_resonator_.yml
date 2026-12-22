@@ -1,35 +1,101 @@
 info:
   length: 5000
   resonator_type: quarter_wave
-name: transmon_with_resonator_Qflipmon_with_bbox_RFresonator__4ef49847
+name: flipmon_with_resonator__5d89823e
 ports:
+  inner_ring_near_junction:
+    center:
+    - 0
+    - -30
+    layer:
+    - 1
+    - 0
+    name: inner_ring_near_junction
+    orientation: 270
+    width: 60
   junction:
     center:
     - 0
     - -67.416
-    layer: JJ_AREA
+    layer:
+    - 20
+    - 0
     name: junction
     orientation: 0
-    port_type: placement
     width: 43.912
   o1:
     center:
     - -900
     - -1200
-    layer: M1_DRAW
+    layer:
+    - 1
+    - 0
     name: o1
     orientation: 0
-    port_type: placement
     width: 10
+  outer_ring_near_junction:
+    center:
+    - 0
+    - -80
+    layer:
+    - 1
+    - 0
+    name: outer_ring_near_junction
+    orientation: 90
+    width: 60
 settings:
-  coupler: Fplate_capacitor_single_Mqpdkpcellspcapacitor_SW10_L58
+  coupler:
+    definition: qpdk.cells.capacitor.plate_capacitor_single
+    kind: cell
+    params:
+      cross_section: cpw
+      etch_bbox_margin: 2
+      etch_layer: M1_ETCH
+      layer_metal:
+      - 1
+      - 0
+      length: 58
+      width: 10
   coupler_offset:
   - -10
   - 0
   coupler_port: outer_ring_outside
   qubit: flipmon_with_bbox
   qubit_rotation: -90
-  resonator: Fresonator_quarter_wave_Mqpdkpcellspresonator_SSWBTrue_L4000_M6
+  resonator:
+    definition: qpdk.cells.resonator.resonator_quarter_wave
+    kind: cell
+    params:
+      bend_spec:
+        definition: qpdk.cells.waveguides.bend_circular
+        kind: cell
+        params:
+          allow_min_radius_violation: true
+          angle: 90
+          angular_step: null
+          cross_section:
+            definition: qpdk.tech.coplanar_waveguide
+            kind: cross_section
+            params:
+              etch_layer:
+              - 1
+              - 1
+              gap: 6
+              waveguide_layer:
+              - 1
+              - 0
+              width: 10
+          layer: null
+          npoints: null
+          radius: 100
+          width: null
+      cross_section: cpw
+      end_with_bend: false
+      length: 4000
+      meanders: 6
+      open_end: true
+      open_start: false
+      start_with_bend: true
   resonator_bend_spec: bend_circular
   resonator_cross_section: cpw
   resonator_length: 5000

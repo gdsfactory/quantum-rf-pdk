@@ -1,7 +1,6 @@
 instances:
-  rectangle:
-    component: rectangle
-    info: {}
+  rectangle_S10000_200_LM_3b0753b5_0_0:
+    component: qpdk.cells.waveguides.rectangle
     settings:
       centered: false
       layer: M1_ETCH
@@ -14,9 +13,8 @@ instances:
       size:
       - 10000
       - 200
-  rectangle2:
-    component: rectangle
-    info: {}
+  rectangle_S10000_200_LM_3b0753b5_0_9800000:
+    component: qpdk.cells.waveguides.rectangle
     settings:
       centered: false
       layer: M1_ETCH
@@ -29,9 +27,8 @@ instances:
       size:
       - 10000
       - 200
-  rectangle3:
-    component: rectangle
-    info: {}
+  rectangle_S200_10000_LM_1004d111_0_0:
+    component: qpdk.cells.waveguides.rectangle
     settings:
       centered: false
       layer: M1_ETCH
@@ -44,9 +41,8 @@ instances:
       size:
       - 200
       - 10000
-  rectangle4:
-    component: rectangle
-    info: {}
+  rectangle_S200_10000_LM_1004d111_9800000_0:
+    component: qpdk.cells.waveguides.rectangle
     settings:
       centered: false
       layer: M1_ETCH
@@ -61,24 +57,16 @@ instances:
       - 10000
 nets: []
 placements:
-  rectangle:
-    mirror: false
-    rotation: 0
+  rectangle_S10000_200_LM_3b0753b5_0_0:
     x: 0
     y: 0
-  rectangle2:
-    mirror: false
-    rotation: 0
+  rectangle_S10000_200_LM_3b0753b5_0_9800000:
     x: 0
-    y: 9800
-  rectangle3:
-    mirror: false
-    rotation: 0
+    y: 0.32
+  rectangle_S200_10000_LM_1004d111_0_0:
     x: 0
-    y: 0
-  rectangle4:
-    mirror: false
-    rotation: 0
-    x: 9800
+    y: 0.16
+  rectangle_S200_10000_LM_1004d111_9800000_0:
+    x: 0.2
     y: 0
 ports: {}

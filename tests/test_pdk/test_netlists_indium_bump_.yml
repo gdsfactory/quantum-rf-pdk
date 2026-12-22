@@ -1,16 +1,15 @@
 instances:
-  circle:
-    component: circle
-    info: {}
+  circle_R7p5_AR2p5_L30_0_0_0:
+    component: gdsfactory.components.shapes.circle.circle
     settings:
       angle_resolution: 2.5
-      layer: IND
+      layer:
+      - 30
+      - 0
       radius: 7.5
 nets: []
 placements:
-  circle:
-    mirror: false
-    rotation: 0
+  circle_R7p5_AR2p5_L30_0_0_0:
     x: 0
     y: 0
 ports: {}

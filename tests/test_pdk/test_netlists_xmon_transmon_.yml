@@ -1,15 +1,34 @@
 instances:
-  squid_junction:
-    component: squid_junction
-    info: {}
+  squid_junction_JSjoseph_9fd73524_-8132_-155454_A315:
+    component: qpdk.cells.junction.squid_junction
     settings:
-      junction_spec: josephson_junction
+      junction_spec:
+        definition: qpdk.cells.junction.josephson_junction
+        kind: cell
+        params:
+          cross_section_narrow:
+            definition: qpdk.tech.josephson_junction_cross_section_narrow
+            kind: cross_section
+            params: {}
+          cross_section_wide:
+            definition: qpdk.tech.josephson_junction_cross_section_wide
+            kind: cross_section
+            params: {}
+          junction_overlap_displacement: 1.8
+          layer_patch:
+          - 20
+          - 1
+          narrow_straight_length: 0.5
+          size_patch:
+          - 1.5
+          - 1
+          taper_length: 4.7
+          wide_straight_length: 8.3
       loop_area: 4
 nets: []
 placements:
-  squid_junction:
-    mirror: false
+  squid_junction_JSjoseph_9fd73524_-8132_-155454_A315:
     rotation: 315
-    x: -8.132
-    y: -155.454
+    x: 0
+    y: 0
 ports: {}

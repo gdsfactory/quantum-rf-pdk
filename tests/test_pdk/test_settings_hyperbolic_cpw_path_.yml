@@ -1,24 +1,26 @@
 info:
   length: 100
-name: hyperbolic_cpw_path_P0_0_100_0_R100_SFalse_CScpw
+name: hyperbolic_cpw_path_P0__92f7682a
 ports:
   o1:
     center:
     - 0
     - 0
-    layer: M1_DRAW
+    layer:
+    - 1
+    - 0
     name: o1
     orientation: 180
-    port_type: optical
     width: 10
   o2:
     center:
     - 100
     - 0
-    layer: M1_DRAW
+    layer:
+    - 1
+    - 0
     name: o2
     orientation: 0
-    port_type: optical
     width: 10
 settings:
   cross_section: cpw

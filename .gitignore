@@ -176,6 +176,9 @@ test_diffs/
 # gdsfactory+
 scripts/
 
+# gdsfactory 10 cell store
+.gdsf/
+
 # 3D
 *.glb
 *.stl

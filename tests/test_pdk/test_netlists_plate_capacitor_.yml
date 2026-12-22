@@ -1,36 +1,35 @@
 instances:
-  plate_capacitor_single:
-    component: plate_capacitor_single
-    info: {}
+  plate_capacitor_single__659bc456_0_0:
+    component: qpdk.cells.capacitor.plate_capacitor_single
     settings:
       cross_section: cpw
       etch_bbox_margin: 2
       etch_layer: M1_ETCH
-      layer_metal: M1_DRAW
+      layer_metal:
+      - 1
+      - 0
       length: 80
       width: 10
-  plate_capacitor_single2:
-    component: plate_capacitor_single
-    info: {}
+  plate_capacitor_single__659bc456_17000_0_A180:
+    component: qpdk.cells.capacitor.plate_capacitor_single
     settings:
       cross_section: cpw
       etch_bbox_margin: 2
       etch_layer: M1_ETCH
-      layer_metal: M1_DRAW
+      layer_metal:
+      - 1
+      - 0
       length: 80
       width: 10
 nets: []
 placements:
-  plate_capacitor_single:
-    mirror: false
-    rotation: 0
+  plate_capacitor_single__659bc456_0_0:
     x: 0
     y: 0
-  plate_capacitor_single2:
-    mirror: false
+  plate_capacitor_single__659bc456_17000_0_A180:
     rotation: 180
-    x: 17
+    x: 0.2
     y: 0
 ports:
-  o1: plate_capacitor_single,o1
-  o2: plate_capacitor_single2,o1
+  o1: plate_capacitor_single__659bc456_0_0,o1
+  o2: plate_capacitor_single__659bc456_17000_0_A180,o1

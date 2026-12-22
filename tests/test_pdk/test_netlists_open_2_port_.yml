@@ -1,10 +1,11 @@
 instances:
-  rectangle:
-    component: rectangle
-    info: {}
+  rectangle_S1_10_L1_0_CT_521a8c42_-500_0:
+    component: gdsfactory.components.shapes.rectangle.rectangle
     settings:
       centered: true
-      layer: M1_DRAW
+      layer:
+      - 1
+      - 0
       port_orientations:
       - 180
       - 90
@@ -14,12 +15,13 @@ instances:
       size:
       - 1
       - 10
-  rectangle2:
-    component: rectangle
-    info: {}
+  rectangle_S6_22_L1_1_CT_e51ddb07_-3000_0:
+    component: gdsfactory.components.shapes.rectangle.rectangle
     settings:
       centered: true
-      layer: M1_ETCH
+      layer:
+      - 1
+      - 1
       port_orientations:
       - 180
       - 90
@@ -31,14 +33,10 @@ instances:
       - 22
 nets: []
 placements:
-  rectangle:
-    mirror: false
-    rotation: 0
-    x: -0.5
+  rectangle_S1_10_L1_0_CT_521a8c42_-500_0:
+    x: 0.2
     y: 0
-  rectangle2:
-    mirror: false
-    rotation: 0
-    x: -3
+  rectangle_S6_22_L1_1_CT_e51ddb07_-3000_0:
+    x: 0
     y: 0
 ports: {}

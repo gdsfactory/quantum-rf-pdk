@@ -1,45 +1,71 @@
 info:
   radius: 100
-name: coupler_ring_LX20_G16_CScpw_Bbend_circular
+name: coupler_ring_LX20_G16_C_0fed4c07
 ports:
   o1:
     center:
     - -123
     - 0
-    layer: M1_DRAW
+    layer:
+    - 1
+    - 0
     name: o1
     orientation: 180
-    port_type: optical
     width: 10
   o2:
     center:
     - -120
     - 126
-    layer: M1_DRAW
+    layer:
+    - 1
+    - 0
     name: o2
     orientation: 90
-    port_type: optical
     width: 10
   o3:
     center:
     - 100
     - 126
-    layer: M1_DRAW
+    layer:
+    - 1
+    - 0
     name: o3
     orientation: 90
-    port_type: optical
     width: 10
   o4:
     center:
     - 103
     - 0
-    layer: M1_DRAW
+    layer:
+    - 1
+    - 0
     name: o4
     orientation: 0
-    port_type: optical
     width: 10
 settings:
-  bend: bend_circular
+  bend:
+    definition: qpdk.cells.waveguides.bend_circular
+    kind: cell
+    params:
+      allow_min_radius_violation: true
+      angle: 90
+      angular_step: null
+      cross_section:
+        definition: qpdk.tech.coplanar_waveguide
+        kind: cross_section
+        params:
+          etch_layer:
+          - 1
+          - 1
+          gap: 6
+          waveguide_layer:
+          - 1
+          - 0
+          width: 10
+      layer: null
+      npoints: null
+      radius: 100
+      width: null
   cross_section: cpw
   gap: 16
   length_x: 20

@@ -2,20 +2,24 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
-from itertools import starmap
+import math
+from collections.abc import Iterable, Mapping, Sequence
 from typing import TYPE_CHECKING, TypedDict
 
 import gdsfactory as gf
-import klayout.db as kdb
-from gdsfactory.component import Component
+from gdsfactory import Component
 from gdsfactory.typings import Layer, LayerSpec
-from klayout.db import DCplxTrans, Region
 
 from qpdk.logger import logger
-from qpdk.tech import CHIP_LAYERS, LAYER, NON_METADATA_LAYERS
+from qpdk.tech import (
+    CHIP_LAYERS,
+    LAYER,
+    NON_METADATA_LAYERS,
+    _resolve_layer,
+)
 
 if TYPE_CHECKING:
+    from gdsfactory.kdb import DPoint
     from gdsfactory.typings import Position
 
 
@@ -23,27 +27,171 @@ class PortConfig(TypedDict, total=False):
     """Keyword arguments for :meth:`gdsfactory.Component.add_port`."""
 
     name: str
-    center: Position | kdb.DPoint
+    center: Position | DPoint
     width: float
     orientation: float
     layer: LayerSpec
     port_type: str
 
 
-def transform_component(component: gf.Component, transform: DCplxTrans) -> gf.Component:
-    """Applies a complex transformation to a component.
+AffineTransform = tuple[float, float, bool, float, float]
 
-    For use with :func:`~gdsfactory.container`.
+
+def _parse_transform(transform: object) -> AffineTransform:
+    """Return (magnification, angle, mirror_x, dx, dy) from a v10 transform."""
+    if isinstance(transform, (tuple, list)):
+        if len(transform) == 2:
+            return (1.0, 0.0, False, float(transform[0]), float(transform[1]))
+        if len(transform) == 5:
+            mag, angle, mirror, dx, dy = transform
+            return (float(mag), float(angle), bool(mirror), float(dx), float(dy))
+        raise ValueError(
+            "transform sequence must be (dx, dy) or (mag, angle, mirror, dx, dy)"
+        )
+    mag = float(getattr(transform, "mag", 1.0))
+    angle = float(getattr(transform, "angle", 0.0))
+    if hasattr(transform, "is_mirror") and callable(transform.is_mirror):
+        mirror = bool(transform.is_mirror())
+    else:
+        mirror = bool(
+            getattr(transform, "mirror", getattr(transform, "reflection", False))
+        )
+    disp = getattr(transform, "disp", transform)
+    if hasattr(disp, "x") and hasattr(disp, "y"):
+        x = disp.x
+        y = disp.y
+    elif isinstance(disp, (tuple, list)) and len(disp) == 2:
+        x, y = disp
+    else:
+        raise TypeError("transform must provide disp or (x, y)")
+    dx, dy = float(x), float(y)
+    if isinstance(x, int) and not isinstance(x, bool):
+        dx, dy = dx / 1000.0, dy / 1000.0
+    return (mag, angle, mirror, dx, dy)
+
+
+def _transform_point(
+    point: tuple[float, float], transform: AffineTransform
+) -> tuple[float, float]:
+    """Apply magnification, x mirror, rotation, and translation to a point."""
+    mag, angle, mirror, dx, dy = transform
+    x = float(point[0]) * mag
+    y = float(point[1]) * mag
+    if mirror:
+        y = -y
+    radians = math.radians(angle)
+    cos, sin = math.cos(radians), math.sin(radians)
+    return (x * cos - y * sin + dx, x * sin + y * cos + dy)
+
+
+def _transform_orientation(orientation: float, transform: AffineTransform) -> float:
+    """Map a port orientation in degrees through a transform."""
+    _mag, angle, mirror, _dx, _dy = transform
+    mapped = angle - orientation if mirror else angle + orientation
+    return mapped % 360.0
+
+
+def _add_transformed_polygons(
+    result: Component,
+    component: Component,
+    transform: AffineTransform,
+) -> None:
+    """Add a component's own polygons to result, transformed."""
+    for layer in component.layer_pairs():
+        for polygon in component.polygons(layer):
+            result.add_polygon(
+                [_transform_point(point, transform) for point in polygon],
+                layer=layer,
+            )
+
+
+def _instance_magnification(instance: gf.Instance, child: Component) -> float:
+    """Return a placed instance's magnification inferred from its bounds."""
+    ((xmin, ymin), (xmax, ymax)) = child.bounds()
+    width = xmax - xmin
+    height = ymax - ymin
+    radians = math.radians(instance.angle)
+    cos, sin = abs(math.cos(radians)), abs(math.sin(radians))
+    expected_width = cos * width + sin * height
+    expected_height = sin * width + cos * height
+    ratios = []
+    if expected_width > 0.0:
+        ratios.append(instance.dxsize / expected_width)
+    if expected_height > 0.0:
+        ratios.append(instance.dysize / expected_height)
+    if not ratios:
+        return 1.0
+    return sum(ratios) / len(ratios)
+
+
+def _add_transformed_instances(
+    result: Component,
+    component: Component,
+    transform: AffineTransform,
+) -> None:
+    """Add a component's child references to result, transformed."""
+    mag, angle, mirror, _dx, _dy = transform
+    for instance in component.insts:
+        child = instance.cell
+        instance_mag = _instance_magnification(instance, child)
+        new_origin = _transform_point(instance.origin, transform)
+        new_angle = angle - instance.angle if mirror else angle + instance.angle
+        columns, rows, column_pitch, row_pitch = instance.array
+        result.add_ref(
+            child,
+            x=new_origin[0],
+            y=new_origin[1],
+            angle=new_angle % 360.0,
+            reflection=mirror ^ instance.mirrored,
+            mag=mag * instance_mag,
+            columns=columns,
+            rows=rows,
+            column_pitch=column_pitch * mag,
+            row_pitch=row_pitch * mag,
+            name=instance.explicit_name,
+        )
+
+
+def _add_transformed_ports(
+    result: Component,
+    component: Component,
+    transform: AffineTransform,
+) -> None:
+    """Add a component's interface ports to result, transformed."""
+    mag, _angle, mirror, _dx, _dy = transform
+    scale_width = not math.isclose(mag, 1.0)
+    for port in component.ports:
+        result.add_port(
+            name=port.name,
+            port=port,
+            center=_transform_point(port.center, transform),
+            orientation=_transform_orientation(port.orientation, transform),
+            width=port.width * mag if scale_width else None,
+            mirror=port.mirror ^ mirror,
+        )
+
+
+def transform_component(component: Component, transform: object) -> Component:
+    """Return a transformed copy of a component, preserving ports and hierarchy.
+
+    Accepts a v10 transform with ``angle`` and ``disp`` such as
+    :func:`gf.kdb.DTrans`, or a ``(dx, dy)`` or
+    ``(magnification, angle, mirror, dx, dy)`` tuple.
 
     Args:
         component: The component to transform.
-        transform: The complex transformation to apply.
+        transform: The transform to apply.
 
     Returns:
         The transformed component.
     """
-    component.transform(transform)
-    return component
+    affine = _parse_transform(transform)
+    result = gf.Component(component.name)
+    result.info.update(component.info)
+    _add_transformed_polygons(result, component, affine)
+    _add_transformed_instances(result, component, affine)
+    _add_transformed_ports(result, component, affine)
+    return result
 
 
 def add_rect(
@@ -117,8 +265,7 @@ def fill_magnetic_vortices(
     rectangles in an array placed with specified gaps. The purpose is to trap
     local magnetic vortices in superconducting quantum circuits.
 
-    This is a simple wrapper over :func:`~gdsfactory.Component.fill` which itself wraps
-    the fill function from kfactory.
+    This is a simple wrapper over :func:`~gdsfactory.Component.fill`.
 
     Args:
         component: The component to fill with vortex trapping rectangles.
@@ -144,40 +291,86 @@ def fill_magnetic_vortices(
         >>> # Or use with default component
         >>> filled_default = fill_magnetic_vortices()
     """
-    # Use a default component if none is provided
     if component is None:
         component = gf.components.straight(length=100.0)
 
     c = gf.Component()
-    c.add_ref(component)
+    if component.reference is None:
+        _add_polygons(c, _layer_polygons(component))
+    else:
+        c.add_ref(component)
 
-    exclude_layers = exclude_layers or _EXCLUDE_LAYERS_DEFAULT_M1
+    if isinstance(gap, tuple):
+        gap_x, gap_y = gap
+    else:
+        gap_x = gap_y = float(gap)
+    if isinstance(stagger, tuple):
+        stagger_x, stagger_y = stagger
+    else:
+        stagger_x = stagger_y = float(stagger)
 
-    # Create the fill rectangle cell
+    exclude: Iterable[tuple[LayerSpec, float]] = (
+        exclude_layers or _EXCLUDE_LAYERS_DEFAULT_M1
+    )
+    resolved_exclude_layers = [
+        (_resolve_layer(layer_spec), keepout) for layer_spec, keepout in exclude
+    ]
+
     fill_cell = gf.components.rectangle(
         size=rectangle_size,
-        layer=fill_layer,
+        layer=_resolve_layer(fill_layer),
     )
 
-    gap_x, gap_y = (gap, gap) if isinstance(gap, int | float) else gap
-    stagger_x, stagger_y = (
-        (stagger, stagger) if isinstance(stagger, int | float) else stagger
-    )
+    ((x0, y0), (x1, y1)) = c.bbox
+    used_layers = set(c.get_polygons(by="tuple"))
+    region_layer = (1001, 0)
+    while region_layer in used_layers:
+        region_layer = (region_layer[0] + 1, 0)
+    c.add_polygon([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], layer=region_layer)
 
     c.fill(
         fill_cell=fill_cell,
-        fill_regions=[
-            (
-                Region(c.bbox().to_itype(dbu=c.kcl.dbu)),
-                0,
-            )
-        ],  # Fill the entire bounding box area
-        exclude_layers=exclude_layers,
-        row_step=gf.kf.kdb.DVector(rectangle_size[0] + gap_x, stagger_y),
-        col_step=gf.kf.kdb.DVector(-stagger_x, rectangle_size[1] + gap_y),
+        fill_layers=[(region_layer, 0)],
+        exclude_layers=resolved_exclude_layers,
+        row_step=(rectangle_size[0] + float(gap_x), float(stagger_y)),
+        col_step=(-float(stagger_x), rectangle_size[1] + float(gap_y)),
     )
-
+    c.remove_layers([region_layer])
     return c
+
+
+def _layer_polygons(
+    component: Component,
+) -> dict[tuple[int, int], list[Sequence[tuple[float, float]]]]:
+    """Return a flat snapshot of a component's polygons grouped by layer."""
+    return {
+        layer: list(polygons)
+        for layer, polygons in component.get_polygons(by="tuple").items()
+        if polygons
+    }
+
+
+def _add_polygons(
+    target: Component,
+    polygons_by_layer: Mapping[
+        tuple[int, int], Sequence[Sequence[tuple[float, float]]]
+    ],
+) -> None:
+    """Add flat polygons grouped by layer to a component."""
+    for layer, polygons in polygons_by_layer.items():
+        for polygon in polygons:
+            target.add_polygon(polygon, layer=layer)
+
+
+def _component_from_polygons(
+    polygons_by_layer: Mapping[
+        tuple[int, int], Sequence[Sequence[tuple[float, float]]]
+    ],
+) -> Component:
+    """Build a flat component containing the given polygons by layer."""
+    result = gf.Component()
+    _add_polygons(result, polygons_by_layer)
+    return result
 
 
 def merge_layers_with_etch(
@@ -210,26 +403,25 @@ def merge_layers_with_etch(
         A new component with merged draw and (optionally) etch layers.
     """
     c_additive = gf.boolean(
-        A=component,
-        B=component,
+        component,
+        component,
         operation="or",
         layer=draw_layer,
         layer1=draw_layer,
         layer2=wg_layer,
     )
-    result = gf.Component()
-    result.absorb(result << c_additive)
+    result = _component_from_polygons(_layer_polygons(c_additive))
 
     if etch_layer is not None:
         c_negative = gf.boolean(
-            A=component,
-            B=c_additive,
-            operation="A-B",
+            component,
+            c_additive,
+            operation="not",
             layer=etch_layer,
             layer1=etch_layer,
             layer2=draw_layer,
         )
-        result.absorb(result << c_negative)
+        _add_polygons(result, _layer_polygons(c_negative))
 
     return result
 
@@ -254,14 +446,14 @@ def subtract_draw_from_etch(
         draw_layer: The draw layer to subtract from the etch shape.
     """
     result = gf.boolean(
-        A=etch_shape,
-        B=component,
-        operation="-",
+        etch_shape,
+        component,
+        operation="not",
         layer=etch_layer,
         layer1=etch_layer,
         layer2=draw_layer,
     )
-    component.absorb(component.add_ref(result))
+    _add_polygons(component, _layer_polygons(result))
 
 
 #: ``(draw, etch)`` layer pairs of every metal level: the front and back face
@@ -292,16 +484,17 @@ def apply_additive_metals(component: Component) -> Component:
     """
     for additive, etch in METAL_LAYER_PAIRS:
         component_etch_only = gf.boolean(
-            A=component,
-            B=component,
-            operation="-",
+            component,
+            component,
+            operation="not",
             layer=etch,
             layer1=etch,
             layer2=additive,
         )
+        replacements = _layer_polygons(component_etch_only)
         component.flatten()
         component.remove_layers([etch, additive])
-        component << component_etch_only
+        _add_polygons(component, replacements)
     return component
 
 
@@ -319,25 +512,16 @@ def invert_mask_polarity(component: Component) -> Component:
     Returns:
         A new component with inverted mask polarity.
     """
-    c = gf.Component()
-
-    # Bounding box of the component defines the outer boundary for inversion
-    bbox_region = Region(component.bbox().to_itype(component.kcl.dbu))
-
-    affected_layers: set[int] = set()
+    polygons = _layer_polygons(component)
+    ((x0, y0), (x1, y1)) = component.bbox
+    bbox_points = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+    affected_layers = {layer for pair in METAL_LAYER_PAIRS for layer in pair}
+    result: dict[tuple[int, int], list[Sequence[tuple[float, float]]]] = {}
 
     for additive, etch in METAL_LAYER_PAIRS:
-        # Determine the layer indices in the layout object
-        add_layer_index = component.kcl.layer(*additive)
-        etch_layer_index = component.kcl.layer(*etch)
-        affected_layers.update([add_layer_index, etch_layer_index])
-
-        # Extract the shapes of the old component on these layers as regions
-        add_region = Region(component.begin_shapes_rec(add_layer_index))
-        etch_region = Region(component.begin_shapes_rec(etch_layer_index))
-
-        # Skip if both regions are empty (no shapes on these layers)
-        if add_region.is_empty() and etch_region.is_empty():
+        additive_polygons = polygons.get(additive, [])
+        etch_polygons = polygons.get(etch, [])
+        if not additive_polygons and not etch_polygons:
             logger.debug(
                 "Skipping empty layers: {}, {} in component {}",
                 additive,
@@ -346,21 +530,37 @@ def invert_mask_polarity(component: Component) -> Component:
             )
             continue
 
-        # Invert the polarities using the bounding box
-        new_add_region = bbox_region - etch_region
-        new_etch_region = bbox_region - add_region
+        bbox_for_draw = _component_from_polygons({etch: [bbox_points]})
+        etch_source = _component_from_polygons({etch: etch_polygons})
+        new_draw = gf.boolean(
+            bbox_for_draw,
+            etch_source,
+            operation="not",
+            layer=additive,
+            layer1=etch,
+            layer2=etch,
+        )
+        bbox_for_etch = _component_from_polygons({additive: [bbox_points]})
+        additive_source = _component_from_polygons({additive: additive_polygons})
+        new_etch = gf.boolean(
+            bbox_for_etch,
+            additive_source,
+            operation="not",
+            layer=etch,
+            layer1=additive,
+            layer2=additive,
+        )
 
-        # Insert the inverted regions into the new component
-        c.shapes(add_layer_index).insert(new_add_region)
-        c.shapes(etch_layer_index).insert(new_etch_region)
+        for layer, output in ((additive, new_draw), (etch, new_etch)):
+            replacements = output.get_polygons(by="tuple").get(layer, [])
+            if replacements:
+                result[layer] = list(replacements)
 
-    # Copy all other layers intact
-    for layer_index in set(component.kcl.layer_indices()) - affected_layers:
-        other_region = Region(component.begin_shapes_rec(layer_index))
-        if not other_region.is_empty():
-            c.shapes(layer_index).insert(other_region)
+    for layer, layer_polygons in polygons.items():
+        if layer not in affected_layers and layer_polygons:
+            result[layer] = list(layer_polygons)
 
-    return c
+    return _component_from_polygons(result)
 
 
 def add_margin_to_layer(
@@ -379,42 +579,41 @@ def add_margin_to_layer(
     Returns:
         A new component with extended layers.
     """
-    c = gf.Component()
+    polygons = _layer_polygons(component)
+    ((x0, y0), (x1, y1)) = component.bbox
+    dbu = component.kcl.dbu
+    result = _component_from_polygons(polygons)
+    margins = {_resolve_layer(layer): margin for layer, margin in layer_margins}
 
-    bbox = component.bbox()
-
-    # Identify layer indices for the specified margins
-    layer_indices_margins = {
-        component.kcl.layer(*layer): margin for layer, margin in layer_margins
-    }
-
-    # Copy existing shapes and track which specified layers are present
-    present_layer_indices = set()
-    for layer_index in component.kcl.layer_indices():
-        region = Region(component.begin_shapes_rec(layer_index))
-        if not region.is_empty():
-            c.shapes(layer_index).insert(region)
-            if layer_index in layer_indices_margins:
-                present_layer_indices.add(layer_index)
-
-    # Add margins to the layers that are present in the component
-    bbox_itype = bbox.to_itype(component.kcl.dbu)
-    bbox_region = Region(bbox_itype)
-
-    for layer_index in present_layer_indices:
-        margin = layer_indices_margins[layer_index]
-        margin_dbu = int(margin / component.kcl.dbu)
-        new_bbox = kdb.Box(
-            bbox_itype.left - margin_dbu,
-            bbox_itype.bottom - margin_dbu,
-            bbox_itype.right + margin_dbu,
-            bbox_itype.top + margin_dbu,
+    for layer, margin in margins.items():
+        if layer not in polygons:
+            continue
+        margin_dbu = int(margin / dbu)
+        if margin_dbu <= 0:
+            continue
+        margin_um = margin_dbu * dbu
+        left = x0 - margin_um
+        right = x1 + margin_um
+        bottom = y0 - margin_um
+        top = y1 + margin_um
+        result.add_polygon(
+            [(left, bottom), (x0, bottom), (x0, top), (left, top)],
+            layer=layer,
         )
-        new_bbox_region = Region(new_bbox)
-        margin_region = new_bbox_region - bbox_region
-        c.shapes(layer_index).insert(margin_region)
+        result.add_polygon(
+            [(x1, bottom), (right, bottom), (right, top), (x1, top)],
+            layer=layer,
+        )
+        result.add_polygon(
+            [(x0, bottom), (x1, bottom), (x1, y0), (x0, y0)],
+            layer=layer,
+        )
+        result.add_polygon(
+            [(x0, y1), (x1, y1), (x1, top), (x0, top)],
+            layer=layer,
+        )
 
-    return c
+    return result
 
 
 def remove_metadata_layers(component: Component) -> Component:
@@ -432,15 +631,10 @@ def remove_metadata_layers(component: Component) -> Component:
     Returns:
         A new component with metadata layers removed.
     """
-    # Convert allowed layers into kcl layer indices
-    allowed_indices = set(starmap(component.kcl.layer, NON_METADATA_LAYERS))
-
-    c = gf.Component()
-
-    for layer_index in component.kcl.layer_indices():
-        if layer_index in allowed_indices:
-            other_region = Region(component.begin_shapes_rec(layer_index))
-            if not other_region.is_empty():
-                c.shapes(layer_index).insert(other_region)
-
-    return c
+    allowed_layers: set[tuple[int, int]] = set(NON_METADATA_LAYERS)
+    polygons = {
+        layer: layer_polygons
+        for layer, layer_polygons in _layer_polygons(component).items()
+        if layer in allowed_layers
+    }
+    return _component_from_polygons(polygons)

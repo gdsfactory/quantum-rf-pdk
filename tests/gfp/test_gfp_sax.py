@@ -7,8 +7,10 @@ modeled component boundary, such as ``quarter_wave_resonator_coupled``.
 
 from __future__ import annotations
 
+import importlib.util
 import inspect
 import json
+import os
 from functools import cache
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -18,12 +20,27 @@ import numpy as np
 import pytest
 import sax
 import yaml
-from conftest import import_gfp_module
+from conftest import GFP_REQUIRED_ENV, import_gfp_module
 from hypothesis import given, settings, strategies as st
 
 from qpdk import PDK
 from qpdk.models import models
 
+
+def _require_gfp_sdk(*, allow_module_level: bool = False) -> None:
+    """Skip or fail when no GDSFactory+ SDK can install with gdsfactory 10."""
+    if importlib.util.find_spec("gdsfactoryplus") is not None:
+        return
+    reason = (
+        "GDSFactory+ has no release compatible with gdsfactory 10; "
+        "install a compatible SDK build to run these integration tests"
+    )
+    if os.environ.get(GFP_REQUIRED_ENV) == "1":
+        pytest.fail(reason)
+    pytest.skip(reason, allow_module_level=allow_module_level)
+
+
+_require_gfp_sdk(allow_module_level=True)
 sax_sim = import_gfp_module("gdsfactoryplus.sim.sax")
 factory_metadata = import_gfp_module("gdsfactoryplus.factory_metadata")
 
@@ -40,6 +57,13 @@ _F_MAX_HZ = 10e9
 _COUPLING_MODEL_BOUNDARIES = {
     "quarter_wave_resonator_coupled",
 }
+
+
+def _registered_cell_model_names() -> list[str]:
+    """Return leaf names shared by the PDK cells and the SAX model catalog."""
+    cell_names = {name.rsplit(".", 1)[-1] for name in PDK.cells}
+    return sorted(cell_names & models.keys())
+
 
 # Known one-port cells that cannot run a sweep on older GDSFactory+ SDKs.
 _ONE_PORT_CELLS = frozenset({
@@ -171,7 +195,7 @@ def test_straight_descriptor_preserves_nondefault_settings(
         "cross_section": "coplanar_waveguide",
     }
     actual = model(**settings)
-    expected = PDK.models["straight"](**settings)
+    expected = models["straight"](**settings)
 
     assert actual.keys() == expected.keys()
     for key in expected:
@@ -223,7 +247,7 @@ def test_metadata_resolved_models_model_their_layout_ports() -> None:
     """
     resolved: set[str] = set()
 
-    for name in sorted(PDK.cells.keys() & PDK.models.keys()):
+    for name in _registered_cell_model_names():
         model = factory_metadata.resolve_factory_model(name, "sax")
         if model is None:
             continue
@@ -277,7 +301,7 @@ def test_hyperbolic_component_sax_simulation(cell: str) -> None:
         sweep_axis="f",
     )
     frequencies = _SPEED_OF_LIGHT_UM_PER_S / jnp.asarray(result["wavelengths"])
-    model = PDK.models[cell]
+    model = models[cell]
     accepted = inspect.signature(model).parameters
     settings = {
         k: v for k, v in dict(PDK.cells[cell]().settings).items() if k in accepted
@@ -293,7 +317,7 @@ def test_hyperbolic_component_sax_simulation(cell: str) -> None:
 
 
 @pytest.mark.gfp
-@pytest.mark.parametrize("cell_name", sorted(PDK.cells.keys() & PDK.models.keys()))
+@pytest.mark.parametrize("cell_name", _registered_cell_model_names())
 def test_registered_layout_models_compile_from_layout(
     cell_name: str, tmp_path: Path
 ) -> None:
@@ -359,7 +383,7 @@ def test_registered_layout_models_compile_from_layout(
         assert cell_name in info["resolved_models"], info
         assert not info["missing_models"], info
 
-        model = PDK.models[cell_name]
+        model = models[cell_name]
         accepted = inspect.signature(model).parameters
         settings = {
             key: value for key, value in dict(cell.settings).items() if key in accepted

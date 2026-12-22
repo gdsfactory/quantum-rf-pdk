@@ -1,7 +1,9 @@
+connections:
+  interdigital_capacitor__ea7519b8_0_0,o2: resonator_L4670_M6_BSbe_528d8fd2_33000_0,o1
+  resonator_L4670_M6_BSbe_528d8fd2_33000_0,o2: squid_termination_L10_C_2edd34b0_430919_-1200000,o1
 instances:
-  interdigital_capacitor:
-    component: interdigital_capacitor
-    info: {}
+  interdigital_capacitor__ea7519b8_0_0:
+    component: qpdk.cells.capacitor.interdigital_capacitor
     settings:
       cross_section: cpw
       etch_bbox_margin: 2
@@ -9,16 +11,36 @@ instances:
       finger_gap: 2
       finger_length: 50
       fingers: 8
-      layer_metal: M1_DRAW
+      layer_metal:
+      - 1
+      - 0
       thickness: 5
-  resonator:
-    component: resonator
-    info:
-      cross_section_name: coplanar_waveguide
-      length: 4670
-      resonator_type: quarter_wave
+  resonator_L4670_M6_BSbe_528d8fd2_33000_0:
+    component: qpdk.cells.resonator.resonator
     settings:
-      bend_spec: bend_circular
+      bend_spec:
+        definition: qpdk.cells.waveguides.bend_circular
+        kind: cell
+        params:
+          allow_min_radius_violation: true
+          angle: 90
+          angular_step: null
+          cross_section:
+            definition: qpdk.tech.coplanar_waveguide
+            kind: cross_section
+            params:
+              etch_layer:
+              - 1
+              - 1
+              gap: 6
+              waveguide_layer:
+              - 1
+              - 0
+              width: 10
+          layer: null
+          npoints: null
+          radius: 100
+          width: null
       cross_section: cpw
       end_with_bend: false
       length: 4670
@@ -26,50 +48,63 @@ instances:
       open_end: false
       open_start: false
       start_with_bend: false
-  squid_termination:
-    component: squid_termination
-    info:
-      junction_gap: 10.005
-      length: 10
-      loop_area: 4
-      pocket_width: 22
+  squid_termination_L10_C_2edd34b0_430919_-1200000:
+    component: qpdk.cells.parametric_amplifier.squid_termination
     settings:
       cross_section: cpw
-      junction_spec: Fsquid_junction_Mqpdkpcellspjunction_SJSFjosephson_junction_Mqpdkpcellspjunction_SJOD1p8_WSL4_NSL0p5_TL4
+      junction_spec:
+        definition: qpdk.cells.junction.squid_junction
+        kind: cell
+        params:
+          junction_spec:
+            definition: qpdk.cells.junction.josephson_junction
+            kind: cell
+            params:
+              cross_section_narrow:
+                definition: qpdk.tech.josephson_junction_cross_section_narrow
+                kind: cross_section
+                params: {}
+              cross_section_wide:
+                definition: qpdk.tech.josephson_junction_cross_section_wide
+                kind: cross_section
+                params: {}
+              junction_overlap_displacement: 1.8
+              layer_patch:
+              - 20
+              - 1
+              narrow_straight_length: 0.5
+              size_patch:
+              - 1.5
+              - 1
+              taper_length: 4
+              wide_straight_length: 4
+          loop_area: 4
       length: 10
-  straight_shorted:
-    component: straight_shorted
-    info: {}
+  straight_shorted_L200_CScpw_N2_468573_-1380000_A90:
+    component: qpdk.cells.waveguides.straight_shorted
     settings:
       cross_section: cpw
       length: 200
       npoints: 2
 nets:
-- p1: interdigital_capacitor,o2
-  p2: resonator,o1
-- p1: resonator,o2
-  p2: squid_termination,o1
+- p1: interdigital_capacitor__ea7519b8_0_0,o2
+  p2: resonator_L4670_M6_BSbe_528d8fd2_33000_0,o1
+- p1: resonator_L4670_M6_BSbe_528d8fd2_33000_0,o2
+  p2: squid_termination_L10_C_2edd34b0_430919_-1200000,o1
 placements:
-  interdigital_capacitor:
-    mirror: false
-    rotation: 0
+  interdigital_capacitor__ea7519b8_0_0:
     x: 0
-    y: 0
-  resonator:
-    mirror: false
-    rotation: 0
-    x: 33
-    y: 0
-  squid_termination:
-    mirror: false
-    rotation: 0
-    x: 430.919
-    y: -1200
-  straight_shorted:
-    mirror: false
+    y: 0.32
+  resonator_L4670_M6_BSbe_528d8fd2_33000_0:
+    x: 0.2
+    y: 0.32
+  squid_termination_L10_C_2edd34b0_430919_-1200000:
+    x: 0.2
+    y: 0.16
+  straight_shorted_L200_CScpw_N2_468573_-1380000_A90:
     rotation: 90
-    x: 468.573
-    y: -1380
+    x: 0.2
+    y: 0
 ports:
-  o1: interdigital_capacitor,o1
-  o2: straight_shorted,o1
+  o1: interdigital_capacitor__ea7519b8_0_0,o1
+  o2: straight_shorted_L200_CScpw_N2_468573_-1380000_A90,o1

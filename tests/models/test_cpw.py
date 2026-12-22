@@ -20,7 +20,7 @@ from qpdk.models.cpw import (
 )
 from qpdk.models.math import ellipk_ratio
 from qpdk.models.waveguides import straight
-from qpdk.tech import coplanar_waveguide
+from qpdk.tech import LAYER, coplanar_waveguide
 
 
 class TestEllipkRatio:
@@ -327,7 +327,11 @@ class TestGetCpwDimensions:
         xs = gf.CrossSection(
             sections=(
                 gf.Section(width=10.0, layer=(1, 0), name="conductor"),
-                gf.Section(width_function=lambda *_: 0.0, layer=(1, 0), name="etch_m1"),
+                gf.Section(
+                    width_function=lambda *_: 0.0,
+                    layer=LAYER.M1_ETCH,
+                    name="etch_m1",
+                ),
             )
         )
         with pytest.raises(ValueError, match="etch gap"):

@@ -1,44 +1,41 @@
-"""Indium bump components for 3D integration."""
+"""Indium bump and CPW bump transition cells for gdsfactory 10."""
 
 from __future__ import annotations
 
 import gdsfactory as gf
 import numpy as np
-from gdsfactory.component import Component
 from gdsfactory.typings import CrossSectionSpec
 
-from qpdk.cells._schematic import bump_transition_schematic, indium_bump_schematic
-from qpdk.cells.tsv import _add_tapered_pad
-from qpdk.tech import LAYER
+from qpdk.cells.tsv import _add_tapered_pad, _validate_profile_layers
+from qpdk.cells.waveguides import _validate_count
+from qpdk.tech import CHIP_LAYERS, LAYER
+
+__all__ = ["bump_transition", "indium_bump", "indium_bump_array"]
 
 
 @gf.cell(
+    symbol="symbols/indium_bump.svg",
     tags=["interconnects", "flip-chip", "3d-integration"],
-    schematic_function=indium_bump_schematic,
 )
-def indium_bump(diameter: float = 15.0) -> Component:
-    """Creates an indium bump component for 3D integration.
-
-    See :cite:`rosenberg3DIntegratedSuperconducting2017` for details.
+def indium_bump(diameter: float = 15.0) -> gf.Component:
+    """Create an indium bump for 3D integration.
 
     Args:
-        diameter: Diameter of the indium bump in µm.
+        diameter: Diameter of the indium bump in um.
 
     Returns:
         A gdsfactory Component representing the indium bump.
     """
-    c = Component()
-    circle = gf.components.circle(radius=diameter / 2, layer=LAYER.IND)
+    c = gf.Component()
+    indium_layer = gf.get_layer_tuple(LAYER.IND)
+    circle = gf.c.circle(radius=diameter / 2, layer=indium_layer)
     ref = c.add_ref(circle)
     ref.move((0.0, 0.0))
     c.add_port(
         name="center",
-        center=(
-            0,
-            0,
-        ),
+        center=(0, 0),
         orientation=0,
-        layer=LAYER.IND,
+        layer=indium_layer,
         width=diameter,
         port_type="placement",
     )
@@ -46,36 +43,27 @@ def indium_bump(diameter: float = 15.0) -> Component:
 
 
 @gf.cell(
+    symbol="symbols/indium_bump.svg",
     tags=["interconnects", "flip-chip", "3d-integration"],
-    schematic_function=indium_bump_schematic,
 )
 def indium_bump_array(
     columns: int = 4,
     rows: int = 4,
     pitch: float = 200.0,
     diameter: float = 15.0,
-) -> Component:
-    """Creates a rectangular field of indium bumps centred at the origin.
-
-    Use it to tie the ground planes of the two chips of a flip-chip stack
-    together, away from any CPW gaps.
-
-    .. svgbob::
-
-        (o)  (o)  (o)  (o)
-        (o)  (o)  (o)  (o)   <- rows x columns bumps at pitch
-        (o)  (o)  (o)  (o)
+) -> gf.Component:
+    """Create a rectangular field of indium bumps centred at the origin.
 
     Args:
         columns: Number of bumps along x.
         rows: Number of bumps along y.
-        pitch: Centre-to-centre pitch of the bumps along both axes in µm.
-        diameter: Diameter of each indium bump in µm.
+        pitch: Centre-to-centre pitch of the bumps along both axes in um.
+        diameter: Diameter of each indium bump in um.
 
     Returns:
-        A gdsfactory Component with ``columns * rows`` indium bumps.
+        A gdsfactory Component with columns * rows indium bumps.
     """
-    c = Component()
+    c = gf.Component()
     c.add_ref(
         indium_bump(diameter=diameter),
         columns=columns,
@@ -87,8 +75,8 @@ def indium_bump_array(
 
 
 @gf.cell(
+    symbol="symbols/bump_transition.svg",
     tags=["interconnects", "flip-chip", "3d-integration", "waveguides"],
-    schematic_function=bump_transition_schematic,
 )
 def bump_transition(
     cross_section: CrossSectionSpec = "cpw",
@@ -102,7 +90,7 @@ def bump_transition(
     n_ground_bumps_per_side: int = 0,
     ground_bump_pitch: float = 30.0,
     ground_bump_distance: float = 15.0,
-) -> Component:
+) -> gf.Component:
     r"""CPW transition between the two chips of a flip-chip stack through one indium bump.
 
     Follows the indium transition of :cite:`richardAccurateGapControl2026`
@@ -124,13 +112,6 @@ def bump_transition(
     Both chips are drawn in the same (bottom-chip, top-down) coordinate frame,
     so the pads overlap and the bump lands on both.
 
-    .. svgbob::
-
-         bottom (M1)      top (M2)
-                 _________
-        o1 ─────/   (o)   \───── o2
-                \_________/
-
     Args:
         cross_section: Bottom-chip CPW cross-section at ``o1``.
         cross_section_top: Top-chip CPW cross-section at ``o2``.
@@ -151,9 +132,29 @@ def bump_transition(
         Component with the bottom-chip port ``o1`` and the top-chip port ``o2``.
 
     Raises:
-        ValueError: If the bump does not fit in the pad, or the ground bumps
-            reach into the CPW gap.
+        ValueError: If the bump does not fit in the pad, the ground bumps
+            reach into the CPW gap, a count is invalid, or a cross-section
+            uses the wrong chip face.
     """
+    n_ground_bumps_per_side = _validate_count(
+        "n_ground_bumps_per_side", n_ground_bumps_per_side, minimum=0
+    )
+    bottom_layers = CHIP_LAYERS["bottom"]
+    top_layers = CHIP_LAYERS["top"]
+    _validate_profile_layers(
+        cross_section,
+        draw_layer=bottom_layers.front_draw,
+        etch_layer=bottom_layers.front_etch,
+        parameter="cross_section",
+        face="bottom chip front face",
+    )
+    _validate_profile_layers(
+        cross_section_top,
+        draw_layer=top_layers.front_draw,
+        etch_layer=top_layers.front_etch,
+        parameter="cross_section_top",
+        face="top chip front face",
+    )
     if bump_diameter > min(pad_width, pad_length):
         msg = (
             f"A {bump_diameter} µm bump does not fit in a "
@@ -167,12 +168,18 @@ def bump_transition(
         )
         raise ValueError(msg)
 
-    c = Component()
+    component = gf.Component()
     port_bottom = _add_tapered_pad(
-        c, cross_section, pad_width, pad_gap, pad_length, taper_length, mirror=False
+        component,
+        cross_section,
+        pad_width,
+        pad_gap,
+        pad_length,
+        taper_length,
+        mirror=False,
     )
     port_top = _add_tapered_pad(
-        c,
+        component,
         cross_section_top,
         pad_width,
         pad_gap,
@@ -182,15 +189,15 @@ def bump_transition(
     )
 
     bump = indium_bump(diameter=bump_diameter)
-    c << bump
+    component << bump
     y_ground = pad_width / 2 + pad_gap + ground_bump_distance
     xs = (
         np.arange(n_ground_bumps_per_side) - (n_ground_bumps_per_side - 1) / 2
     ) * ground_bump_pitch
     for x in xs:
         for y in (y_ground, -y_ground):
-            (c << bump).move((float(x), y))
+            (component << bump).move((float(x), y))
 
-    c.add_port(name="o1", port=port_bottom)
-    c.add_port(name="o2", port=port_top)
-    return c
+    component.add_port(name="o1", port=port_bottom, port_type="electrical")
+    component.add_port(name="o2", port=port_top, port_type="electrical")
+    return component

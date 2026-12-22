@@ -1,91 +1,84 @@
-"""Discover model bindings from schematics without evaluating layouts or models."""
+"""Register SAX models in the catalog without constructing layout geometry."""
 
 from __future__ import annotations
 
-import inspect
 import subprocess
 import sys
-from functools import partial
-from types import SimpleNamespace
-
-import pytest
 
 import qpdk
+import qpdk.models as models_module
+from qpdk import tech
+
+MODELS = models_module.models
 
 
-def _declared_layout(length: float = 10.0, *, start_with_bend: bool = False) -> None:
-    """Fail if registration tries to construct layout geometry."""
-    raise AssertionError(
-        f"Registration built a layout with {length=}, {start_with_bend=}"
-    )
+def test_declared_models_are_registered_in_the_catalog() -> None:
+    """Public SAX models map to the model functions exposed by the package."""
+    assert MODELS
+    assert set(MODELS) <= set(models_module.__all__)
+    for name in ("lc_resonator", "straight", "interdigital_capacitor"):
+        assert name in MODELS
+        assert MODELS[name] is getattr(models_module, name)
 
 
-def _declared_model(f: float = 5e9, length: float = 10.0) -> dict:
-    """Fail if registration tries to evaluate a SAX model."""
-    raise AssertionError(f"Registration evaluated a model with {f=}, {length=}")
+def test_non_sax_helpers_stay_out_of_the_catalog() -> None:
+    """Model helpers without a SAX S-parameter return stay out of the catalog."""
+    for name in ("JofetParameters", "meander_inductor_fullwave_model"):
+        assert hasattr(models_module, name)
+        assert name not in MODELS
 
 
-def test_schematic_declares_a_model_without_a_catalog_entry(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """A new declaration discovers its model and forwards partial model settings."""
-    descriptor = {
-        "language": "sax",
-        "name": "declared_model",
-        "module": __name__,
-        "qualname": "_declared_model",
-    }
-    factory = SimpleNamespace(
-        schematic_driven=lambda: True,
-        get_schematic=lambda **_kwargs: SimpleNamespace(info={"models": [descriptor]}),
-    )
-    monkeypatch.setattr(
-        qpdk,
-        "gf",
-        SimpleNamespace(
-            kcl=SimpleNamespace(
-                factories=SimpleNamespace(
-                    get_by_qualified_name=lambda _name: factory,
-                )
-            )
-        ),
-    )
-    cells = {
-        "declared": _declared_layout,
-        "preset": partial(_declared_layout, length=25.0, start_with_bend=True),
-    }
-    bindings = qpdk._schematic_model_bindings(cells)
-    registered = qpdk._register_sax_models({}, cells, bindings)
-
-    assert registered["declared"] is registered["declared_model"] is _declared_model
-    preset = registered["preset"]
-    assert isinstance(preset, partial)
-    assert preset.func is _declared_model
-    assert preset.keywords == {"length": 25.0}
-    assert inspect.signature(preset).parameters["length"].default == pytest.approx(25.0)
+def test_models_with_a_layout_cell_remain_registered() -> None:
+    """A layout cell and its analytical model share the catalog entry name."""
+    for name in ("straight", "interdigital_capacitor"):
+        assert name in qpdk.PDK.cells
+        assert name in MODELS
 
 
-def test_undeclared_cell_models_stay_in_the_analytical_catalog() -> None:
-    """Same-named analytical functions do not imply a supported layout boundary."""
-    catalog = {"unmodeled": _declared_model, "primitive": _declared_model}
-    registered = qpdk._register_sax_models(catalog, {"unmodeled": _declared_layout}, {})
-
-    assert registered == {"primitive": _declared_model}
-    assert catalog["unmodeled"] is _declared_model
+def test_pdk_exposes_connectivity() -> None:
+    """The native PDK carries the QPDK layer connectivity rules."""
+    connectivity = {tuple(rule) for rule in qpdk.PDK.connectivity}
+    assert connectivity == {tuple(rule) for rule in tech.LAYER_CONNECTIVITY}
+    assert ("M1_DRAW", "TSV", "M2_DRAW") in connectivity
 
 
-def test_import_does_not_construct_layout_geometry() -> None:
-    """PDK discovery must work before activation and leave the layout empty."""
+def test_pdk_exposes_routing_strategies() -> None:
+    """The native PDK exposes QPDK routing strategies by name."""
+    strategies = qpdk.PDK.get_routing_strategies()
+    assert set(strategies) == set(tech.routing_strategies)
+    for name in ("route_bundle_cpw", "route_bundle_sbend_cpw", "route_single_cpw"):
+        assert strategies[name] is tech.routing_strategies[name]
+
+
+def test_fresh_import_registers_native_and_sample_cells() -> None:
+    """A fresh import exposes native cells and test chips on the PDK."""
     subprocess.run(
         [
             sys.executable,
             "-c",
-            """from unittest.mock import patch
+            """import tempfile
+from pathlib import Path
+
 import gdsfactory as gf
-with patch.object(gf.Component, "__init__", side_effect=AssertionError("layout built")):
+
+with tempfile.TemporaryDirectory() as tmp:
+    gf.open_store(str(Path(tmp) / "store.gdsf"))
     import qpdk
-assert qpdk.PDK.models
-assert not list(gf.kcl.each_cell())
+
+    sample_names = (
+        "qubit_test_chip",
+        "flipmon_test_chip",
+        "gatemon_test_chip",
+        "tsv_flip_chip_test_chip",
+        "vortex_neck_test_chip",
+        "resonator_test_chip_yaml",
+        "resonator_test_chip_python",
+    )
+    for name in ("straight", "interdigital_capacitor", "double_pad_transmon"):
+        assert name in qpdk.PDK.cells, name
+    for name in sample_names:
+        assert name in qpdk.PDK.cells, name
+        assert getattr(qpdk.cells, name) is qpdk.PDK.cells[name], name
 """,
         ],
         check=True,
@@ -95,42 +88,46 @@ assert not list(gf.kcl.each_cell())
     )
 
 
-@pytest.mark.parametrize("is_alias", [False, True])
-def test_named_schematic_discovers_virtual_cells_and_aliases(
-    monkeypatch: pytest.MonkeyPatch,
-    is_alias: bool,
-) -> None:
-    """Named declarations cover factories without native schematic support."""
-    descriptor = {
-        "language": "sax",
-        "name": "declared_model",
-        "module": __name__,
-        "qualname": "_declared_model",
-    }
-    monkeypatch.setattr(
-        qpdk._schematic,
-        "declared_schematic",
-        lambda **_kwargs: SimpleNamespace(info={"models": [descriptor]}),
-        raising=False,
-    )
-    factory = SimpleNamespace(
-        schematic_driven=lambda: True,
-        get_schematic=lambda **_kwargs: SimpleNamespace(info={"models": []}),
-    )
-    monkeypatch.setattr(
-        qpdk,
-        "gf",
-        SimpleNamespace(
-            kcl=SimpleNamespace(
-                factories=SimpleNamespace(
-                    get_by_qualified_name=lambda _name: factory if is_alias else None,
-                )
-            )
-        ),
-    )
-    cell = partial(_declared_layout, length=10.0) if is_alias else _declared_layout
-    cells = {"declared": cell}
-    bindings = qpdk._schematic_model_bindings(cells)
-    registered = qpdk._register_sax_models({}, cells, bindings)
+def test_import_does_not_construct_layout_geometry() -> None:
+    """PDK discovery must work before activation and leave the layout empty."""
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            """import tempfile
+from pathlib import Path
+from unittest.mock import patch
 
-    assert registered["declared"] is registered["declared_model"] is _declared_model
+import gdsfactory as gf
+import gdsfactory.component
+from gdsfactory import _session
+
+
+class _NoLayout:
+    '''Fail if a module constructs layout geometry during import.'''
+
+    def __init__(self, *args, **kwargs):
+        '''Raise when layout geometry is constructed.'''
+        raise AssertionError("layout built")
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    gf.open_store(str(Path(tmp) / "store.gdsf"))
+    with (
+        patch.object(gf, "Component", _NoLayout),
+        patch.object(gdsfactory.component, "Component", _NoLayout),
+    ):
+        import qpdk
+        import qpdk.models
+
+    assert qpdk.models.models
+    cells = [name for name, kind in gf.definitions() if kind == "cell"]
+    assert cells
+    assert all(_session._store().realization_count(name) == 0 for name in cells)
+""",
+        ],
+        check=True,
+        shell=False,
+        capture_output=True,
+        text=True,
+    )

@@ -54,6 +54,7 @@ noted otherwise.  Frequency is in **Hz**.
 """
 
 from functools import cache, partial
+from typing import Any
 
 import gdsfactory as gf
 import jax
@@ -72,7 +73,13 @@ from sax.models.rf import (
     transmission_line_s_params,
 )
 
-from qpdk.tech import LAYER_STACK, get_etch_section, get_layer_material_properties
+from qpdk.tech import (
+    LAYER_STACK,
+    _resolve_cross_section,
+    coplanar_waveguide,
+    get_etch_section,
+    get_layer_material_properties,
+)
 
 __all__ = [
     "cbcpw_parameters",
@@ -183,6 +190,76 @@ def get_cpw_substrate_params() -> tuple[float, float, float, float]:
     return h, t, ep_r, tand
 
 
+def _normalize_layer(value: Any) -> Any:
+    """Return a serialized numeric layer spec as an integer tuple."""
+    if not isinstance(value, (list, tuple)) or len(value) != 2:
+        return value
+    items = [_plain_setting(item) for item in value]
+    if all(
+        isinstance(item, (int, float))
+        and not isinstance(item, bool)
+        and float(item).is_integer()
+        for item in items
+    ):
+        return (int(items[0]), int(items[1]))
+    return items
+
+
+def _plain_setting(value: Any) -> Any:
+    """Convert array-like values in a SAX-forwarded setting back to Python."""
+    if isinstance(value, dict):
+        result = {}
+        for key, item in value.items():
+            plain = _plain_setting(item)
+            if isinstance(key, str) and (key == "layer" or key.endswith("_layer")):
+                plain = _normalize_layer(plain)
+            result[key] = plain
+        return result
+    if isinstance(value, (list, tuple)):
+        return [_plain_setting(item) for item in value]
+    if hasattr(value, "tolist") and callable(value.tolist):
+        return _plain_setting(value.tolist())
+    return value
+
+
+def _integral(value: Any) -> Any:
+    """Return integral numbers in a nested setting as ints."""
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    if isinstance(value, (list, tuple)):
+        return [_integral(item) for item in value]
+    return value
+
+
+def _normalize_builtin_reference(spec: dict[str, Any]) -> dict[str, Any]:
+    """Restore database-unit integer fields of serialized inline profiles."""
+    if (
+        spec.get("kind") == "cross_section"
+        and spec.get("definition") == "gdsf.builtin.cross_section"
+    ):
+        params = spec.get("params")
+        if not isinstance(params, dict):
+            return spec
+        normalized = dict(spec)
+        normalized_params = dict(params)
+        for key in ("bands", "core_bands", "radius_min", "simplify"):
+            if key in normalized_params:
+                normalized_params[key] = _integral(normalized_params[key])
+        normalized["params"] = normalized_params
+        return normalized
+    if spec.get("kind") == "literal":
+        normalized = dict(spec)
+        for key in ("bands", "core_bands", "radius_min", "simplify"):
+            if key in normalized:
+                normalized[key] = _integral(normalized[key])
+        return normalized
+    return spec
+
+
 def get_cpw_dimensions(
     cross_section: CrossSectionSpec, **kwargs
 ) -> tuple[float, float]:
@@ -199,12 +276,17 @@ def get_cpw_dimensions(
         ValueError: If the conductor width or etch gap is not positive, or if
             no etch section is found.
     """
-    # Make sure a PDK is activated
-    # TODO(Python 3.15): `lazy from qpdk import PDK` (PEP 810) at module scope breaks the cycle.
-    from qpdk import PDK  # ruff: ignore[import-outside-top-level]
-
-    PDK.activate()
-    xs = gf.get_cross_section(cross_section, **kwargs)
+    if isinstance(cross_section, dict):
+        cross_section = _normalize_builtin_reference(_plain_setting(cross_section))
+    if isinstance(cross_section, str) and cross_section in {
+        "cpw",
+        "coplanar_waveguide",
+    }:
+        cross_section = coplanar_waveguide()
+    if kwargs:
+        xs = gf.get_cross_section(cross_section, **kwargs)
+    else:
+        xs = _resolve_cross_section(cross_section)
 
     width = xs.width
     if not width > 0:
@@ -213,8 +295,7 @@ def get_cpw_dimensions(
             "CPW conductor width must be positive."
         )
         raise ValueError(msg)
-    etch_section = get_etch_section(xs)
-    etch_gap = etch_section.width
+    etch_gap = get_etch_section(xs).width
     if not etch_gap > 0:
         msg = (
             f"Cross-section '{xs.name}' has non-positive etch gap {etch_gap}. "

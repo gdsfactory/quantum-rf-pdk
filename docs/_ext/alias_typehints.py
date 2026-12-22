@@ -39,6 +39,7 @@ text into working links:
 
 from __future__ import annotations
 
+import collections.abc
 import importlib
 import inspect
 import re
@@ -55,11 +56,21 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-#: Modules whose public names are scanned for type aliases.
-DEFAULT_ALIAS_MODULES = ("sax", "gdsfactory.typings", "jax.typing", "numpy.typing")
+#: Modules whose public names are scanned for type aliases. ``gdsfactory`` comes
+#: before ``gdsfactory.typings`` so its top-level re-exports win.
+DEFAULT_ALIAS_MODULES = (
+    "sax",
+    "gdsfactory",
+    "gdsfactory.typings",
+    "jax.typing",
+    "numpy.typing",
+)
 
-#: An expansion is only worth replacing if it is actually longer and composite.
+#: An expansion is only worth replacing if the replacement is this much shorter.
 _MIN_GAIN = 4
+
+#: Standard-library callables that render without their defining module.
+_SHORT_STDLIB_ALIASES = ("Callable", "Mapping", "Sequence")
 
 
 def _public_names(module: Any) -> list[str]:
@@ -69,12 +80,8 @@ def _public_names(module: Any) -> list[str]:
 
 
 def _is_alias(obj: Any) -> bool:
-    """Whether ``obj`` looks like a type alias rather than a value or a class."""
-    if obj is None or inspect.ismodule(obj) or inspect.isroutine(obj):
-        return False
-    # Real classes document themselves fine; it is the composite aliases
-    # (unions, Annotated, parameterised generics) that need shortening.
-    return not inspect.isclass(obj)
+    """Whether ``obj`` has a type-like name worth shortening in annotations."""
+    return not (obj is None or inspect.ismodule(obj) or inspect.isroutine(obj))
 
 
 class AliasTable:
@@ -82,7 +89,7 @@ class AliasTable:
 
     def __init__(self) -> None:
         """Start empty; ``add`` fills both lookups."""
-        #: ``"<full expansion>" -> "~module.Alias"``
+        #: ``"<full expansion>" -> "~module.Alias"`` (or a bare stdlib name)
         self.exact: dict[str, str] = {}
         #: ``({"member", ...}, "~module.Alias")`` for aliases that are unions.
         #: Python flattens and reorders nested unions, so ``float | ArrayLike``
@@ -109,6 +116,9 @@ class AliasTable:
 def _build_alias_map(modules: tuple[str, ...]) -> AliasTable:
     """Collect the type aliases exported by ``modules``."""
     aliases = AliasTable()
+    for name in _SHORT_STDLIB_ALIASES:
+        expansion = stringify_annotation(getattr(collections.abc, name), "smart")
+        aliases.add(expansion, name)
     for module_name in modules:
         try:
             module = importlib.import_module(module_name)
@@ -121,13 +131,18 @@ def _build_alias_map(modules: tuple[str, ...]) -> AliasTable:
             if not _is_alias(obj):
                 continue
             expansion = stringify_annotation(obj, "smart")
-            if ("[" not in expansion and "|" not in expansion) or len(expansion) < len(
-                name
-            ) + _MIN_GAIN:
+            alias = f"~{module_name}.{name}"
+            if len(expansion) < len(alias) + _MIN_GAIN:
+                continue
+            if (
+                "[" not in expansion
+                and "|" not in expansion
+                and len(expansion) < len(name) + _MIN_GAIN
+            ):
                 continue
             # ``~`` is Sphinx's "show only the last component" marker, matching
             # how it renders aliases it already knows how to name.
-            aliases.add(expansion, f"~{module_name}.{name}")
+            aliases.add(expansion, alias)
     return aliases
 
 

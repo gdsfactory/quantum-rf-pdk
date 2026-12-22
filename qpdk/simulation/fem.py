@@ -1,46 +1,139 @@
 """Volumetric-FEM helpers for qpdk layouts.
 
-Converts the PDK's subtractive etch masks into the explicit conductor and
+Converts the PDK's subtractive etch masks into explicit conductor and
 dielectric regions that full-wave 3-D solvers (Palace through gsim, Meep, ...)
-expect, and provides the matching layer stacks. Install gsim with the ``palace``
-dependency group on Python 3.12. Functions that need it import it lazily.
+expect, and provides the matching layer stacks. The layer-stack helpers need
+the optional gsim package and import it lazily, so callers must have gsim
+installed.
 """
 
 from __future__ import annotations
 
+import importlib
 from collections.abc import Collection
 from typing import Any, Literal
 
 import gdsfactory as gf
-import klayout.db as kdb
-from kfactory.layer import LayerEnum
 
-from qpdk.tech import CHIP_LAYERS, LAYER, NON_METADATA_LAYERS, Chip, material_properties
+from qpdk.tech import LAYER, _resolve_layer, material_properties
 
 __all__ = [
     "FEM_LAYERS",
     "FLIP_CHIP_FEM_LAYERS",
     "TSV_FEM_LAYERS",
+    "align_junction_port",
     "flip_chip_stack",
     "single_chip_stack",
     "to_fem_regions",
     "to_flip_chip_regions",
     "to_tsv_regions",
     "tsv_stack",
+    "verify_lumped_port_sheet",
 ]
 
-# Layer numbering understood by gsim's Palace and Meep workflows: dielectric
-# substrate, zero-thickness conductor sheet, and the vacuum above the chip.
-# The GDS numbers come from the unused simulation-only block, next to
-# SIM_AREA (98,0) / SIM_ONLY (99,0): they must not collide with real mask
-# layers (M1_DRAW is (1,0), M2_DRAW (2,0), ...), or the PDK's own
-# additive-metal pass would destroy a written-back FEM component and any
-# GDS round-trip would show dielectric as metal.
 FEM_LAYERS = {"SUBSTRATE": (91, 0), "SUPERCONDUCTOR": (92, 0), "VACUUM": (93, 0)}
 
 
+_NON_METADATA_LAYER_NAMES = (
+    "M1_DRAW",
+    "M1_ETCH",
+    "M2_DRAW",
+    "M2_ETCH",
+    "MB_DRAW",
+    "MB_ETCH",
+    "MB2_DRAW",
+    "MB2_ETCH",
+    "AB_DRAW",
+    "AB_VIA",
+    "VG_TOP",
+    "VG_SAC",
+    "JJ_AREA",
+    "JJ_PATCH",
+    "CNT_CONTACT",
+    "TOP_GATE",
+    "HBN",
+    "CNT",
+    "GRAPHENE",
+    "GRAPHENE_CONTACT",
+    "IND",
+    "TSV",
+    "TSV2",
+    "DICE",
+    "ALN_TOP",
+    "ALN_BOT",
+    "NbTiN",
+)
+
+
+def _layer_tuple(layer: Any) -> tuple[int, int]:
+    """Resolve a layer specification to a GDS layer and datatype pair."""
+    return _resolve_layer(layer)
+
+
+def _open_ring(points: Any) -> list[tuple[float, float]]:
+    """Return polygon vertices without a repeated closing point."""
+    vertices = [(float(point[0]), float(point[1])) for point in points]
+    if len(vertices) > 1 and vertices[0] == vertices[-1]:
+        vertices.pop()
+    return vertices
+
+
+def _layer_polygons(
+    component: gf.Component, layer: tuple[int, int], *, merge: bool = False
+) -> list[Any]:
+    """Return a component's flattened polygons on one layer."""
+    return component.get_polygons(merge=merge, by="tuple", layers=[layer]).get(
+        layer, []
+    )
+
+
+def _layer_component(component: gf.Component, layer: tuple[int, int]) -> gf.Component:
+    """Return a flat component holding one layer's polygons."""
+    result = gf.Component()
+    for polygon in _layer_polygons(component, layer):
+        result.add_polygon(_open_ring(polygon), layer=layer)
+    return result
+
+
+def _add_polygons(
+    target: gf.Component, layer: tuple[int, int], polygons: list[Any]
+) -> None:
+    """Add open-ring copies of polygons to one layer of a component."""
+    for polygon in polygons:
+        target.add_polygon(_open_ring(polygon), layer=layer)
+
+
+def _subtractive_conductor(
+    component: gf.Component,
+    sim: gf.Component,
+    sim_layer: tuple[int, int],
+    etch_layer: tuple[int, int],
+    draw_layer: tuple[int, int],
+    conductor_layer: tuple[int, int],
+) -> gf.Component:
+    """Return ``SIM_AREA - (ETCH - DRAW)`` as a component on one layer."""
+    etch = _layer_component(component, etch_layer)
+    draw = _layer_component(component, draw_layer)
+    etched = gf.boolean(
+        etch,
+        draw,
+        operation="not",
+        layer=etch_layer,
+        layer1=etch_layer,
+        layer2=draw_layer,
+    )
+    return gf.boolean(
+        sim,
+        etched,
+        operation="not",
+        layer=conductor_layer,
+        layer1=sim_layer,
+        layer2=etch_layer,
+    )
+
+
 def _reject_unsupported_layers(
-    component: gf.Component, supported: Collection[LayerEnum]
+    component: gf.Component, supported: Collection[tuple[int, int]]
 ) -> None:
     """Reject fabrication masks that would be silently lost by conversion.
 
@@ -48,24 +141,14 @@ def _reject_unsupported_layers(
         ValueError: If an unsupported fabrication layer carries polygons.
     """
     unsupported = {
-        tuple(layer): str(layer)
-        for layer in NON_METADATA_LAYERS
-        if layer not in supported
+        _layer_tuple(getattr(LAYER, name)): name
+        for name in _NON_METADATA_LAYER_NAMES
+        if _layer_tuple(getattr(LAYER, name)) not in supported
     }
-    layout = component.kdb_cell.layout()
-    present = []
-    for index in layout.layer_indices():
-        info = layout.get_info(index)
-        spec = (info.layer, info.datatype)
-        if (
-            spec in unsupported
-            and not kdb.Region(component.kdb_cell.begin_shapes_rec(index)).is_empty()
-        ):
-            present.append(unsupported[spec])
+    polygons = component.get_polygons(merge=False, by="tuple")
+    present = sorted(name for layer, name in unsupported.items() if polygons.get(layer))
     if present:
-        raise ValueError(
-            f"FEM conversion does not model fabrication layers {sorted(present)}"
-        )
+        raise ValueError(f"FEM conversion does not model fabrication layers {present}")
 
 
 def to_fem_regions(component: gf.Component) -> gf.Component:
@@ -75,58 +158,307 @@ def to_fem_regions(component: gf.Component) -> gf.Component:
     removed and additive shapes on ``M1_DRAW`` punch through the etch mask
     (the conductor is ``SIM_AREA - (M1_ETCH - M1_DRAW)``), matching
     ``get_layer_stack()``'s M1 definition. The conductor, substrate and
-    vacuum regions are copied onto the layer numbering of
-    :data:`FEM_LAYERS`, with the zero-thickness conductor later becoming a
-    perfect-electric-conductor boundary in the solver. Junction masks are
-    omitted because lumped ports represent them. Other fabrication layers
-    outside M1 are rejected.
+    vacuum regions are copied onto the layer numbering of :data:`FEM_LAYERS`,
+    with the zero-thickness conductor later becoming a perfect-electric-
+    conductor boundary in the solver. Junction masks are omitted because
+    lumped ports represent them. Other fabrication layers outside M1 are
+    rejected.
 
     Args:
         component: Layout with a ``SIM_AREA`` layer and simulation ports.
 
     Returns:
         Component carrying the ``SUBSTRATE``, ``SUPERCONDUCTOR`` and
-        ``VACUUM`` regions plus the input ports.
+        ``VACUUM`` regions plus the input ports. The result is flat and holds
+        no child references.
 
     Raises:
         ValueError: If unsupported fabrication layers are present, or the
-            component carries no ``SIM_AREA`` shapes or the
-            simulation area is fully etched away, either of which would
-            silently produce an empty FEM model.
+            component carries no ``SIM_AREA`` shapes or the simulation area is
+            fully etched away, either of which would silently produce an empty
+            FEM model.
     """
+    sim_layer = _layer_tuple(LAYER.SIM_AREA)
+    etch_layer = _layer_tuple(LAYER.M1_ETCH)
+    draw_layer = _layer_tuple(LAYER.M1_DRAW)
+    conductor_layer = FEM_LAYERS["SUPERCONDUCTOR"]
     _reject_unsupported_layers(
-        component, {LAYER.M1_DRAW, LAYER.M1_ETCH, LAYER.JJ_AREA, LAYER.JJ_PATCH}
+        component,
+        {
+            draw_layer,
+            etch_layer,
+            _layer_tuple(LAYER.JJ_AREA),
+            _layer_tuple(LAYER.JJ_PATCH),
+        },
     )
-    layout = component.kdb_cell.layout()
-    sim_region = kdb.Region(
-        component.kdb_cell.begin_shapes_rec(layout.layer(*LAYER.SIM_AREA))
-    )
-    etch_region = kdb.Region(
-        component.kdb_cell.begin_shapes_rec(layout.layer(*LAYER.M1_ETCH))
-    )
-    draw_region = kdb.Region(
-        component.kdb_cell.begin_shapes_rec(layout.layer(*LAYER.M1_DRAW))
-    )
-    conductor_region = sim_region - (etch_region - draw_region)
-
-    if sim_region.is_empty():
+    sim_polygons = _layer_polygons(component, sim_layer, merge=True)
+    if not sim_polygons:
         msg = "no SIM_AREA layer in the component; the FEM model would be empty"
         raise ValueError(msg)
-    if conductor_region.is_empty():
+
+    sim = _layer_component(component, sim_layer)
+    conductor = _subtractive_conductor(
+        component,
+        sim,
+        sim_layer,
+        etch_layer,
+        draw_layer,
+        conductor_layer,
+    )
+    conductor_polygons = _layer_polygons(conductor, conductor_layer, merge=True)
+    if not conductor_polygons or conductor.area(conductor_layer) <= 0:
         msg = "SIM_AREA is fully etched away; the FEM conductor would be empty"
         raise ValueError(msg)
 
-    etched = gf.Component(kcl=component.kcl)
-    el = etched.kdb_cell.layout()
-    for name, region in [
-        ("SUPERCONDUCTOR", conductor_region),
-        ("SUBSTRATE", sim_region),
-        ("VACUUM", sim_region),
-    ]:
-        etched.kdb_cell.shapes(el.layer(*FEM_LAYERS[name])).insert(region)
+    regions = gf.Component()
+    _add_polygons(regions, conductor_layer, conductor_polygons)
+    for name in ("SUBSTRATE", "VACUUM"):
+        _add_polygons(regions, FEM_LAYERS[name], sim_polygons)
     for port in component.ports:
-        etched.add_port(name=port.name, port=port)
-    return etched
+        regions.add_port(name=port.name, port=port)
+    return regions
+
+
+def _dbu(regions: gf.Component) -> float:
+    """Return the database unit of a conversion component in micrometres."""
+    return float(regions.kcl.dbu)
+
+
+def _conductor_region(regions: gf.Component) -> Any:
+    """Return the merged positive conductor as a KLayout region."""
+    import klayout.db as kdb
+
+    layer = _layer_tuple(FEM_LAYERS["SUPERCONDUCTOR"])
+    dbu = _dbu(regions)
+    region = kdb.Region()
+    for polygon in _layer_polygons(regions, layer):
+        points = [
+            kdb.Point(round(float(x) / dbu), round(float(y) / dbu))
+            for x, y in _open_ring(polygon)
+        ]
+        if len(points) >= 3:
+            region.insert(kdb.Polygon(points))
+    return region.merged()
+
+
+def _along_x(orientation: float) -> bool:
+    """Return whether gsim lays an in-plane lumped port sheet along x."""
+    angle = orientation % 360
+    return not (45 <= angle < 135 or 225 <= angle < 315)
+
+
+def _off_axis(port: str, orientation: float) -> str | None:
+    """Return why a lumped port sheet would not lie along the x or y axis."""
+    if orientation % 90:
+        return (
+            f"port {port!r} is at {orientation:g}°, but must be axis-aligned "
+            "because gsim snaps an in-plane lumped port sheet to the x or y axis"
+        )
+    return None
+
+
+def _check_sheet(
+    regions: gf.Component,
+    port: str,
+    center: tuple[float, float],
+    orientation: float,
+    width: float,
+    length: float,
+) -> str | None:
+    """Return why a lumped port sheet given explicitly is invalid, if it is."""
+    import klayout.db as kdb
+
+    if reason := _off_axis(port, orientation):
+        return reason
+    half_length, half_width = length / 2, width / 2
+    along_x = _along_x(orientation)
+    if not along_x:
+        half_length, half_width = half_width, half_length
+    x, y = center
+    dbu = _dbu(regions)
+    box = kdb.DBox(
+        x - half_length, y - half_width, x + half_length, y + half_width
+    ).to_itype(dbu)
+    metal = _conductor_region(regions)
+    # An odd-dbu gap leaves one end of the sheet one dbu onto a pad.
+    core = box.enlarged(kdb.Vector(-1, 0) if along_x else kdb.Vector(0, -1))
+    if not (kdb.Region(core) & metal).is_empty():
+        return (
+            f"lumped port {port!r} sheet ({length} µm long) overlaps conductor, "
+            "so the mesh loses PEC coverage under it"
+        )
+    if along_x:
+        ends = (
+            kdb.Box(box.left, box.bottom, box.left + 1, box.top),
+            kdb.Box(box.right - 1, box.bottom, box.right, box.top),
+        )
+    else:
+        ends = (
+            kdb.Box(box.left, box.bottom, box.right, box.bottom + 1),
+            kdb.Box(box.left, box.top - 1, box.right, box.top),
+        )
+    # Touching counts as contact; metal a dbu beyond an end does not.
+    first, second = (metal.interacting(kdb.Region(end)) for end in ends)
+    if first.count() != 1 or second.count() != 1 or not (first & second).is_empty():
+        return (
+            f"lumped port {port!r} sheet ({length} µm long) does not run "
+            "from one conductor to another, so it drives nothing"
+        )
+    return None
+
+
+def verify_lumped_port_sheet(
+    regions: gf.Component, port: str, length: float, width: float | None = None
+) -> None:
+    """Check that an in-plane lumped port sheet bridges two conductors.
+
+    gsim draws an in-plane lumped port as a sheet centred on the port,
+    ``length`` along its orientation and ``width`` across it. The sheet has to
+    end on two separate conductors without covering either. A sheet that runs
+    over the pads removes PEC coverage from the overlap in the mesh, and a
+    sheet that misses a pad drives nothing. Palace solves both without
+    complaint, and the junction mode it returns no longer tracks the junction
+    inductance.
+
+    Args:
+        regions: Positive-metal layout from
+            :func:`~qpdk.simulation.to_fem_regions`.
+        port: Name of the port the sheet is built on.
+        length: Sheet extent along the port orientation in µm, as passed to
+            gsim's ``add_port``.
+        width: Sheet extent across the port orientation in µm, as passed to
+            gsim's ``add_port``. Defaults to the port width.
+
+    Raises:
+        ValueError: If the port is not axis-aligned, the sheet overlaps
+            conductor by more than one database unit at either end, or its two
+            ends do not each touch one conductor, a different one at each end.
+    """
+    p = regions.ports[port]
+    width = p.width if width is None else width
+    if reason := _check_sheet(regions, port, p.center, p.orientation, width, length):
+        raise ValueError(reason)
+
+
+def align_junction_port(
+    regions: gf.Component, port: str = "junction", width: float | None = None
+) -> float:
+    """Turn a junction placement marker into a lumped port across the pad gap.
+
+    A qubit cell's ``junction`` port is a placement marker pointing along the
+    junction wire, perpendicular to the pad-to-pad axis. A lumped port has to
+    bridge pad to pad, so this rotates the port by 90°, measures the gap from
+    the conductor along the rotated axis and moves the port to the midpoint of
+    the gap on that axis. Its offset perpendicular to that axis and its width
+    are kept. A gap of an odd number of database units is lengthened by one
+    unit so the centre stays on the grid, and the sheet then ends one unit
+    onto a pad. Pass the returned length to gsim's ``add_port``. The length is
+    stored in the port's ``info["lumped_port_length"]`` with the width in
+    ``info["lumped_port_width"]``, and a repeat call with the same width
+    returns it unchanged. The port is only modified once the sheet passes
+    :func:`verify_lumped_port_sheet`.
+
+    This holds for the two-pad transmons, such as
+    :func:`~qpdk.cells.double_pad_transmon_with_bbox`. The ``xmon_transmon``
+    and ``unimon`` markers already point across their junction gap, so the
+    rotated sheet fails the check and this raises.
+
+    Args:
+        regions: Positive-metal layout from :func:`~qpdk.simulation.to_fem_regions`.
+            Its port is modified in place.
+        port: Name of the junction placement port.
+        width: Sheet width in µm, as passed to gsim's ``add_port``. Defaults
+            to the port width.
+
+    Returns:
+        The sheet length along the rotated port, in µm.
+
+    Raises:
+        ValueError: If the port is not axis-aligned, does not sit in a gap
+            between conductors along its rotated axis, was already aligned for
+            a different width, or the resulting sheet fails
+            :func:`verify_lumped_port_sheet`.
+    """
+    import klayout.db as kdb
+
+    p = regions.ports[port]
+    width = p.width if width is None else width
+    if "lumped_port_length" in p.info:
+        if width != p.info["lumped_port_width"]:
+            aligned_width = float(p.info["lumped_port_width"])
+            msg = (
+                f"port {port!r} was aligned for a {aligned_width:g} µm "
+                f"wide sheet, not {float(width):g} µm"
+            )
+            raise ValueError(msg)
+        length = float(p.info["lumped_port_length"])
+        verify_lumped_port_sheet(regions, port, length, width)
+        return length
+    if reason := _off_axis(port, p.orientation):
+        raise ValueError(reason)
+    orientation = (p.orientation + 90.0) % 360.0
+    along_x = _along_x(orientation)
+    dbu = _dbu(regions)
+    x, y = (round(v / dbu) for v in p.center)
+    half_width = round(width / dbu / 2)
+    metal = _conductor_region(regions)
+    bounds = metal.bbox()
+
+    def _strip(lo: int, hi: int) -> Any:
+        """Return the conductor under a sheet-wide strip from ``lo`` to ``hi``."""
+        if along_x:
+            return metal & kdb.Region(kdb.Box(lo, y - half_width, hi, y + half_width))
+        return metal & kdb.Region(kdb.Box(x - half_width, lo, x + half_width, hi))
+
+    if along_x:
+        below, above = _strip(bounds.left, x), _strip(x, bounds.right)
+    else:
+        below, above = _strip(bounds.bottom, y), _strip(y, bounds.top)
+    msg = (
+        f"port {port!r} does not sit in a gap between conductors along its rotated axis"
+    )
+    if below.is_empty() or above.is_empty():
+        raise ValueError(msg)
+    start = below.bbox().right if along_x else below.bbox().top
+    end = above.bbox().left if along_x else above.bbox().bottom
+    if end <= start:
+        raise ValueError(msg)
+    gap = end - start
+    gap += gap % 2
+    mid = (start + gap // 2) * dbu
+    center = (mid, y * dbu) if along_x else (x * dbu, mid)
+    length = gap * dbu
+    if reason := _check_sheet(regions, port, center, orientation, width, length):
+        raise ValueError(reason)
+    info = {
+        **p.info,
+        "lumped_port_length": length,
+        "lumped_port_width": width,
+    }
+    updated = gf.Port(
+        name=p.name,
+        port=p,
+        center=center,
+        orientation=orientation,
+        info=info,
+    )
+    others = [other for other in regions.ports if other.name != port]
+    regions.clear_ports()
+    for other in others:
+        regions.add_port(name=other.name, port=other)
+    regions.add_port(name=updated.name, port=updated)
+    return length
+
+
+def _gsim_stack_types() -> tuple[Any, Any, Any]:
+    """Import gsim's layer stack classes and material database lazily."""
+    stack_module = importlib.import_module("gsim.common.stack")
+    materials_module = importlib.import_module("gsim.common.stack.materials")
+    return (
+        stack_module.Layer,
+        stack_module.LayerStack,
+        materials_module.MATERIALS_DB,
+    )
 
 
 def single_chip_stack(
@@ -146,11 +478,9 @@ def single_chip_stack(
         vacuum_thickness: Air height above the chip in μm.
 
     Returns:
-        A ``gsim.common.stack.LayerStack`` (requires the ``palace``
-        dependency group on Python 3.12).
+        A ``gsim.common.stack.LayerStack`` (requires gsim).
     """
-    from gsim.common.stack import Layer, LayerStack
-    from gsim.common.stack.materials import MATERIALS_DB
+    Layer, LayerStack, materials_db = _gsim_stack_types()
 
     silicon = material_properties["Si"]
     stack = LayerStack(pdk_name="qpdk")
@@ -187,14 +517,11 @@ def single_chip_stack(
             "loss_tangent": silicon["loss_tangent"],
         },
         "qpdk-niobium": {"permittivity": 1.0},
-        "vacuum": MATERIALS_DB["vacuum"].to_dict(),
+        "vacuum": materials_db["vacuum"].to_dict(),
     }
     return stack
 
 
-# Layer numbering for two-chip (flip-chip) models: the bottom chip sits below
-# the inter-chip gap, the top chip is flipped so its metal faces down. Keep
-# these outside the mask and label layer numbers.
 FLIP_CHIP_FEM_LAYERS = {
     "SUBSTRATE": (114, 0),
     "M1": (115, 0),
@@ -203,103 +530,6 @@ FLIP_CHIP_FEM_LAYERS = {
     "M2": (118, 0),
     "SUBSTRATE_TOP": (119, 0),
 }
-
-
-def to_flip_chip_regions(component: gf.Component) -> gf.Component:
-    """Convert a two-metal-layer qpdk layout into explicit flip-chip regions.
-
-    Both metal levels follow the same subtractive convention as
-    :func:`to_fem_regions` (conductor is ``SIM_AREA - (ETCH - DRAW)``, per
-    ``LAYER_STACK_FLIP_CHIP``), and the indium bump layer is copied to its
-    own region. The regions land on the layer numbering of
-    :data:`FLIP_CHIP_FEM_LAYERS`: two substrate slabs, two zero-thickness
-    metal sheets, the vacuum gap, and the bumps. Junction masks are omitted
-    because lumped ports represent them. Other fabrication layers are rejected.
-
-    Args:
-        component: Flip-chip layout with a ``SIM_AREA`` layer, M1/M2 metal
-            and ``IND`` bump shapes, plus simulation ports.
-
-    Returns:
-        Component carrying the flip-chip regions plus the input ports.
-
-    Raises:
-        ValueError: If unsupported fabrication layers are present, the
-            component carries no ``SIM_AREA`` shapes, a metal
-            level has neither etch nor draw shapes (which the subtractive
-            convention would turn into a solid metal plane shorting the
-            model), is fully etched away, or there are no indium bumps to
-            connect the two chips.
-    """
-    _reject_unsupported_layers(
-        component,
-        {
-            LAYER.M1_DRAW,
-            LAYER.M1_ETCH,
-            LAYER.M2_DRAW,
-            LAYER.M2_ETCH,
-            LAYER.IND,
-            LAYER.JJ_AREA,
-            LAYER.JJ_PATCH,
-        },
-    )
-    layout = component.kdb_cell.layout()
-    sim_region = kdb.Region(
-        component.kdb_cell.begin_shapes_rec(layout.layer(*LAYER.SIM_AREA))
-    )
-    if sim_region.is_empty():
-        msg = "no SIM_AREA layer in the component; the FEM model would be empty"
-        raise ValueError(msg)
-
-    def _level_conductor(
-        etch: tuple[int, int], draw: tuple[int, int], name: str
-    ) -> kdb.Region:
-        """Conductor = SIM_AREA - ETCH + DRAW for one metal level."""
-        etch_region = kdb.Region(
-            component.kdb_cell.begin_shapes_rec(layout.layer(*etch))
-        )
-        draw_region = kdb.Region(
-            component.kdb_cell.begin_shapes_rec(layout.layer(*draw))
-        )
-        if etch_region.is_empty() and draw_region.is_empty():
-            # A level with no etch and no draw shapes would degenerate to a
-            # solid metal plane, silently shorting the model.
-            msg = (
-                f"metal level {name} has neither etch nor draw shapes;"
-                " the subtractive convention would make it a solid plane"
-            )
-            raise ValueError(msg)
-        conductor = ((sim_region - etch_region) | (draw_region & sim_region)).merged()
-        if conductor.is_empty():
-            raise ValueError(f"metal level {name} is fully etched away")
-        return conductor
-
-    m1_region = _level_conductor(LAYER.M1_ETCH, LAYER.M1_DRAW, "M1")
-    m2_region = _level_conductor(LAYER.M2_ETCH, LAYER.M2_DRAW, "M2")
-    # Bumps outside the simulation area would poke into empty space and
-    # grow the model bounding box, so clip them to it.
-    bump_region = (
-        kdb.Region(component.kdb_cell.begin_shapes_rec(layout.layer(*LAYER.IND)))
-        & sim_region
-    ).merged()
-    if bump_region.is_empty():
-        msg = "no indium bumps in the component; the two chips would not connect"
-        raise ValueError(msg)
-
-    regions = gf.Component(kcl=component.kcl)
-    rl = regions.kdb_cell.layout()
-    for name, region in [
-        ("SUBSTRATE", sim_region),
-        ("M1", m1_region),
-        ("VACUUM", sim_region),
-        ("BUMP", bump_region),
-        ("M2", m2_region),
-        ("SUBSTRATE_TOP", sim_region),
-    ]:
-        regions.kdb_cell.shapes(rl.layer(*FLIP_CHIP_FEM_LAYERS[name])).insert(region)
-    for port in component.ports:
-        regions.add_port(name=port.name, port=port)
-    return regions
 
 
 def flip_chip_stack(
@@ -319,11 +549,9 @@ def flip_chip_stack(
         bump_thickness: Gap height between the chips (bump height) in μm.
 
     Returns:
-        A ``gsim.common.stack.LayerStack`` (requires the ``palace``
-        dependency group on Python 3.12).
+        A ``gsim.common.stack.LayerStack`` (requires gsim).
     """
-    from gsim.common.stack import Layer, LayerStack
-    from gsim.common.stack.materials import MATERIALS_DB
+    Layer, LayerStack, materials_db = _gsim_stack_types()
 
     silicon = material_properties["Si"]
     stack = LayerStack(pdk_name="qpdk")
@@ -391,17 +619,11 @@ def flip_chip_stack(
         # via to a 2-D PEC sheet at its base, which no longer bridges the
         # two conductor planes.
         "qpdk-indium": {"conductivity": 1.16e7},
-        "vacuum": MATERIALS_DB["vacuum"].to_dict(),
+        "vacuum": materials_db["vacuum"].to_dict(),
     }
     return stack
 
 
-# Layer numbering for single-chip models with metal on both faces joined by
-# through-silicon vias: M1 on the front face, MB on the back face, and the
-# vias through the substrate between them. The numbers continue the
-# simulation-only block after FLIP_CHIP_FEM_LAYERS. For the flip-chip top chip
-# (``to_tsv_regions(..., chip="top")``) M1 holds its front metal M2 and MB its
-# backside metal MB2.
 TSV_FEM_LAYERS = {
     "VACUUM_BOTTOM": (108, 0),  # air below the chip
     "MB": (109, 0),  # backside metal (zero-thickness PEC)
@@ -412,104 +634,246 @@ TSV_FEM_LAYERS = {
 }
 
 
-def _conductor_region(
+Chip = Literal["bottom", "top"]
+
+_CHIP_LAYERS: dict[Chip, tuple[tuple[str, Any, Any], tuple[str, Any, Any]]] = {
+    "bottom": (
+        ("M1", LAYER.M1_ETCH, LAYER.M1_DRAW),
+        ("MB", LAYER.MB_ETCH, LAYER.MB_DRAW),
+    ),
+    "top": (
+        ("M2", LAYER.M2_ETCH, LAYER.M2_DRAW),
+        ("MB2", LAYER.MB2_ETCH, LAYER.MB2_DRAW),
+    ),
+}
+
+_CHIP_TSV_LAYERS: dict[Chip, Any] = {
+    "bottom": LAYER.TSV,
+    "top": LAYER.TSV2,
+}
+
+
+def _subtractive_conductor_polygons(
     component: gf.Component,
-    sim_region: kdb.Region,
-    etch: tuple[int, int],
-    draw: tuple[int, int],
+    sim: gf.Component,
+    sim_layer: tuple[int, int],
+    etch_layer: tuple[int, int],
+    draw_layer: tuple[int, int],
+    conductor_layer: tuple[int, int],
     name: str,
-) -> kdb.Region:
-    """Return ``SIM_AREA - ETCH + DRAW`` for one metal level.
+) -> list[Any]:
+    """Return merged ``SIM_AREA - (ETCH - DRAW)`` polygons for one metal level.
 
     Raises:
         ValueError: If the level has neither etch nor draw shapes, which the
             subtractive convention would turn into a solid metal plane.
     """
-    layout = component.kdb_cell.layout()
-    etch_region = kdb.Region(component.kdb_cell.begin_shapes_rec(layout.layer(*etch)))
-    draw_region = kdb.Region(component.kdb_cell.begin_shapes_rec(layout.layer(*draw)))
-    if etch_region.is_empty() and draw_region.is_empty():
+    etch_polygons = _layer_polygons(component, etch_layer, merge=True)
+    draw_polygons = _layer_polygons(component, draw_layer, merge=True)
+    if not etch_polygons and not draw_polygons:
         msg = (
             f"metal level {name} has neither etch nor draw shapes;"
             " the subtractive convention would make it a solid plane"
         )
         raise ValueError(msg)
-    return ((sim_region - etch_region) | (draw_region & sim_region)).merged()
+    conductor = _subtractive_conductor(
+        component,
+        sim,
+        sim_layer,
+        etch_layer,
+        draw_layer,
+        conductor_layer,
+    )
+    return _layer_polygons(conductor, conductor_layer, merge=True)
 
 
-def _metal_name(draw: tuple[int, int]) -> str:
-    """Metal level name of a ``*_DRAW`` layer, e.g. ``MB`` for ``MB_DRAW``."""
-    return str(draw).removesuffix("_DRAW")
+def to_flip_chip_regions(component: gf.Component) -> gf.Component:
+    """Convert a two-metal-layer qpdk layout into explicit flip-chip regions.
+
+    Both metal levels follow the same subtractive convention as the
+    single-chip conversion (conductor is ``SIM_AREA - (ETCH - DRAW)``, per
+    ``LAYER_STACK_FLIP_CHIP``), and the indium bump layer is copied to its
+    own region. The regions land on the layer numbering of
+    :data:`FLIP_CHIP_FEM_LAYERS`: two substrate slabs, two zero-thickness
+    metal sheets, the vacuum gap, and the bumps. Junction masks are omitted
+    because lumped ports represent them. Other fabrication layers are rejected.
+
+    Args:
+        component: Flip-chip layout with a ``SIM_AREA`` layer, M1/M2 metal
+            and ``IND`` bump shapes, plus simulation ports.
+
+    Returns:
+        Component carrying the flip-chip regions plus the input ports. The
+        result is flat and holds no child references.
+
+    Raises:
+        ValueError: If unsupported fabrication layers are present, the
+            component carries no ``SIM_AREA`` shapes, a metal
+            level has neither etch nor draw shapes (which the subtractive
+            convention would turn into a solid metal plane shorting the
+            model), is fully etched away, or there are no indium bumps to
+            connect the two chips.
+    """
+    sim_layer = _layer_tuple(LAYER.SIM_AREA)
+    m1_draw = _layer_tuple(LAYER.M1_DRAW)
+    m1_etch = _layer_tuple(LAYER.M1_ETCH)
+    m2_draw = _layer_tuple(LAYER.M2_DRAW)
+    m2_etch = _layer_tuple(LAYER.M2_ETCH)
+    ind_layer = _layer_tuple(LAYER.IND)
+    _reject_unsupported_layers(
+        component,
+        {
+            m1_draw,
+            m1_etch,
+            m2_draw,
+            m2_etch,
+            ind_layer,
+            _layer_tuple(LAYER.JJ_AREA),
+            _layer_tuple(LAYER.JJ_PATCH),
+        },
+    )
+    sim_polygons = _layer_polygons(component, sim_layer, merge=True)
+    if not sim_polygons:
+        msg = "no SIM_AREA layer in the component; the FEM model would be empty"
+        raise ValueError(msg)
+    sim = _layer_component(component, sim_layer)
+
+    m1_polygons = _subtractive_conductor_polygons(
+        component,
+        sim,
+        sim_layer,
+        m1_etch,
+        m1_draw,
+        FLIP_CHIP_FEM_LAYERS["M1"],
+        "M1",
+    )
+    if not m1_polygons:
+        msg = "metal level M1 is fully etched away"
+        raise ValueError(msg)
+    m2_polygons = _subtractive_conductor_polygons(
+        component,
+        sim,
+        sim_layer,
+        m2_etch,
+        m2_draw,
+        FLIP_CHIP_FEM_LAYERS["M2"],
+        "M2",
+    )
+    if not m2_polygons:
+        msg = "metal level M2 is fully etched away"
+        raise ValueError(msg)
+
+    bump = _layer_component(component, ind_layer)
+    clipped_bumps = gf.boolean(
+        bump,
+        sim,
+        operation="and",
+        layer=ind_layer,
+        layer1=ind_layer,
+        layer2=sim_layer,
+    )
+    bump_polygons = _layer_polygons(clipped_bumps, ind_layer, merge=True)
+    if not bump_polygons:
+        msg = "no indium bumps in the component; the two chips would not connect"
+        raise ValueError(msg)
+
+    regions = gf.Component()
+    for layer, polygons in [
+        (FLIP_CHIP_FEM_LAYERS["SUBSTRATE"], sim_polygons),
+        (FLIP_CHIP_FEM_LAYERS["M1"], m1_polygons),
+        (FLIP_CHIP_FEM_LAYERS["VACUUM"], sim_polygons),
+        (FLIP_CHIP_FEM_LAYERS["BUMP"], bump_polygons),
+        (FLIP_CHIP_FEM_LAYERS["M2"], m2_polygons),
+        (FLIP_CHIP_FEM_LAYERS["SUBSTRATE_TOP"], sim_polygons),
+    ]:
+        _add_polygons(regions, layer, polygons)
+    for port in component.ports:
+        regions.add_port(name=port.name, port=port)
+    return regions
 
 
 def to_tsv_regions(component: gf.Component, chip: Chip = "bottom") -> gf.Component:
     """Convert a double-sided qpdk layout into explicit TSV FEM regions.
 
     The front (M1) and back (MB) metal levels both follow the subtractive
-    convention of :func:`to_fem_regions` (conductor is
+    convention of the single-chip conversion (conductor is
     ``SIM_AREA - (ETCH - DRAW)``, per ``LAYER_STACK_BACKSIDE``), and the
     ``TSV`` layer is copied to its own region. Backside shapes are drawn in
-    the front-side frame, as in :func:`~qpdk.cells.tsv.tsv_transition_double_sided`,
-    so no mirroring is applied. The regions land on the layer numbering of
-    :data:`TSV_FEM_LAYERS`. With ``chip="top"`` the flip-chip top chip is
-    converted instead, reading M2, MB2 and TSV2 into the same regions.
+    the front-side frame, so no mirroring is applied. The regions land on the
+    layer numbering of :data:`TSV_FEM_LAYERS`. With ``chip="top"`` the
+    flip-chip top chip is converted instead, reading M2, MB2 and TSV2 into
+    the same regions.
 
     Args:
         component: Layout with a ``SIM_AREA`` layer, front and back metal and
             TSV shapes of ``chip``, plus simulation ports.
-        chip: Chip to convert, ``"bottom"`` or ``"top"``, see
-            :data:`~qpdk.tech.CHIP_LAYERS`.
+        chip: Chip to convert, ``"bottom"`` or ``"top"``.
 
     Returns:
-        Component carrying the TSV regions plus the input ports.
+        Component carrying the TSV regions plus the input ports. The result is
+        flat and holds no child references.
 
     Raises:
         ValueError: If the component carries no ``SIM_AREA`` shapes, a metal
             level has neither etch nor draw shapes, or there are no TSVs
             inside the simulation area to connect the two faces.
     """
-    layout = component.kdb_cell.layout()
-    sim_region = kdb.Region(
-        component.kdb_cell.begin_shapes_rec(layout.layer(*LAYER.SIM_AREA))
-    )
-    if sim_region.is_empty():
+    sim_layer = _layer_tuple(LAYER.SIM_AREA)
+    sim_polygons = _layer_polygons(component, sim_layer, merge=True)
+    if not sim_polygons:
         msg = "no SIM_AREA layer in the component; the FEM model would be empty"
         raise ValueError(msg)
+    sim = _layer_component(component, sim_layer)
 
-    layers = CHIP_LAYERS[chip]
-    m1_region = _conductor_region(
-        component,
-        sim_region,
-        layers.front_etch,
-        layers.front_draw,
-        _metal_name(layers.front_draw),
+    (front_name, front_etch, front_draw), (back_name, back_etch, back_draw) = (
+        _CHIP_LAYERS[chip]
     )
-    mb_region = _conductor_region(
+    m1_layer = TSV_FEM_LAYERS["M1"]
+    mb_layer = TSV_FEM_LAYERS["MB"]
+    m1_polygons = _subtractive_conductor_polygons(
         component,
-        sim_region,
-        layers.back_etch,
-        layers.back_draw,
-        _metal_name(layers.back_draw),
+        sim,
+        sim_layer,
+        _layer_tuple(front_etch),
+        _layer_tuple(front_draw),
+        m1_layer,
+        front_name,
     )
-    tsv_region = (
-        kdb.Region(component.kdb_cell.begin_shapes_rec(layout.layer(*layers.tsv)))
-        & sim_region
-    ).merged()
-    if tsv_region.is_empty():
+    mb_polygons = _subtractive_conductor_polygons(
+        component,
+        sim,
+        sim_layer,
+        _layer_tuple(back_etch),
+        _layer_tuple(back_draw),
+        mb_layer,
+        back_name,
+    )
+
+    tsv_layer = _layer_tuple(_CHIP_TSV_LAYERS[chip])
+    tsv = _layer_component(component, tsv_layer)
+    clipped_tsvs = gf.boolean(
+        tsv,
+        sim,
+        operation="and",
+        layer=tsv_layer,
+        layer1=tsv_layer,
+        layer2=sim_layer,
+    )
+    tsv_polygons = _layer_polygons(clipped_tsvs, tsv_layer, merge=True)
+    if not tsv_polygons:
         msg = "no TSVs in the simulation area; the two faces would not connect"
         raise ValueError(msg)
 
     regions = gf.Component()
-    rl = regions.kdb_cell.layout()
-    for name, region in [
-        ("VACUUM_BOTTOM", sim_region),
-        ("MB", mb_region),
-        ("SUBSTRATE", sim_region),
-        ("TSV", tsv_region),
-        ("M1", m1_region),
-        ("VACUUM", sim_region),
+    for layer, polygons in [
+        (TSV_FEM_LAYERS["VACUUM_BOTTOM"], sim_polygons),
+        (mb_layer, mb_polygons),
+        (TSV_FEM_LAYERS["SUBSTRATE"], sim_polygons),
+        (TSV_FEM_LAYERS["TSV"], tsv_polygons),
+        (m1_layer, m1_polygons),
+        (TSV_FEM_LAYERS["VACUUM"], sim_polygons),
     ]:
-        regions.kdb_cell.shapes(rl.layer(*TSV_FEM_LAYERS[name])).insert(region)
+        _add_polygons(regions, layer, polygons)
     for port in component.ports:
         regions.add_port(name=port.name, port=port)
     return regions
@@ -540,11 +904,9 @@ def tsv_stack(
             2-D PEC sheet at its base, which no longer bridges the faces.
 
     Returns:
-        A ``gsim.common.stack.LayerStack`` (requires gsim from the ``models``
-        extra).
+        A ``gsim.common.stack.LayerStack`` (requires gsim).
     """
-    from gsim.common.stack import Layer, LayerStack
-    from gsim.common.stack.materials import MATERIALS_DB
+    Layer, LayerStack, materials_db = _gsim_stack_types()
 
     silicon = material_properties["Si"]
     h = substrate_thickness
@@ -582,6 +944,6 @@ def tsv_stack(
         },
         "qpdk-niobium": {"permittivity": 1.0},
         "qpdk-tsv-lining": {"conductivity": tsv_conductivity},
-        "vacuum": MATERIALS_DB["vacuum"].to_dict(),
+        "vacuum": materials_db["vacuum"].to_dict(),
     }
     return stack

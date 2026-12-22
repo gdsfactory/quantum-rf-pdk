@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import ast
 import copy
+import importlib.util
 import json
+import os
 import xml.etree.ElementTree as ET  # ruff: ignore[suspicious-xml-etree-import]
 from contextlib import suppress
 from dataclasses import dataclass
@@ -14,17 +16,15 @@ from typing import TYPE_CHECKING
 import gdsfactory as gf
 import pytest
 import yaml
-from conftest import import_gfp_module
+from conftest import GFP_REQUIRED_ENV, import_gfp_module
 
 from qpdk import PDK
 from qpdk.cells.jofet import jofet, jofet_gate_access
 from qpdk.tech import LAYER
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
+    from collections.abc import Callable
     from types import ModuleType
-
-    import kfactory as kf
 
 pytestmark = pytest.mark.gfp
 
@@ -33,6 +33,19 @@ SAMPLE_STEM = "resonator_test_chip_yaml"
 SAMPLE_DIR = PROJECT_ROOT / "qpdk/samples"
 GSCH_PATH = SAMPLE_DIR / f"{SAMPLE_STEM}.gsch"
 PIC_YML_PATH = SAMPLE_DIR / f"{SAMPLE_STEM}.pic.yml"
+
+
+def _require_gfp_sdk(*, allow_module_level: bool = False) -> None:
+    """Skip or fail when no GDSFactory+ SDK can install with gdsfactory 10."""
+    if importlib.util.find_spec("gdsfactoryplus") is not None:
+        return
+    reason = (
+        "GDSFactory+ has no release compatible with gdsfactory 10; "
+        "install a compatible SDK build to run these integration tests"
+    )
+    if os.environ.get(GFP_REQUIRED_ENV) == "1":
+        pytest.fail(reason)
+    pytest.skip(reason, allow_module_level=allow_module_level)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -46,6 +59,7 @@ class SchematicProject:
 @pytest.fixture(scope="module")
 def gfp_check() -> ModuleType:
     """Provide the GDSFactory+ verification API."""
+    _require_gfp_sdk()
     return import_gfp_module("gdsfactoryplus.check")
 
 
@@ -87,13 +101,22 @@ def _strip_cross_section_settings(circuit: gf.Component) -> None:
     """
     visited: set[str] = set()
 
-    def walk(cell: kf.DKCell) -> None:
+    def walk(cell: gf.Component) -> None:
+        """Drop the cross-section metadata from a cell and its children."""
         if cell.name in visited:
             return
         visited.add(cell.name)
         for port in cell.ports:
-            if "cross_section_settings" in port.info.model_dump(exclude_defaults=True):
-                del port.info.cross_section_settings  # pyrefly: ignore[missing-attribute]  # Info allows extra fields
+            info = port.info
+            if hasattr(info, "model_dump"):
+                if "cross_section_settings" in info.model_dump(exclude_defaults=True):
+                    del info.cross_section_settings
+                continue
+            data = copy.deepcopy(dict(info))
+            if "cross_section_settings" not in data:
+                continue
+            del data["cross_section_settings"]
+            cell.set_port_info(port.name, data)
         for instance in cell.insts:
             walk(instance.cell)
 
@@ -111,6 +134,7 @@ def _write_layout(pic_yml: Path, output_dir: Path) -> Path:
 
 
 def _item_description(item: ET.Element) -> str:
+    """Return the text descriptions carried by an LVS report item."""
     descriptions = []
     for value in item.findall("./values/value"):
         text = value.text or ""
@@ -213,6 +237,7 @@ def _jofet_schematic(device: str) -> dict:
 
 
 def _gate_open(netlist: dict) -> None:
+    """Remove the gate connection and move the gate lead away."""
     del netlist["connections"]["lead_g,e1"]
     netlist["placements"]["lead_g"] = {"x": 0, "y": 30}
 
@@ -223,22 +248,13 @@ def _pin_swap(netlist: dict) -> None:
 
 
 @pytest.fixture
-def jofet_pdk() -> Iterator[None]:
-    """Activate QPDK with a lead cell to wire the JoFET terminals out.
+def jofet_pdk() -> None:
+    """Make the test lead cell resolvable in the JoFET LVS netlists.
 
-    The copy keeps the ``qpdk`` name, so activation has to be forced.
+    gdsfactory 10 resolves the ``@gf.cell`` declaration through the open store,
+    so no PDK copy is needed to expose ``jofet_lead``.
     """
-    gf.Pdk(
-        name="qpdk",
-        cells={**PDK.cells, "jofet_lead": jofet_lead},
-        layers=PDK.layers,
-        cross_sections=PDK.cross_sections,
-        layer_views=PDK.layer_views,
-        connectivity=PDK.connectivity,
-        models=PDK.models,
-    ).activate(force=True)
-    yield
-    PDK.activate(force=True)
+    return
 
 
 @pytest.mark.usefixtures("jofet_pdk")

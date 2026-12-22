@@ -95,6 +95,7 @@ from IPython.display import Image, display
 from qpdk import PDK
 from qpdk.config import PATH
 from qpdk.models.cpw import cpw_parameters, get_cpw_dimensions
+from qpdk.simulation.hfss import as_gplugins_layer_stack
 from qpdk.tech import LAYER_STACK, coplanar_waveguide, material_properties
 
 PDK.activate()
@@ -168,14 +169,18 @@ print(f"Design name: {q2d.design_name}")
 # %%
 
 # Create the Q2D simulation
-q2d_sim = Q2D(q2d, layer_stack=LAYER_STACK, material_properties=material_properties)
+q2d_sim = Q2D(
+    q2d,
+    layer_stack=as_gplugins_layer_stack(LAYER_STACK),
+    material_properties=material_properties,
+)
 
 # Create the 2D cross-section geometry
 xs_width, xs_gap = get_cpw_dimensions(cross_section)
 object_names = q2d_sim.create_2d_cpw(
     xs_width,
     xs_gap,
-    LAYER_STACK,
+    as_gplugins_layer_stack(LAYER_STACK),
     substrate_level="Substrate",
     conductor_level="M1",
     ground_width=30,

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 import warnings
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from functools import wraps
 from typing import TYPE_CHECKING, Any, cast
 
@@ -12,9 +12,10 @@ if TYPE_CHECKING:
     import pandas as pd
     import polars as pl
 
-from gdsfactory import Component, ComponentAllAngle, LayerEnum, get_component
-from gdsfactory.get_netlist import SmartPortMatcher
+from gdsfactory import Component, ComponentAllAngle, get_component
+from gdsfactory.get_netlist import SmartNamer, function_namer
 from gdsfactory.technology import LayerViews
+from gdsfactory.technology.layer_map import LayerValue
 from gdsfactory.typings import ComponentAllAngleSpec, ComponentSpec, Layer
 
 
@@ -30,8 +31,11 @@ def deprecated(msg: str | Callable | None = None) -> Any:
     """
 
     def decorator(func: Callable) -> Callable:
+        """Wrap ``func`` to emit a deprecation warning."""
+
         @wraps(func)
         def wrapper(*args: Any, **kwargs: Any) -> Any:
+            """Emit the deprecation warning and call ``func``."""
             m = (
                 msg
                 if isinstance(msg, str)
@@ -117,8 +121,8 @@ def show_components(
 
     c = ComponentAllAngle() if any_all_angle else Component()
 
-    max_component_width = max(component.size_info.width for component in components)
-    max_component_height = max(component.size_info.height for component in components)
+    max_component_width = max(component.xsize for component in components)
+    max_component_height = max(component.ysize for component in components)
     if max_component_width > max_component_height:
         shift = (0, max_component_height + spacing)
     else:
@@ -130,29 +134,31 @@ def show_components(
             shift[1] * i,
         ))
         label_offset = (
-            shift[0] * i + (component.size_info.width / 2),
-            shift[1] * i + (component.size_info.height / 2),
+            shift[0] * i + (component.xsize / 2),
+            shift[1] * i + (component.ysize / 2),
         )
         label_text = component.name if hasattr(component, "name") else f"component_{i}"
         c.add_label(
             text=label_text,
             position=label_offset,
-            layer=cast(LayerEnum, PDK.layers).TEXT,
+            layer=PDK.get_layer("TEXT"),
         )
     c.show()
 
     return components
 
 
-def layerenum_to_tuple(layerenum: LayerEnum) -> Layer:
-    """Convert a LayerEnum object to a tuple containing layer and datatype values.
+def layerenum_to_tuple(layerenum: LayerValue | Layer) -> Layer:
+    """Convert a layer value or layer tuple to a (layer, datatype) tuple.
 
     Args:
-        layerenum: The LayerEnum object to convert.
+        layerenum: The layer value or ``(layer, datatype)`` tuple to convert.
 
     Returns:
         The (layer, datatype) tuple.
     """
+    if isinstance(layerenum, tuple):
+        return layerenum
     return layerenum.layer, layerenum.datatype
 
 
@@ -259,6 +265,7 @@ def display_dataframe(df: pd.DataFrame | pl.DataFrame) -> None:
 
         @staticmethod
         def _repr_html_() -> str:  # ruff: ignore[bad-dunder-method-name]
+            """Return an HTML table with LaTeX math converted to Unicode."""
             html_df = pdf.copy()
             for col in html_df.columns:
                 if pd.api.types.is_string_dtype(html_df[col]):
@@ -269,35 +276,319 @@ def display_dataframe(df: pd.DataFrame | pl.DataFrame) -> None:
 
         @staticmethod
         def _repr_latex_() -> str:  # ruff: ignore[bad-dunder-method-name]
+            """Return the table rendered as LaTeX."""
             return pdf.to_latex(index=False, escape=False)
 
     display(_DualFormatTable())
 
 
-class _CircuitPortMatcher(SmartPortMatcher):
-    """Match ports like gdsfactory, but never ``port_type="placement"`` markers."""
+def _instance_name(instance: Any) -> str | None:
+    """Return an instance's recorded name from an object or netlist dict."""
+    if isinstance(instance, dict):
+        name = instance.get("name") or instance.get("instance")
+    else:
+        name = getattr(instance, "name", None)
+    return name if isinstance(name, str) else None
 
-    def __call__(self, port1: Any, port2: Any) -> bool:
-        """Return False if either port is a placement marker."""
-        if "placement" in {port1.port_type, port2.port_type}:
-            return False
-        return super().__call__(port1, port2)
+
+class _IdentifierNamer:
+    """Keep valid instance names and rename invalid ones with SmartNamer."""
+
+    def __init__(self) -> None:
+        """Create the fallback SmartNamer for invalid identifiers."""
+        self._fallback = SmartNamer(function_namer)
+        self._names: dict[str | None, str] = {}
+        self._renames: dict[str, str] = {}
+        self._used: set[str] = set()
+
+    def __call__(self, instance: Any) -> str:
+        """Return a valid Python identifier for an instance name."""
+        original = _instance_name(instance)
+        if original in self._names:
+            return self._names[original]
+        if isinstance(original, str) and original.isidentifier():
+            name = original
+        else:
+            name = self._fallback(instance)
+        if name in self._used:
+            base = name
+            index = 2
+            while f"{base}{index}" in self._used:
+                index += 1
+            name = f"{base}{index}"
+        self._names[original] = name
+        if isinstance(original, str) and original != name:
+            self._renames[original] = name
+        self._used.add(name)
+        return name
+
+
+def _placement_port_names(component: Component | ComponentAllAngle) -> set[str]:
+    """Return the names of the component's placement ports."""
+    return {port.name for port in component.ports if port.port_type == "placement"}
+
+
+def _placement_endpoints(
+    component: Component | ComponentAllAngle,
+    instance_namer: Any | None = None,
+) -> tuple[set[str], set[str]]:
+    """Return placement port names and direct instance placement endpoints."""
+    ports = _placement_port_names(component)
+    endpoints: set[str] = set()
+    for instance in component.insts:
+        name = instance_namer(instance) if instance_namer is not None else instance.name
+        child = instance.cell
+        endpoints.update(
+            f"{name},{port.name}"
+            for port in child.ports
+            if port.port_type == "placement"
+        )
+    return ports, endpoints
+
+
+def _endpoint_in_placement(endpoint: Any, endpoints: set[str]) -> bool:
+    """Return whether an endpoint is a placement endpoint, including array elements."""
+    if not isinstance(endpoint, str):
+        return False
+    if endpoint in endpoints:
+        return True
+    instance, sep, port = endpoint.rpartition(",")
+    if not sep or "<" not in instance:
+        return False
+    return f"{instance.partition('<')[0]},{port}" in endpoints
+
+
+def _drop_placement(
+    netlist: dict[str, Any],
+    ports: set[str],
+    endpoints: set[str],
+) -> dict[str, Any]:
+    """Return a netlist without placement ports, nets, or connections."""
+    netlist_ports = netlist.get("ports") or {}
+    filtered = {
+        **netlist,
+        "ports": {
+            name: endpoint
+            for name, endpoint in netlist_ports.items()
+            if name not in ports
+        },
+    }
+    if "nets" in netlist:
+        filtered["nets"] = tuple(
+            net
+            for net in netlist["nets"]
+            if not _endpoint_in_placement(net.get("p1"), endpoints)
+            and not _endpoint_in_placement(net.get("p2"), endpoints)
+        )
+    if "connections" in netlist:
+        filtered["connections"] = {
+            p1: p2
+            for p1, p2 in netlist["connections"].items()
+            if not _endpoint_in_placement(p1, endpoints)
+            and not _endpoint_in_placement(p2, endpoints)
+        }
+    return filtered
+
+
+def _rename_endpoint(endpoint: Any, renames: dict[str, str]) -> Any:
+    """Rewrite an endpoint's instance base using the recorded rename map."""
+    if not isinstance(endpoint, str):
+        return endpoint
+    instance, sep, port = endpoint.rpartition(",")
+    if not sep:
+        return endpoint
+    base, bracket, element = instance.partition("<")
+    new = renames.get(instance) or renames.get(base)
+    if new is None:
+        return endpoint
+    suffix = f"<{element}" if bracket else ""
+    return f"{new}{suffix},{port}"
+
+
+def _rename_netlist_endpoints(netlist: dict[str, Any], renames: dict[str, str]) -> None:
+    """Apply identifier renames to ports, nets, and connection endpoints."""
+    if not renames:
+        return
+    if "ports" in netlist:
+        netlist["ports"] = {
+            name: _rename_endpoint(endpoint, renames)
+            for name, endpoint in (netlist.get("ports") or {}).items()
+        }
+    if "nets" in netlist:
+        netlist["nets"] = tuple(
+            {
+                **net,
+                "p1": _rename_endpoint(net.get("p1"), renames),
+                "p2": _rename_endpoint(net.get("p2"), renames),
+            }
+            for net in netlist["nets"]
+        )
+    if "connections" in netlist:
+        netlist["connections"] = {
+            _rename_endpoint(p1, renames): _rename_endpoint(p2, renames)
+            for p1, p2 in (netlist.get("connections") or {}).items()
+        }
+
+
+def _resolve_model_names(models: Mapping[str, Any] | None) -> set[str]:
+    """Return SAX model names, importing the optional QPDK models lazily."""
+    if models is not None:
+        return set(models)
+    try:
+        # qpdk.models needs the optional JAX/SAX models dependencies.
+        from qpdk.models import models as qpdk_models  # ruff: ignore[import-outside-top-level]
+    except ImportError:
+        return set()
+    return set(qpdk_models)
+
+
+def _cell_model_name(
+    cell: Component | ComponentAllAngle, model_names: set[str]
+) -> str | None:
+    """Return the registered compact model name for a cell, if any."""
+    for name in (function_namer(cell), cell.name, cell.cell_name()):
+        if isinstance(name, str) and name in model_names:
+            return name
+    return None
+
+
+def _non_model_key(base: str, used: set[str], model_names: set[str]) -> str:
+    """Return a unique recursive netlist key that cannot shadow a SAX model."""
+    candidate = base
+    index = 2
+    while candidate in used or candidate in model_names:
+        candidate = f"{base}{index}"
+        index += 1
+    return candidate
+
+
+def _recursive_netlist_recorder(
+    root: Component | ComponentAllAngle,
+    namer: Callable[[Any], str] | None,
+    component_namer: Callable[[Any], str],
+    models: Mapping[str, Any] | None,
+) -> tuple[Callable[[Any], str], dict[str, tuple[Any, str | None]], list[str]]:
+    """Build a recursive netlist namer that records cells and key clashes."""
+    model_names = _resolve_model_names(models)
+    caller_namer = namer is not None
+    used: set[str] = set()
+    records: dict[str, tuple[Any, str | None]] = {}
+    duplicates: list[str] = []
+
+    def name_cell(cell: Any) -> str:
+        """Assign and record a non-shadowing key for a recursive netlist cell."""
+        if cell is root:
+            key = _non_model_key("top_level", used, model_names)
+        else:
+            base = namer(cell) if namer is not None else component_namer(cell)
+            if caller_namer and base in used:
+                duplicates.append(base)
+            key = base if caller_namer else _non_model_key(base, used, model_names)
+            if key in used:
+                key = _non_model_key(key, used, model_names)
+        used.add(key)
+        model_name = None if cell is root else _cell_model_name(cell, model_names)
+        records[key] = (cell, model_name)
+        return key
+
+    return name_cell, records, duplicates
+
+
+def _retarget_recursive_netlists(
+    netlists: dict[str, dict[str, Any]],
+    records: dict[str, tuple[Any, str | None]],
+    instance_namer: Any,
+    models: Mapping[str, Any] | None,
+) -> None:
+    """Point recursive instances at child netlist keys or compact models."""
+    model_names = _resolve_model_names(models)
+    key_by_name = {
+        (cell.name or cell.cell_name()): key for key, (cell, _) in records.items()
+    }
+    for key, netlist in netlists.items():
+        record = records.get(key)
+        if record is None:
+            continue
+        cell, _ = record
+        instances = netlist.get("instances") or {}
+        for instance in cell.insts:
+            child = instance.cell
+            model_name = _cell_model_name(child, model_names)
+            if model_name is not None:
+                target = model_name
+            else:
+                child_key = key_by_name.get(child.name or child.cell_name())
+                if child_key is None:
+                    continue
+                target = child_key
+            instance_name = instance_namer(instance)
+            if instance_name in instances:
+                instances[instance_name]["component"] = target
 
 
 def get_circuit_netlist(
-    component: Component | ComponentAllAngle, **kwargs: Any
+    component: Component | ComponentAllAngle,
+    *,
+    models: Mapping[str, Any] | None = None,
+    **kwargs: Any,
 ) -> dict[str, Any]:
     """Return a component netlist without placement ports, ready for ``sax.circuit``.
 
-    Placement ports only mark where a neighbour goes, so the SAX models do not
-    have them. :meth:`~gdsfactory.Component.get_netlist` exports them as
-    circuit ports and nets, which makes ``sax.circuit`` fail.
+    Placement ports only mark where a neighbour goes, so SAX models do not
+    have them. gdsfactory 10 records them as interface ports and connections;
+    this drops them from ports, nets, and connections while preserving
+    instances, settings, placements, and real electrical connectivity. Invalid
+    instance names, such as derived names with negative coordinates, are
+    replaced with valid identifiers; existing valid names are kept. Recursive
+    netlists key the root under a non-model name and route model-backed cells
+    to their compact models.
 
     Args:
         component: Component to extract the netlist from.
-        **kwargs: Passed to :meth:`~gdsfactory.Component.get_netlist`.
+        models: Optional SAX model mapping used to detect compact models.
+        **kwargs: Passed to ``Component.get_netlist``.
 
     Returns:
-        The netlist, without placement ports in ``ports`` or ``nets``.
+        The netlist without placement ports or placement endpoint pairs.
+
+    Raises:
+        ValueError: If a custom netlist namer returns duplicate keys.
     """
-    return component.get_netlist(port_matcher=_CircuitPortMatcher(), **kwargs)
+    if kwargs.get("component_namer") is None:
+        kwargs["component_namer"] = function_namer
+    instance_namer = kwargs.get("instance_namer")
+    if instance_namer is None:
+        instance_namer = _IdentifierNamer()
+        kwargs["instance_namer"] = instance_namer
+    renames = (
+        instance_namer._renames if isinstance(instance_namer, _IdentifierNamer) else {}
+    )
+    if kwargs.get("recursive"):
+        component_namer = kwargs.get("component_namer") or function_namer
+        recorder, records, duplicates = _recursive_netlist_recorder(
+            component, kwargs.get("netlist_namer"), component_namer, models
+        )
+        kwargs["netlist_namer"] = recorder
+        netlists: dict[str, dict[str, Any]] = component.get_netlist(**kwargs)
+        if duplicates:
+            keys = ", ".join(repr(key) for key in sorted(set(duplicates)))
+            raise ValueError(
+                f"netlist_namer returned duplicate key(s) for distinct cells: {keys}"
+            )
+        _retarget_recursive_netlists(netlists, records, instance_namer, models)
+        result: dict[str, dict[str, Any]] = {}
+        for name, netlist in netlists.items():
+            record = records.get(name)
+            if record is None:
+                continue
+            cell, model_name = record
+            if model_name is not None:
+                continue
+            _rename_netlist_endpoints(netlist, renames)
+            result[name] = _drop_placement(
+                netlist, *_placement_endpoints(cell, instance_namer)
+            )
+        return result
+    netlist: dict[str, Any] = component.get_netlist(**kwargs)
+    _rename_netlist_endpoints(netlist, renames)
+    return _drop_placement(netlist, *_placement_endpoints(component, instance_namer))

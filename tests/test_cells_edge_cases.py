@@ -1,17 +1,20 @@
 """Tests for cell validation edge cases — resonator, waveguides, snspd, unimon."""
 
+import io
 from functools import partial
 
 import gdsfactory as gf
 import pytest
-from kfactory import kdb
 
+from qpdk import cells as qpdk_cells
 from qpdk.cells.resonator import resonator
 from qpdk.cells.snspd import snspd
 from qpdk.cells.unimon import unimon, unimon_arm, unimon_coupled
 from qpdk.cells.waveguides import bend_circular, tee
 from qpdk.logger import logger
 from qpdk.tech import LAYER
+
+_WORK = (0, 0)
 
 
 class TestResonatorValidation:
@@ -85,12 +88,14 @@ class TestTee:
         The junction must not be built with the default CPW width (10 µm) or
         layer (M1_DRAW) when ``tee`` is given a different cross-section.
         """
-        cross_section = gf.get_cross_section(cross_section_name)
+        cross_section = getattr(qpdk_cells, cross_section_name)()
         c = tee(cross_section=cross_section_name)
         junction = next(inst for inst in c.insts if inst.cell.name.startswith("nxn"))
+        expected_layer = cross_section.layer
+        assert expected_layer is not None
         for port in junction.ports:
             assert port.width == pytest.approx(cross_section.width)
-            assert port.layer == gf.get_layer(cross_section.layer)
+            assert tuple(port.layer) == expected_layer
 
 
 class TestBendCircularEdgeCases:
@@ -150,10 +155,10 @@ class TestSNSPDEdgeCases:
         sref = c << snspd(port_type="optical")
         c.add_port(name="o1", port=sref.ports["o1"])
         c.add_port(name="o2", port=sref.ports["o2"])
-        netlist = c.get_netlist()
+        buffer = io.StringIO()
+        c.write_netlist(buffer)
 
-        yaml_str = c.write_netlist(netlist)
-        c2 = gf.read.from_yaml(yaml_str)
+        c2 = gf.read.from_yaml(buffer.getvalue())
         assert {p.name: p.port_type for p in c2.ports} == {
             "o1": "optical",
             "o2": "optical",
@@ -170,9 +175,8 @@ class TestSNSPDEdgeCases:
         assert c.info["xsize"] > 0
         # The original defect class was a silently unconnected pad: the wire
         # on the NbTiN layer must merge into a single connected region.
-        layer_index = gf.get_layer(LAYER.NbTiN)
-        region = gf.kdb.Region(c.begin_shapes_rec(layer_index)).merged()
-        assert len(region) == 1
+        region = _layer_region(c, LAYER.NbTiN)
+        assert _polygon_count(region) == 1
 
     @staticmethod
     def test_num_squares_overrides_size() -> None:
@@ -202,9 +206,8 @@ class TestSNSPDEdgeCases:
             size=(10, ysize), wire_pitch=0.6, terminals_same_side=terminals_same_side
         )
         assert c.info["num_squares"] == num_squares_expected
-        layer_index = gf.get_layer(LAYER.NbTiN)
-        region = gf.kdb.Region(c.begin_shapes_rec(layer_index)).merged()
-        assert len(region) == 1
+        region = _layer_region(c, LAYER.NbTiN)
+        assert _polygon_count(region) == 1
 
     @staticmethod
     def test_nonpositive_num_squares_raises() -> None:
@@ -267,7 +270,7 @@ class TestUnimonMeanderRadius:
             bend_spec=partial(bend_circular, radius=radius), coupling_gap=coupling_gap
         )
         assert c.info["meander_radius"] == radius
-        xs = gf.get_cross_section("cpw")
+        xs = qpdk_cells.cpw()
         assert c.info["coupling_radius"] == radius + coupling_gap + xs.width
 
     @staticmethod
@@ -276,7 +279,11 @@ class TestUnimonMeanderRadius:
         c = unimon_coupled()
         coupler_inst = next(i for i in c.insts if "half_circle_coupler" in i.cell.name)
         bend_inst = next(i for i in coupler_inst.cell.insts if "bend" in i.cell.name)
-        assert bend_inst.cell.info["radius"] == c.info["coupling_radius"]
+        bend_cell = bend_inst.cell
+        bend_radius = bend_cell.info.get("radius", None)
+        if bend_radius is None:
+            bend_radius = bend_cell.settings.get("radius", None)
+        assert bend_radius == c.info["coupling_radius"]
 
     @staticmethod
     def test_coupled_keeps_coupling_gap() -> None:
@@ -290,20 +297,20 @@ class TestUnimonMeanderRadius:
         coupler_inst = next(i for i in c.insts if "half_circle_coupler" in i.cell.name)
         reg_u = _m1_draw_region(unimon_inst)
         reg_c = _m1_draw_region(coupler_inst)
-        assert (reg_u & reg_c).is_empty()
+        assert not _overlaps(reg_u, reg_c)
         gap = _min_spacing(reg_u, reg_c)
         assert gap == pytest.approx(30.0, abs=0.5)
 
     @staticmethod
     def test_coupled_small_radius_warns() -> None:
         """Test that a bend radius bringing the coupler onto a meander straight warns."""
-        messages = []
+        messages: list[str] = []
         handler_id = logger.add(messages.append, level="WARNING")
         try:
             c = unimon_coupled(bend_spec=partial(bend_circular, radius=22.0))
         finally:
             logger.remove(handler_id)
-        assert any("overlap the resonator" in str(m) for m in messages)
+        assert any("overlap the resonator" in m for m in messages)
         assert c.info["coupling_radius"] == pytest.approx(62.0)
 
         messages.clear()
@@ -312,21 +319,49 @@ class TestUnimonMeanderRadius:
             unimon_coupled()
         finally:
             logger.remove(handler_id)
-        assert not any("overlap the resonator" in str(m) for m in messages)
+        assert not any("overlap the resonator" in m for m in messages)
 
 
-def _m1_draw_region(inst) -> kdb.Region:
+def _layer_region(component: gf.Component, layer: gf.typings.LayerSpec) -> gf.Component:
+    """Return a flattened layer's geometry as a component on the work layer."""
+    layer_tuple = gf.get_layer_tuple(layer)
+    region = gf.Component()
+    polygons = component.get_polygons(merge=True, by="tuple", layers=[layer_tuple]).get(
+        layer_tuple, []
+    )
+    for polygon in polygons:
+        region.add_polygon(polygon, layer=_WORK)
+    return gf.merge(region, layer=_WORK)
+
+
+def _polygon_count(region: gf.Component) -> int:
+    """Return the number of merged polygons in a work-layer region."""
+    return len(region.get_polygons(merge=True, layer=_WORK))
+
+
+def _overlaps(reg_a: gf.Component, reg_b: gf.Component) -> bool:
+    """Return whether two work-layer regions overlap."""
+    overlap = gf.boolean(
+        reg_a, reg_b, operation="and", layer=_WORK, layer1=_WORK, layer2=_WORK
+    )
+    return bool(overlap.get_polygons(merge=True, layer=_WORK))
+
+
+def _grow(region: gf.Component, distance: float) -> gf.Component:
+    """Return a copy of a work-layer region grown by distance in micrometres."""
+    grown = region.copy()
+    grown.offset(layer=_WORK, distance=distance)
+    return grown
+
+
+def _m1_draw_region(inst: gf.Instance) -> gf.Component:
     """Return the M1_DRAW polygons of an instance transformed to top-level coordinates."""
-    reg = kdb.Region()
-    layer_index = inst.cell.kdb_cell.layout().layer(kdb.LayerInfo(*LAYER.M1_DRAW))
-    it = inst.cell.kdb_cell.begin_shapes_rec(layer_index)
-    while not it.at_end():
-        reg.insert(it.shape().polygon.transformed(it.trans()))
-        it.next()
-    return reg.transformed(inst.trans)
+    return _layer_region(inst.to_component(), LAYER.M1_DRAW)
 
 
-def _min_spacing(reg_a: kdb.Region, reg_b: kdb.Region, hi_um: float = 200.0) -> float:
+def _min_spacing(
+    reg_a: gf.Component, reg_b: gf.Component, hi_um: float = 200.0
+) -> float:
     """Return the edge-to-edge spacing in µm between two disjoint regions.
 
     Binary-searches the sizing amount at which the grown regions first touch.
@@ -334,7 +369,7 @@ def _min_spacing(reg_a: kdb.Region, reg_b: kdb.Region, hi_um: float = 200.0) -> 
     lo, hi = 0.0, hi_um
     for _ in range(40):
         mid = (lo + hi) / 2
-        if (reg_a & reg_b.sized(round(mid * 1000))).is_empty():
+        if not _overlaps(reg_a, _grow(reg_b, mid)):
             lo = mid
         else:
             hi = mid

@@ -3,27 +3,56 @@ info:
   length: 10
   loop_area: 4
   pocket_width: 22
-name: squid_termination_L10_CScpw_JSFsquid_junction_Mqpdkpcel_85f42d31
+  squid_bbox_xmax: 24.654
+name: squid_termination_L10_C_2edd34b0
 ports:
   o1:
     center:
     - 0
     - 0
-    layer: M1_DRAW
+    layer:
+    - 1
+    - 0
     name: o1
     orientation: 180
-    port_type: optical
     width: 10
   squid:
     center:
     - 15.002
     - 0
-    layer: JJ_AREA
+    layer:
+    - 20
+    - 0
     name: squid
     orientation: 0
-    port_type: placement
-    width: 19.304
+    width: 19.304000000000002
 settings:
   cross_section: cpw
-  junction_spec: Fsquid_junction_Mqpdkpcellspjunction_SJSFjosephson_junction_Mqpdkpcellspjunction_SJOD1p8_WSL4_NSL0p5_TL4
+  junction_spec:
+    definition: qpdk.cells.junction.squid_junction
+    kind: cell
+    params:
+      junction_spec:
+        definition: qpdk.cells.junction.josephson_junction
+        kind: cell
+        params:
+          cross_section_narrow:
+            definition: qpdk.tech.josephson_junction_cross_section_narrow
+            kind: cross_section
+            params: {}
+          cross_section_wide:
+            definition: qpdk.tech.josephson_junction_cross_section_wide
+            kind: cross_section
+            params: {}
+          junction_overlap_displacement: 1.8
+          layer_patch:
+          - 20
+          - 1
+          narrow_straight_length: 0.5
+          size_patch:
+          - 1.5
+          - 1
+          taper_length: 4
+          wide_straight_length: 4
+      loop_area: 4
   length: 10

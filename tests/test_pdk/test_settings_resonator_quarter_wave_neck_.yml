@@ -9,19 +9,42 @@ info:
   taper_shape: linear
   window_length: 425
   window_width: 380
-name: resonator_quarter_wave_neck_L4000_M6_BSbend_circular_CS_a83887a9
+name: resonator_quarter_wave__fa582cce
 ports:
   o1:
     center:
     - 285.764
     - -1200
-    layer: M1_ETCH
+    layer:
+    - 1
+    - 1
     name: o1
     orientation: 0
-    port_type: optical
     width: 22
 settings:
-  bend_spec: bend_circular
+  bend_spec:
+    definition: qpdk.cells.waveguides.bend_circular
+    kind: cell
+    params:
+      allow_min_radius_violation: true
+      angle: 90
+      angular_step: null
+      cross_section:
+        definition: qpdk.tech.coplanar_waveguide
+        kind: cross_section
+        params:
+          etch_layer:
+          - 1
+          - 1
+          gap: 6
+          waveguide_layer:
+          - 1
+          - 0
+          width: 10
+      layer: null
+      npoints: null
+      radius: 100
+      width: null
   cross_section: cpw
   length: 4000
   meanders: 6

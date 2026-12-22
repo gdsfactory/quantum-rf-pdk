@@ -50,11 +50,19 @@ import math
 from pathlib import Path
 
 import gdsfactory as gf
-from _experiment import Geometry, Recipe, Settings, run_cli
+import klayout.db as kdb
+from _experiment import (
+    Geometry,
+    Recipe,
+    Settings,
+    add_region_polygons,
+    component_region,
+    run_cli,
+)
 from _readout import select_metal
 
 from qpdk.cells import gatemon, gatemon_coupler
-from qpdk.tech import LAYER
+from qpdk.tech import LAYER, _resolve_cross_section, get_etch_section
 
 GRID = {
     "island_size": [100.0, 150.0, 200.0, 250.0],
@@ -87,7 +95,7 @@ def device_settings(point: dict[str, float]) -> dict:
         hbn_left
         + hbn_width
         + point["gate_tip_gap"]
-        + gf.get_cross_section("cpw").width / 2
+        + _resolve_cross_section("cpw").width / 2
         + 3.5 * scale,
     )
     return dict(
@@ -114,15 +122,15 @@ def _inward(port: gf.Port, distance: float) -> tuple[float, float]:
     )
 
 
-def _open_end(port: gf.Port, length: float, span: float) -> gf.kdb.Region:
+def _open_end(port: gf.Port, length: float, span: float) -> kdb.Region:
     """Etch an open-circuit gap of ``length`` just beyond a CPW end."""
     cap = gf.Component()
     ref = cap.add_ref(
         gf.components.rectangle(size=(length, span), centered=True, layer=LAYER.M1_ETCH)
     )
-    ref.drotate(port.orientation)
+    ref.rotate(port.orientation)
     ref.dmove(_inward(port, -length / 2))
-    return cap.get_region(LAYER.M1_ETCH)
+    return component_region(cap, LAYER.M1_ETCH)
 
 
 def geometry(point: dict[str, float], settings: Settings, _processes: int) -> Geometry:
@@ -130,8 +138,8 @@ def geometry(point: dict[str, float], settings: Settings, _processes: int) -> Ge
     if min(point.values()) <= 0:
         raise ValueError("Island size, gaps and gate tip gap must be positive")
     device = gatemon(**device_settings(point))
-    xs = gf.get_cross_section("cpw")
-    cpw_gap = max(section.width for section in xs.sections if section.offset)
+    xs = _resolve_cross_section("cpw")
+    cpw_gap = get_etch_section(xs).width
     span = xs.width + 2 * cpw_gap
 
     assembly = gf.Component()
@@ -147,16 +155,18 @@ def geometry(point: dict[str, float], settings: Settings, _processes: int) -> Ge
     component = gf.Component()
     dbu = component.kcl.dbu
     bounds = assembly.dbbox()
-    box = gf.kdb.Box(
+    box = kdb.Box(
         round((bounds.left - GROUND_MARGIN) / dbu),
         round((bounds.bottom - GROUND_MARGIN) / dbu),
         round((bounds.right + GROUND_MARGIN) / dbu),
         round((bounds.top + GROUND_MARGIN) / dbu),
     )
-    etch = assembly.get_region(LAYER.M1_ETCH)
+    etch = component_region(assembly, LAYER.M1_ETCH)
     for port in (readout.ports["o1"], readout.ports["o2"], device.ports["gate"]):
         etch |= _open_end(port, cpw_gap, span)
-    metal = ((gf.kdb.Region(box) - etch) | assembly.get_region(LAYER.M1_DRAW)).merged()
+    metal = (
+        (kdb.Region(box) - etch) | component_region(assembly, LAYER.M1_DRAW)
+    ).merged()
 
     gate = device.ports["gate"]
     terminal_ports = {
@@ -183,7 +193,7 @@ def geometry(point: dict[str, float], settings: Settings, _processes: int) -> Ge
         name: select_metal(metal, port, dbu) for name, port in terminal_ports.items()
     }
     ground = metal.interacting(
-        gf.kdb.Region(gf.kdb.Box(box.left, box.bottom, box.left + 2, box.bottom + 2))
+        kdb.Region(kdb.Box(box.left, box.bottom, box.left + 2, box.bottom + 2))
     )
     names = list(electrodes)
     for i, name in enumerate(names):
@@ -193,8 +203,7 @@ def geometry(point: dict[str, float], settings: Settings, _processes: int) -> Ge
             if not (electrodes[name] & electrodes[other]).is_empty():
                 raise ValueError(f"Electrodes {name} and {other} are shorted")
 
-    for polygon in metal.each():
-        component.add_polygon(polygon.to_dtype(dbu), layer=LAYER.M1_DRAW)
+    add_region_polygons(component, metal, LAYER.M1_DRAW)
     for name, port in terminal_ports.items():
         component.add_port(name, port=port, port_type="electrical")
     pad = settings.domain_pad

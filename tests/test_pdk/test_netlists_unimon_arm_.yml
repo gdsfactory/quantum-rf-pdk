@@ -1,46 +1,66 @@
+connections:
+  resonator_L2914p1976923_05aed0a4_0_0,o2: straight_L82p8023076923_bac24a63_0_-1200000,o1
 instances:
-  resonator:
-    component: resonator
-    info:
-      cross_section_name: coplanar_waveguide
-      length: 2914.198
-      resonator_type: quarter_wave
+  resonator_L2914p1976923_05aed0a4_0_0:
+    component: qpdk.cells.resonator.resonator
     settings:
-      bend_spec: bend_circular
+      bend_spec:
+        definition: qpdk.cells.waveguides.bend_circular
+        kind: cell
+        params:
+          allow_min_radius_violation: true
+          angle: 90
+          angular_step: null
+          cross_section:
+            definition: qpdk.tech.coplanar_waveguide
+            kind: cross_section
+            params:
+              etch_layer:
+              - 1
+              - 1
+              gap: 6
+              waveguide_layer:
+              - 1
+              - 0
+              width: 10
+          layer: null
+          npoints: null
+          radius: 100
+          width: null
       cross_section: cpw
       end_with_bend: true
-      length: 2914.198
+      length: 2914.19769231
       meanders: 6
       open_end: false
       open_start: false
       start_with_bend: false
-  straight:
-    component: straight
-    info:
-      length: 82.802
-      route_info_coplanar_waveguide_length: 82.802
-      route_info_length: 82.802
-      route_info_type: coplanar_waveguide
-      route_info_weight: 82.802
-      width: 10
+  straight_L82p8023076923_bac24a63_0_-1200000:
+    component: qpdk.cells.waveguides.straight
     settings:
-      cross_section: cpw
-      length: 82.802
+      cross_section:
+        definition: qpdk.tech.coplanar_waveguide
+        kind: cross_section
+        params:
+          etch_layer:
+          - 1
+          - 1
+          gap: 6
+          waveguide_layer:
+          - 1
+          - 0
+          width: 10
+      length: 82.8023076923
       npoints: 2
 nets:
-- p1: resonator,o2
-  p2: straight,o1
+- p1: resonator_L2914p1976923_05aed0a4_0_0,o2
+  p2: straight_L82p8023076923_bac24a63_0_-1200000,o1
 placements:
-  resonator:
-    mirror: false
-    rotation: 0
+  resonator_L2914p1976923_05aed0a4_0_0:
+    x: 0
+    y: 0.16
+  straight_L82p8023076923_bac24a63_0_-1200000:
     x: 0
     y: 0
-  straight:
-    mirror: false
-    rotation: 0
-    x: 0
-    y: -1200
 ports:
-  o1: resonator,o1
-  o2: straight,o2
+  o1: resonator_L2914p1976923_05aed0a4_0_0,o1
+  o2: straight_L82p8023076923_bac24a63_0_-1200000,o2

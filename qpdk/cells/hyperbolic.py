@@ -29,23 +29,20 @@ import math
 import operator
 from collections.abc import Sequence
 from functools import partial
-from itertools import starmap
+from typing import Any
 
 import gdsfactory as gf
 import numpy as np
 from gdsfactory.component import Component
 from gdsfactory.typings import CrossSectionSpec
-from klayout import db as kdb
 
-from qpdk.cells._schematic import (
-    hyperbolic_cpw_path_schematic,
-    hyperbolic_edge_resonator_schematic,
-    hyperbolic_lattice_schematic,
-    hyperbolic_vertex_coupler_schematic,
-)
 from qpdk.cells.launcher import launcher
 from qpdk.hyperbolic import hyperbolic_tiling
-from qpdk.tech import get_etch_section
+from qpdk.tech import (
+    _resolve_cross_section,
+    _resolve_layer,
+    get_etch_section,
+)
 
 __all__ = [
     "hyperbolic_cpw_path",
@@ -58,6 +55,9 @@ _GRID = 1e-3  # µm, the database unit
 
 # The arcs of bend_circular in the other resonators.
 _arc = partial(gf.path.arc, angular_step=4)
+
+# Default probe feed bend radius of the CPW cross-section.
+_FEED_RADIUS = 100.0
 
 
 def _unit(angle_deg: float) -> np.ndarray:
@@ -78,10 +78,327 @@ def _vertex_coupler_port_offsets(
     return out
 
 
-# pyrefly: ignore[bad-argument-type]
+def _grid_translation(point: Any) -> tuple[float, float]:
+    """Return a placement translation snapped to the layout grid."""
+    return (
+        float(gf.snap.snap_to_grid(point[0])),
+        float(gf.snap.snap_to_grid(point[1])),
+    )
+
+
+def _snap_points(points: Any) -> np.ndarray:
+    """Snap polygon vertices to the 1 nm layout grid in µm."""
+    return np.floor(np.asarray(points, dtype=float) / _GRID + 0.5) * _GRID
+
+
+def _to_grid_points(points: Any) -> np.ndarray:
+    """Round polygon vertices to integer 1 nm database units."""
+    return np.floor(np.asarray(points, dtype=float) / _GRID + 0.5).astype(np.int64)
+
+
+def _signed_area(points: np.ndarray) -> float:
+    """Return the signed polygon area, positive for counter-clockwise order."""
+    x = points[:, 0]
+    y = points[:, 1]
+    return 0.5 * float(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1)))
+
+
+def _is_convex_polygon(points: np.ndarray) -> bool:
+    """Return whether the vertices form a non-degenerate convex polygon."""
+    grid = _to_grid_points(points)
+    if len(grid) < 3:
+        return False
+    edges = np.roll(grid, -1, axis=0) - grid
+    next_edges = np.roll(edges, -1, axis=0)
+    turns = edges[:, 0] * next_edges[:, 1] - edges[:, 1] * next_edges[:, 0]
+    return bool(np.any(turns != 0) and (np.all(turns >= 0) or np.all(turns <= 0)))
+
+
+def _point_in_convex_polygon(polygon: np.ndarray, point: np.ndarray) -> bool:
+    """Return whether ``point`` lies inside or on a convex polygon."""
+    if len(polygon) < 3:
+        return False
+    pts = polygon if _signed_area(polygon) > 0 else polygon[::-1]
+    x, y = float(point[0]), float(point[1])
+    for index in range(len(pts)):
+        a = pts[index]
+        b = pts[(index + 1) % len(pts)]
+        cross = (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0])
+        if cross < -1e-9:
+            return False
+    return True
+
+
+def _inset_convex_polygon(points: np.ndarray, distance: float) -> np.ndarray:
+    """Shrink a convex polygon inward by ``distance`` with mitered corners.
+
+    Returns:
+        The inset polygon vertices in µm, or an empty array if it collapses.
+    """
+    grid = _to_grid_points(points).astype(float)
+    if len(grid) < 3:
+        return np.empty((0, 2))
+    area = _signed_area(grid)
+    if area == 0:
+        return np.empty((0, 2))
+    if area < 0:
+        grid = grid[::-1]
+    shift = float(round(float(distance) / _GRID))
+    count = len(grid)
+    lines: list[tuple[np.ndarray, np.ndarray]] = []
+    for index in range(count):
+        start = grid[index]
+        edge = grid[(index + 1) % count] - start
+        direction = edge / np.linalg.norm(edge)
+        normal = np.array([-direction[1], direction[0]])
+        offset = np.floor(normal * shift + 0.5)
+        lines.append((start + offset, direction))
+    out = np.empty((count, 2), dtype=float)
+    for index in range(count):
+        a0, d0 = lines[(index - 1) % count]
+        a1, d1 = lines[index]
+        denom = d0[0] * d1[1] - d0[1] * d1[0]
+        if abs(denom) < 1e-12:
+            out[index] = a1
+        else:
+            t = ((a1[0] - a0[0]) * d1[1] - (a1[1] - a0[1]) * d1[0]) / denom
+            out[index] = a0 + t * d0
+    for start, direction in lines:
+        sides = direction[0] * (out[:, 1] - start[1]) - direction[1] * (
+            out[:, 0] - start[0]
+        )
+        if np.any(sides < -1.0):
+            return np.empty((0, 2))
+    out = np.floor(out + 0.5)
+    if _signed_area(out) <= 0:
+        return np.empty((0, 2))
+    return out * _GRID
+
+
+def _open_ring(points: Any) -> list[tuple[float, float]]:
+    """Return polygon vertices without a repeated closing point."""
+    vertices = [(float(point[0]), float(point[1])) for point in points]
+    if len(vertices) > 1 and vertices[0] == vertices[-1]:
+        vertices.pop()
+    return vertices
+
+
+def _disk_polygon(radius: float, npoints: int = 128) -> np.ndarray:
+    """Return a regular ``npoints``-gon disk polygon centred on the origin."""
+    angles = 2.0 * math.pi * np.arange(npoints) / npoints
+    points = np.column_stack((radius * np.cos(angles), radius * np.sin(angles)))
+    return _snap_points(points)
+
+
+def _strip_polygon(end: np.ndarray, length: float, width: float) -> np.ndarray:
+    """Flat-ended strip polygon from ``end`` back towards the origin."""
+    end_xy = np.asarray(end, dtype=float)
+    start = end_xy * (1.0 - length / float(np.linalg.norm(end_xy)))
+    direction = end_xy - start
+    unit = direction / float(np.linalg.norm(direction))
+    normal = np.array([-unit[1], unit[0]]) * (width / 2.0)
+    polygon = np.array([
+        start + normal,
+        end_xy + normal,
+        end_xy - normal,
+        start - normal,
+    ])
+    return _snap_points(polygon)
+
+
+def _polygon_component(
+    polygons: Sequence[np.ndarray], layer: tuple[int, int]
+) -> Component:
+    """Return a flat component holding the polygons on one layer."""
+    component = Component()
+    for polygon in polygons:
+        component.add_polygon(_open_ring(polygon), layer=layer)
+    return component
+
+
+def _copy_polygons(
+    target: Component,
+    source: Component,
+    source_layer: tuple[int, int],
+    target_layer: tuple[int, int] | None = None,
+) -> None:
+    """Copy merged polygons on one source layer into a target layer."""
+    layer = source_layer if target_layer is None else target_layer
+    polygons = source.get_polygons(merge=True, by="tuple", layers=[source_layer]).get(
+        source_layer, []
+    )
+    for polygon in polygons:
+        target.add_polygon(_open_ring(polygon), layer=layer)
+
+
+def _segment_intersection(
+    a: np.ndarray, b: np.ndarray, c: np.ndarray, d: np.ndarray
+) -> np.ndarray | None:
+    """Intersection of open segments ``ab`` and ``cd``, or ``None``."""
+    ab = b - a
+    cd = d - c
+    denom = ab[0] * cd[1] - ab[1] * cd[0]
+    if abs(denom) < 1e-15:
+        return None
+    ac = c - a
+    t = (ac[0] * cd[1] - ac[1] * cd[0]) / denom
+    u = (ac[0] * ab[1] - ac[1] * ab[0]) / denom
+    if 1e-12 < t < 1.0 - 1e-12 and 1e-12 < u < 1.0 - 1e-12:
+        return a + t * ab
+    return None
+
+
+def _unmerged_etch_polygons(
+    etch: Component,
+    metal: Component,
+    clearance: Sequence[np.ndarray],
+    metal_layer: tuple[int, int],
+    etch_layer: tuple[int, int],
+) -> list[list[tuple[float, float]]]:
+    """Insert boolean intersection vertices from an unmerged clearance.
+
+    KLayout's subtraction keeps grid-rounded crossings between the metal
+    boundary and each clearance polygon even when those edges are interior
+    to the clearance union. The planar boolean merges the operands first and
+    drops them, which shifts the mask by a few square nanometres.
+
+    Returns:
+        Etch polygons as vertices with intersection points inserted.
+    """
+    metal_polygons = metal.get_polygons(
+        merge=True, by="tuple", layers=[metal_layer]
+    ).get(metal_layer, [])
+    metal_edges: list[tuple[np.ndarray, np.ndarray]] = []
+    for polygon in metal_polygons:
+        points = np.asarray(polygon, dtype=float)
+        if np.allclose(points[0], points[-1]):
+            points = points[:-1]
+        metal_edges.extend(
+            (points[index], points[(index + 1) % len(points)])
+            for index in range(len(points))
+        )
+    clearance_edges: list[tuple[np.ndarray, np.ndarray]] = []
+    for polygon in clearance:
+        points = np.asarray(polygon, dtype=float)
+        if np.allclose(points[0], points[-1]):
+            points = points[:-1]
+        clearance_edges.extend(
+            (points[index], points[(index + 1) % len(points)])
+            for index in range(len(points))
+        )
+    candidates: set[tuple[float, float]] = set()
+    for a, b in metal_edges:
+        for c, d in clearance_edges:
+            point = _segment_intersection(a, b, c, d)
+            if point is not None:
+                snapped = _snap_points(point)
+                candidates.add((float(snapped[0]), float(snapped[1])))
+    etch_polys = etch.get_polygons(merge=True, by="tuple", layers=[etch_layer]).get(
+        etch_layer, []
+    )
+    out = []
+    tolerance = 1.5 * _GRID
+    for polygon in etch_polys:
+        points = [(float(point[0]), float(point[1])) for point in polygon]
+        if len(points) > 1 and points[0] == points[-1]:
+            points.pop()
+        inserted: list[tuple[float, float]] = []
+        for index, a in enumerate(points):
+            b = points[(index + 1) % len(points)]
+            inserted.append(a)
+            dx, dy = b[0] - a[0], b[1] - a[1]
+            length2 = dx * dx + dy * dy
+            if length2 == 0:
+                continue
+            near = []
+            for q in candidates:
+                if q in {a, b}:
+                    continue
+                t = ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / length2
+                if not 1e-9 < t < 1.0 - 1e-9:
+                    continue
+                distance = math.hypot(q[0] - (a[0] + t * dx), q[1] - (a[1] + t * dy))
+                if distance <= tolerance:
+                    near.append((t, q))
+            near.sort()
+            for _, q in near:
+                if q not in inserted:
+                    inserted.append(q)
+        out.append(inserted)
+    return out
+
+
+def _offset_curve(
+    points: np.ndarray,
+    offset_distance: float,
+    cos_mid: np.ndarray,
+    sin_mid: np.ndarray,
+    sin_half: np.ndarray,
+    start_angle: float | None,
+    end_angle: float | None,
+) -> np.ndarray:
+    """Offset a path centreline using the v9 miter formula."""
+    new_points = points.copy()
+    offset_array = offset_distance / sin_half
+    new_points[:, 0] -= offset_array * cos_mid
+    new_points[:, 1] -= offset_array * sin_mid
+    if start_angle is not None:
+        sa = start_angle * np.pi / 180
+        sin_sa, cos_sa = np.sin(sa), np.cos(sa)
+        new_points[0, :] = points[0, :] + (
+            sin_sa * offset_array[0],
+            -cos_sa * offset_array[0],
+        )
+    if end_angle is not None:
+        ea = end_angle * np.pi / 180
+        sin_ea, cos_ea = np.sin(ea), np.cos(ea)
+        new_points[-1, :] = points[-1, :] + (
+            sin_ea * offset_array[-1],
+            -cos_ea * offset_array[-1],
+        )
+    return new_points
+
+
+def _extrude_path(component: Component, path: gf.Path, xs: Any) -> None:
+    """Extrude ``path`` with the v9 offset-curve polygon construction."""
+    points = np.asarray(path.points, dtype=float)
+    dx = np.diff(points[:, 0])
+    dy = np.diff(points[:, 1])
+    theta = np.unwrap(np.arctan2(dy, dx))
+    theta = np.concatenate([theta[:1], theta, theta[-1:]])
+    theta_mid = (np.pi + theta[1:] + theta[:-1]) / 2
+    sin_half = np.sin((np.pi + theta[:-1] - theta[1:]) / 2)
+    cos_mid = np.cos(theta_mid)
+    sin_mid = np.sin(theta_mid)
+    start_angle = None if path.start_angle is None else float(path.start_angle)
+    end_angle = None if path.end_angle is None else float(path.end_angle)
+    for layer, low, high in xs.bands():
+        offset = (low + high) / 2
+        width = high - low
+        points1 = _offset_curve(
+            points,
+            offset + width / 2,
+            cos_mid,
+            sin_mid,
+            sin_half,
+            start_angle,
+            end_angle,
+        )
+        points2 = _offset_curve(
+            points,
+            offset - width / 2,
+            cos_mid,
+            sin_mid,
+            sin_half,
+            start_angle,
+            end_angle,
+        )
+        polygon = np.concatenate([points1, points2[::-1, :]])
+        component.add_polygon(_open_ring(polygon), layer=layer)
+
+
 @gf.cell(
-    tags=["couplers", "capacitors"],
-    schematic_function=hyperbolic_vertex_coupler_schematic,
+    symbol="symbols/hyperbolic_vertex_coupler.svg", tags=["couplers", "capacitors"]
 )
 def hyperbolic_vertex_coupler(
     q: int = 3,
@@ -134,9 +451,14 @@ def hyperbolic_vertex_coupler(
     """
     if q < 2:
         raise ValueError(f"q must be at least 2, got {q}.")
-    xs = gf.get_cross_section(cross_section)
+    xs = _resolve_cross_section(cross_section)
+    if xs.layer is None:
+        msg = f"Cross-section '{xs.name}' has no core layer."
+        raise ValueError(msg)
     etch = get_etch_section(xs)
     width, gap = xs.width, etch.width
+    metal_layer = _resolve_layer(xs.layer)
+    etch_layer = _resolve_layer(etch.layer)
     # Lead must land on its pin: chord across the pin at the rim > lead width.
     pin_chord = 2 * pin_radius * math.sin(math.pi / q) - pin_gap
     # Leads overlap the disk by ``width``; their inner ends must stay apart.
@@ -148,45 +470,70 @@ def hyperbolic_vertex_coupler(
             f"({width} µm)."
         )
 
-    def strip(end: np.ndarray, length: float, width: float) -> kdb.Region:
-        """Flat-ended strip of ``width`` from ``end`` back towards the centre."""
-        start = end * (1 - length / np.linalg.norm(end))
-        path = kdb.DPath([kdb.DPoint(*start), kdb.DPoint(*end)], width)
-        return kdb.Region(path.polygon().to_itype(_GRID))
-
-    def disk(radius: float) -> kdb.Region:
-        box = kdb.DBox(2 * radius, 2 * radius)
-        return kdb.Region(kdb.DPolygon.ellipse(box, 128).to_itype(_GRID))
-
     c = Component()
-    metal = disk(pin_radius)
-    for k in range(q):
-        metal -= strip(
-            _unit(rotation + 360 * (k + 0.5) / q) * 2 * pin_radius,
-            2 * pin_radius,
-            pin_gap,
-        )
-    clearance = disk(pin_radius + ground_gap)
+    metal = gf.boolean(
+        _polygon_component([_disk_polygon(pin_radius)], metal_layer),
+        _polygon_component(
+            [
+                _strip_polygon(
+                    _unit(rotation + 360 * (k + 0.5) / q) * 2 * pin_radius,
+                    2 * pin_radius,
+                    pin_gap,
+                )
+                for k in range(q)
+            ],
+            metal_layer,
+        ),
+        operation="not",
+        layer=metal_layer,
+        layer1=metal_layer,
+        layer2=metal_layer,
+    )
+    clearance_polygons = [_disk_polygon(pin_radius + ground_gap)]
+    lead_polygons = []
     offsets = _vertex_coupler_port_offsets(q, rotation, pin_radius, lead_length)
     for k, (x, y) in enumerate(offsets):
-        end = np.array([x, y])
+        end = np.array([x, y], dtype=float)
         reach = float(np.linalg.norm(end)) - pin_radius + width
-        metal += strip(end, reach, width)
-        clearance += strip(end, reach, width + 2 * gap)
+        lead_polygons.append(_strip_polygon(end, reach, width))
+        clearance_polygons.append(_strip_polygon(end, reach, width + 2 * gap))
         c.add_port(
             name=f"o{k + 1}",
-            center=(x, y),
+            center=(float(x), float(y)),
             orientation=math.degrees(math.atan2(y, x)),
             cross_section=xs,
         )
-    metal.merge()
-    c.add_polygon(metal, layer=xs.layer)
-    c.add_polygon((clearance - metal).merged(), layer=etch.layer)
+    metal = gf.boolean(
+        metal,
+        _polygon_component(lead_polygons, metal_layer),
+        operation="or",
+        layer=metal_layer,
+        layer1=metal_layer,
+        layer2=metal_layer,
+    )
+    clearance = _polygon_component(clearance_polygons, metal_layer)
+    etch_region = gf.boolean(
+        clearance,
+        metal,
+        operation="not",
+        layer=etch_layer,
+        layer1=metal_layer,
+        layer2=metal_layer,
+    )
+    _copy_polygons(c, metal, metal_layer)
+    for polygon in _unmerged_etch_polygons(
+        etch_region,
+        metal,
+        clearance_polygons,
+        metal_layer,
+        etch_layer,
+    ):
+        c.add_polygon(polygon, layer=etch_layer)
     c.info["q"] = q
     return c
 
 
-@gf.cell(tags=["waveguides"], schematic_function=hyperbolic_cpw_path_schematic)  # pyrefly: ignore[bad-argument-type]
+@gf.cell(symbol="symbols/hyperbolic_cpw_path.svg", tags=["waveguides"])
 def hyperbolic_cpw_path(
     points: tuple[tuple[float, float], ...] = ((0.0, 0.0), (100.0, 0.0)),
     radius: float = 100.0,
@@ -212,35 +559,70 @@ def hyperbolic_cpw_path(
     pts = np.asarray(points, dtype=float)
     c = Component()
     path = _rounded_path(pts, radius)
-    ref = c << gf.path.extrude(path, cross_section=cross_section, all_angle=False)
-    ref.flatten()
-    xs = gf.get_cross_section(cross_section)
+    xs = _resolve_cross_section(cross_section)
+    _extrude_path(c, path, xs)
     for name, (a, b) in (("o1", (pts[1], pts[0])), ("o2", (pts[-2], pts[-1]))):
         d = b - a
-        c.add_port(
-            name=name,
-            center=(float(b[0]), float(b[1])),
-            orientation=math.degrees(math.atan2(d[1], d[0])),
-            cross_section=xs,
-            port_type="placement" if shorted and name == "o2" else "optical",
-        )
+        if shorted and name == "o2":
+            c.add_port(
+                name=name,
+                center=(float(b[0]), float(b[1])),
+                orientation=math.degrees(math.atan2(d[1], d[0])),
+                cross_section=xs,
+                port_type="placement",
+            )
+        else:
+            c.add_port(
+                name=name,
+                center=(float(b[0]), float(b[1])),
+                orientation=math.degrees(math.atan2(d[1], d[0])),
+                cross_section=xs,
+            )
     c.info["length"] = path.length()
     return c
 
 
-def _reach(region: kdb.Region, origin: np.ndarray, direction: np.ndarray) -> float:
+def _reach(region: np.ndarray, origin: np.ndarray, direction: np.ndarray) -> float:
     """Distance from ``origin`` along ``direction`` to the edge of ``region``.
 
     Returns:
         The distance in µm, or ``0`` if ``origin`` lies outside ``region``.
     """
-    box = region.bbox()
-    far = origin + direction * (box.width() + box.height()) * _GRID
-    ray = kdb.DEdge(kdb.DPoint(*origin), kdb.DPoint(*far)).to_itype(_GRID)
-    for piece in kdb.Edges([ray]).inside_part(region).each():
-        if piece.p1.distance(ray.p1) <= 1:
-            return piece.length() * _GRID
-    return 0.0
+    if len(region) < 3:
+        return 0.0
+    pts = region if _signed_area(region) > 0 else region[::-1]
+    origin_xy = np.asarray(origin, dtype=float)
+    origin_s = _snap_points(origin_xy)
+    extent = float(
+        (pts[:, 0].max() - pts[:, 0].min()) + (pts[:, 1].max() - pts[:, 1].min())
+    )
+    far = origin_xy + np.asarray(direction, dtype=float) * extent
+    far_s = _snap_points(far)
+    ray = far_s - origin_s
+    if not np.any(ray):
+        return 0.0
+    if not _point_in_convex_polygon(pts, origin_s):
+        return 0.0
+    best = math.inf
+    for index in range(len(pts)):
+        a = pts[index]
+        b = pts[(index + 1) % len(pts)]
+        edge = b - a
+        a0 = edge[0] * (origin_s[1] - a[1]) - edge[1] * (origin_s[0] - a[0])
+        if a0 < -1e-9:
+            return 0.0
+        slope = edge[0] * ray[1] - edge[1] * ray[0]
+        if slope < -1e-12:
+            t = -a0 / slope
+            if 0.0 <= t < best:
+                best = t
+    if not math.isfinite(best):
+        return 0.0
+    exit_point = origin_s + best * ray
+    exit_snapped = _snap_points(exit_point)
+    length = float(np.linalg.norm(exit_snapped - origin_s))
+    # KLayout Edge.length() reports whole database units.
+    return round(length / _GRID) * _GRID
 
 
 def _turn(a: np.ndarray, b: np.ndarray) -> float:
@@ -297,7 +679,7 @@ def _meander_points(
     end: np.ndarray,
     start_dir: np.ndarray,
     end_dir: np.ndarray,
-    region: kdb.Region,
+    region: np.ndarray,
     bend_radius: float,
     end_straight: float,
 ) -> np.ndarray:
@@ -335,6 +717,7 @@ def _meander_points(
     )
 
     def polyline(us: Sequence[float], ys: Sequence[float]) -> np.ndarray:
+        """Waypoint array for legs at positions ``us`` and tips ``ys``."""
         m = len(ys)
         pts = np.empty((2 * m + 4 + (2 if m else 0), 2))
         pts[0] = 0.0
@@ -402,6 +785,7 @@ def _meander_points(
     _, us, caps = best
 
     def capped(h: float) -> np.ndarray:
+        """Waypoints with every leg tip clipped to height ``h``."""
         ys = [math.copysign(min(abs(y), h), y) for y in caps]
         return polyline(us, ys)
 
@@ -419,7 +803,7 @@ def _meander_points(
     return capped((lo + hi) / 2)
 
 
-@gf.cell(tags=["resonators"], schematic_function=hyperbolic_edge_resonator_schematic)
+@gf.cell(symbol="symbols/hyperbolic_edge_resonator.svg", tags=["resonators"])
 def hyperbolic_edge_resonator(
     length: float = 4000.0,
     end: tuple[float, float] = (1000.0, 0.0),
@@ -439,9 +823,9 @@ def hyperbolic_edge_resonator(
     between it meanders with legs perpendicular to the line between its two
     end straights, ``2 bend_radius`` apart and joined by U-turns as in
     :func:`~qpdk.cells.resonator.resonator`, alternating sides and staying at
-    least ``margin`` from the edges of the convex ``region``. The leg height is solved so the
-    centreline length equals ``length``; ``info["length"]`` holds the
-    extruded length.
+    least ``margin`` from the edges of the convex ``region``. The leg height
+    is solved so the centreline length equals ``length``; ``info["length"]``
+    holds the extruded length.
 
     Both ends are left as plain CPW ends: in
     :func:`hyperbolic_lattice` they connect galvanically to coupler pins,
@@ -473,19 +857,23 @@ def hyperbolic_edge_resonator(
         poly = np.array([[0.0, 0.0], mid + half, end_xy, mid - half])
     else:
         poly = np.asarray(region, dtype=float)
-    polygon = kdb.DPolygon(list(starmap(kdb.DPoint, poly))).to_itype(_GRID)
-    if not polygon.is_convex():
+    poly = _snap_points(poly)
+    if not _is_convex_polygon(poly):
         raise ValueError("region must be a convex polygon.")
-    inner = kdb.Region(polygon).sized(-round(margin / _GRID))
-    axis = [
-        _unit(start_angle) * end_straight,
-        end_xy - _unit(end_angle) * end_straight,
-    ]
-    ray = kdb.DEdge(*starmap(kdb.DPoint, axis)).to_itype(_GRID)
-    if not kdb.Edges([ray]).outside_part(kdb.Region(polygon)).is_empty():
+    margin_grid = round(margin / _GRID)
+    inner = _inset_convex_polygon(poly, margin_grid * _GRID)
+    axis_start = _snap_points(_unit(start_angle) * end_straight)
+    axis_end = _snap_points(end_xy - _unit(end_angle) * end_straight)
+    if not (
+        _point_in_convex_polygon(poly, axis_start)
+        and _point_in_convex_polygon(poly, axis_end)
+    ):
         raise ValueError("The path between the end straights leaves region.")
 
+    xs = _resolve_cross_section(cross_section)
+
     def build(target: float) -> gf.Path:
+        """Build the rounded meander path of the requested length."""
         pts = _meander_points(
             length=target,
             end=end_xy,
@@ -502,16 +890,17 @@ def hyperbolic_edge_resonator(
     path = build(length + (length - path.length()))
 
     c = Component()
-    ref = c << gf.path.extrude(path, cross_section=cross_section, all_angle=False)
-    ref.flatten()
-    xs = gf.get_cross_section(cross_section)
+    _extrude_path(c, path, xs)
     c.add_port(
-        name="o1", center=(0.0, 0.0), orientation=start_angle + 180, cross_section=xs
+        name="o1",
+        center=(0.0, 0.0),
+        orientation=float(start_angle + 180),
+        cross_section=xs,
     )
     c.add_port(
         name="o2",
         center=(float(end_xy[0]), float(end_xy[1])),
-        orientation=end_angle,
+        orientation=float(end_angle),
         cross_section=xs,
     )
     c.info["length"] = path.length()
@@ -555,10 +944,8 @@ def _clip_to_bisector(
     return mid + (apex - mid) * side_mid / (side_mid - side_apex)
 
 
-# pyrefly: ignore[bad-argument-type]
 @gf.cell(
-    tags=["resonators", "lattices", "chips"],
-    schematic_function=hyperbolic_lattice_schematic,
+    symbol="symbols/hyperbolic_lattice.svg", tags=["resonators", "lattices", "chips"]
 )
 def hyperbolic_lattice(
     p: int = 7,
@@ -643,7 +1030,6 @@ def hyperbolic_lattice(
         raise ValueError(
             f"probe_pins must be distinct indices below {len(free)}, got {probe_pins}."
         )
-    xs = gf.get_cross_section(cross_section)
 
     c = Component()
     centres = [
@@ -663,10 +1049,11 @@ def hyperbolic_lattice(
             cross_section=cross_section,
         )
         ref.name = f"c{v}"
-        ref.dmove(tuple(centres[v]))
+        ref.dmove(_grid_translation(centres[v]))
         couplers.append(ref)
 
     def pin_port(v: int, k: int) -> gf.Port:
+        """Return the port of pin ``k`` on the coupler at vertex ``v``."""
         return couplers[v].ports[f"o{k + 1}"]
 
     edge_length = resonator_length - 2 * lead_length
@@ -708,11 +1095,11 @@ def hyperbolic_lattice(
             resonator = hyperbolic_edge_resonator(
                 length=edge_length,
                 end=(
-                    round(b.center[0] - origin[0], 3),
-                    round(b.center[1] - origin[1], 3),
+                    round(float(b.center[0] - origin[0]), 3),
+                    round(float(b.center[1] - origin[1]), 3),
                 ),
-                start_angle=round(a.orientation, 6),
-                end_angle=round(b.orientation + 180, 6),
+                start_angle=round(float(a.orientation), 6),
+                end_angle=round(float(b.orientation + 180), 6),
                 region=tuple(
                     (round(float(x - origin[0]), 3), round(float(y - origin[1]), 3))
                     for x, y in region
@@ -726,7 +1113,10 @@ def hyperbolic_lattice(
             raise ValueError(f"Edge {e} between vertices {i} and {j}: {err}") from err
         ref = c << resonator
         ref.name = f"r{e}"
-        ref.dmove(tuple(origin))
+        ref.dmove(_grid_translation(origin))
+        # dmove places without connect, so record the nets explicitly.
+        c.record_route_connect(a, ref.ports["o1"])
+        c.record_route_connect(ref.ports["o2"], b)
 
     probe_index = {free[k]: n for n, k in enumerate(probe_pins)}
     for v, k in free:
@@ -736,16 +1126,20 @@ def hyperbolic_lattice(
         if (v, k) not in probe_index:
             tip = d * (stub_length - lead_length)
             ref = c << hyperbolic_cpw_path(
-                points=((0.0, 0.0), (round(tip[0], 3), round(tip[1], 3))),
+                points=(
+                    (0.0, 0.0),
+                    (round(float(tip[0]), 3), round(float(tip[1]), 3)),
+                ),
                 shorted=True,
                 cross_section=cross_section,
             )
             ref.name = f"stub{v}_{k}"
-            ref.dmove(tuple(start))
+            ref.dmove(_grid_translation(start))
+            c.record_route_connect(port, ref.ports["o1"])
             continue
         heading = round(port.orientation / 90) * 90
         m = _unit(heading)
-        radius = xs.radius or 100.0
+        radius = _FEED_RADIUS
         corner = start + d * feed_length
         tip = corner + m * 3 * radius
         tip = np.array(gf.snap.snap_to_grid(tip))
@@ -760,14 +1154,18 @@ def hyperbolic_lattice(
             cross_section=cross_section,
         )
         ref.name = f"feed{probe_index[v, k] + 1}"
-        ref.dmove(tuple(start))
+        ref.dmove(_grid_translation(start))
+        c.record_route_connect(port, ref.ports["o1"])
         pad = c << launcher(cross_section_small=cross_section)
         pad.name = f"launcher{probe_index[v, k] + 1}"
-        pad.drotate(heading + 180)
-        pad.dmove((
-            float(tip[0] - pad.ports["o1"].center[0]),
-            float(tip[1] - pad.ports["o1"].center[1]),
-        ))
+        pad.rotate(heading + 180)
+        pad.dmove(
+            _grid_translation((
+                tip[0] - pad.ports["o1"].center[0],
+                tip[1] - pad.ports["o1"].center[1],
+            ))
+        )
+        c.record_route_connect(ref.ports["o2"], pad.ports["o1"])
         c.add_port(name=f"o{probe_index[v, k] + 1}", port=pad.ports["waveport"])
 
     c.info["num_resonators"] = tiling.num_edges

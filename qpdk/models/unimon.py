@@ -243,6 +243,7 @@ def unimon_hamiltonian(
                  - E_\text{J} \cos\hat{\varphi}
 
     **Energy Scales and Physics**:
+
     - :math:`E_\text{J}`: The Josephson energy of the single non-linear junction.
     - :math:`E_\text{C}`: The effective charging energy. The large geometric capacitance
       of the CPW resonator means this is lower than typical transmons.
@@ -250,12 +251,14 @@ def unimon_hamiltonian(
       the junction. The unimon operates in the regime :math:`E_\text{L} \sim E_\text{J}`.
 
     **Similarities to Fluxonium**:
+
     The effective single-mode circuit model of the unimon is mathematically identical
     to a fluxonium qubit. The inductive shunt (provided by the CPW resonators)
     guarantees there are no isolated superconducting islands, making the unimon
     intrinsically immune to dephasing caused by low-frequency :math:`1/f` charge noise.
 
     **Phase and Charge Operators**:
+
     Because the unimon is inductively shunted, its potential energy features a
     quadratic term :math:`\tfrac{1}{2} E_\text{L} \hat{\varphi}^2`, meaning the potential
     is **not** :math:`2\pi`-periodic. Thus, the phase operator :math:`\hat{\varphi}`

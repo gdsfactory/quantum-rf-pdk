@@ -1,51 +1,56 @@
 info:
   qubit_type: xmon
-name: xmon_transmon_AW30_20_30_20_AL160_120_160_120_GW10_JSsq_03ad55bf
+name: xmon_transmon_AW30_20_3_324261da
 ports:
   bottom_arm:
     center:
     - 0
     - -160
-    layer: M1_DRAW
+    layer:
+    - 1
+    - 0
     name: bottom_arm
     orientation: 270
-    port_type: optical
     width: 30
   junction:
     center:
     - 0
     - -165
-    layer: JJ_AREA
+    layer:
+    - 20
+    - 0
     name: junction
     orientation: 90
-    port_type: placement
     width: 33.446
   left_arm:
     center:
     - -120
     - 0
-    layer: M1_DRAW
+    layer:
+    - 1
+    - 0
     name: left_arm
     orientation: 180
-    port_type: optical
     width: 20
   right_arm:
     center:
     - 120
     - 0
-    layer: M1_DRAW
+    layer:
+    - 1
+    - 0
     name: right_arm
     orientation: 0
-    port_type: optical
     width: 20
   top_arm:
     center:
     - 0
     - 160
-    layer: M1_DRAW
+    layer:
+    - 1
+    - 0
     name: top_arm
     orientation: 90
-    port_type: optical
     width: 30
 settings:
   arm_lengths:
@@ -59,6 +64,36 @@ settings:
   - 30
   - 20
   gap_width: 10
-  junction_spec: squid_junction
-  layer_etch: M1_ETCH
-  layer_metal: M1_DRAW
+  junction_spec:
+    definition: qpdk.cells.junction.squid_junction
+    kind: cell
+    params:
+      junction_spec:
+        definition: qpdk.cells.junction.josephson_junction
+        kind: cell
+        params:
+          cross_section_narrow:
+            definition: qpdk.tech.josephson_junction_cross_section_narrow
+            kind: cross_section
+            params: {}
+          cross_section_wide:
+            definition: qpdk.tech.josephson_junction_cross_section_wide
+            kind: cross_section
+            params: {}
+          junction_overlap_displacement: 1.8
+          layer_patch:
+          - 20
+          - 1
+          narrow_straight_length: 0.5
+          size_patch:
+          - 1.5
+          - 1
+          taper_length: 4.7
+          wide_straight_length: 8.3
+      loop_area: 4
+  layer_etch:
+  - 1
+  - 1
+  layer_metal:
+  - 1
+  - 0

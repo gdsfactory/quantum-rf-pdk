@@ -269,11 +269,31 @@ def transmon_sim_layout(
         layer=junction.layer,
         port_type=junction.port_type,
     )
-    c.add_ports(ref.ports.filter(regex=r"^(?!junction$)"))
-    c.kdb_cell.shapes(gf.get_layer(LAYER.SIM_AREA)).insert(
-        c.bbox().enlarged(margin, margin)
+    c.add_ports([port for port in ref.ports if port.name != "junction"])
+    bbox = c.bbox()
+    c.add_rectangle(
+        LAYER.SIM_AREA,
+        bbox.left - margin,
+        bbox.bottom - margin,
+        bbox.right + margin,
+        bbox.top + margin,
     )
     return c
+
+
+def _layer_region(component: gf.Component, layer: tuple[int, int]) -> kdb.Region:
+    """Return a flattened layer's geometry as a merged KLayout region."""
+    dbu = float(component.kcl.dbu)
+    region = kdb.Region()
+    polygons = component.get_polygons(by="tuple", layers=[layer]).get(layer, [])
+    for polygon in polygons:
+        points = [
+            kdb.Point(round(float(x) / dbu), round(float(y) / dbu)) for x, y in polygon
+        ]
+        if len(points) > 1 and points[0] == points[-1]:
+            points.pop()
+        region.insert(kdb.Polygon(points))
+    return region.merged()
 
 
 def build_simulation(
@@ -310,7 +330,7 @@ def build_simulation(
     Returns:
         The simulation directory.
     """
-    from gsim.palace import EigenmodeSim, resolve_physical_groups
+    from gsim.palace import EigenmodeSim, resolve_physical_groups  # pyrefly: ignore[missing-import]
 
     from qpdk import PDK
 
@@ -322,13 +342,19 @@ def build_simulation(
         transmon_sim_layout(layout.pad_size, layout.pad_gap, lateral_margin)
     )
     # The cell's junction marker is perpendicular to the pad-to-pad axis.
-    regions.ports["junction"].orientation = 0.0
+    junction_port = regions.ports["junction"]
+    updated_junction = gf.Port(
+        name=junction_port.name,
+        port=junction_port,
+        orientation=0.0,
+    )
+    other_ports = [port for port in regions.ports if port.name != "junction"]
+    regions.clear_ports()
+    for port in other_ports:
+        regions.add_port(name=port.name, port=port)
+    regions.add_port(name=updated_junction.name, port=updated_junction)
     port_length = regions.ports["right_pad_inner"].x - regions.ports["left_pad_inner"].x
-    metal = kdb.Region(
-        regions.kdb_cell.begin_shapes_rec(
-            regions.kdb_cell.layout().layer(*FEM_LAYERS["SUPERCONDUCTOR"])
-        )
-    ).merged()
+    metal = _layer_region(regions, FEM_LAYERS["SUPERCONDUCTOR"])
     junction_sheet = kdb.Region(
         kdb.DBox(-port_length / 2, -1.0, port_length / 2, 1.0).to_itype(regions.kcl.dbu)
     )
@@ -413,7 +439,7 @@ def evaluate_simulation(sim_dir: Path) -> dict[str, Any]:
         FileNotFoundError: If the solve produced no eigenmode table.
         ValueError: If no mode carries junction energy.
     """
-    from gsim.palace.results import load_text_results
+    from gsim.palace.results import load_text_results  # pyrefly: ignore[missing-import]
 
     output = sim_dir / "output" / "palace"
     eig_path = output / "eig.csv"
@@ -424,6 +450,7 @@ def evaluate_simulation(sim_dir: Path) -> dict[str, Any]:
     tables = load_text_results(output).csv_tables
 
     def table(name: str) -> list[dict[str, str]]:
+        """Return a Palace CSV table as rows with trimmed keys."""
         return [
             {key.strip(): value for key, value in row.items()} for row in tables[name]
         ]

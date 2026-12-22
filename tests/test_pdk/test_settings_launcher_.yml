@@ -1,26 +1,31 @@
 info: {}
-name: launcher_SL200_TL100_CSBlauncher_cross_section_big_CSScpw
+name: launcher_SL200_TL100_CS_b4ab85fc
 ports:
   o1:
     center:
     - 300
     - 0
-    layer: M1_DRAW
+    layer:
+    - 1
+    - 0
     name: o1
     orientation: 0
-    port_type: optical
     width: 10
   waveport:
     center:
     - 0
     - 0
-    layer: M1_DRAW
+    layer:
+    - 1
+    - 0
     name: waveport
     orientation: 180
-    port_type: optical
     width: 200
 settings:
-  cross_section_big: launcher_cross_section_big
+  cross_section_big:
+    definition: qpdk.tech.launcher_cross_section_big
+    kind: cross_section
+    params: {}
   cross_section_small: cpw
   straight_length: 200
   taper_length: 100

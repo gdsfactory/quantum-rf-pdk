@@ -1,36 +1,112 @@
-r"""Nanotube gatemon layout following Fig. 1b of Riechert et al. (2025).
-
-A charge island in an etched ground-plane pocket couples to a readout resonator.
-Two Nb/Au contacts connect the island to a transferred nanotube weak link, and an
-Al top gate controls it through a local hBN flake.
-
-References:
-    - :cite:`riechertCarbonNanotubeGatemon2025`
-"""
+"""Gatemon qubit and coupler cells for gdsfactory 10."""
 
 from __future__ import annotations
 
-import gdsfactory as gf
-from gdsfactory.component import Component
-from gdsfactory.typings import CrossSectionSpec, LayerSpec
-from kfactory.conf import CheckInstances
+import math
 
-from qpdk.cells._schematic import (
-    gatemon_coupler_schematic,
-    gatemon_schematic,
-)
+import gdsfactory as gf
+from gdsfactory.typings import CrossSectionSpec, LayerSpec
+
+from qpdk.cells.transmon import _open_ring, _subtract_draw_from_etch
 from qpdk.cells.waveguides import straight
-from qpdk.tech import LAYER
-from qpdk.utils import add_rect, subtract_draw_from_etch
+from qpdk.tech import LAYER, _resolve_cross_section, _resolve_layer
 
 __all__ = ["gatemon", "gatemon_coupler"]
 
 
-@gf.cell(
-    check_instances=CheckInstances.IGNORE,
-    tags=["qubits"],
-    schematic_function=gatemon_schematic,
-)
+_GRID = 0.002  # µm, twice the 1 nm database unit
+
+
+def _dbu(value: float) -> int:
+    """Return ``value`` in µm as a whole number of 1 nm database units."""
+    return round(value / (_GRID / 2))
+
+
+def _snap_coordinate(value: float, dbu: float) -> float:
+    """Snap a coordinate to the database grid, rounding halves away from zero."""
+    units = value / dbu
+    return math.copysign(math.floor(abs(units) + 0.5), units) * dbu
+
+
+def _check_grid(**values: float) -> None:
+    """Raise if a dimension is not a positive multiple of 2 nm.
+
+    Raises:
+        ValueError: If a value is not positive or off the 2 nm grid.
+    """
+    for name, value in values.items():
+        if value <= 0:
+            raise ValueError(f"{name} must be positive, got {value}")
+        if abs(value / _GRID - round(value / _GRID)) > 1e-6:
+            raise ValueError(f"{name}={value} µm must be a multiple of 2 nm")
+
+
+def _add_rect(
+    component: gf.Component,
+    layer: LayerSpec,
+    *,
+    x0: float | None = None,
+    x1: float | None = None,
+    y0: float | None = None,
+    y1: float | None = None,
+    x_center: float | None = None,
+    y_center: float | None = None,
+    width: float | None = None,
+    height: float | None = None,
+) -> None:
+    """Add a rectangle using edge or centre coordinates."""
+    if x0 is not None and x1 is not None:
+        x_lo, x_hi = min(x0, x1), max(x0, x1)
+    elif x_center is not None and width is not None:
+        x_lo, x_hi = x_center - width / 2, x_center + width / 2
+    else:
+        raise ValueError("Provide (x0, x1) or (x_center, width)")
+    if y0 is not None and y1 is not None:
+        y_lo, y_hi = min(y0, y1), max(y0, y1)
+    elif y_center is not None and height is not None:
+        y_lo, y_hi = y_center - height / 2, y_center + height / 2
+    else:
+        raise ValueError("Provide (y0, y1) or (y_center, height)")
+    component.add_polygon(
+        [(x_lo, y_lo), (x_hi, y_lo), (x_hi, y_hi), (x_lo, y_hi)],
+        layer=_resolve_layer(layer),
+    )
+
+
+def _layer_region(component: gf.Component, layer: LayerSpec) -> gf.Component:
+    """Return one layer of a component as a flat component."""
+    layer_tuple = _resolve_layer(layer)
+    region = gf.Component()
+    for polygon in component.polygons(layer_tuple):
+        region.add_polygon(_open_ring(polygon), layer=layer_tuple)
+    return region
+
+
+def _boolean_region(
+    a: gf.Component,
+    b: gf.Component,
+    operation: str,
+    layer_a: LayerSpec,
+    layer_b: LayerSpec,
+    output_layer: LayerSpec,
+) -> gf.Component:
+    """Apply a boolean operation between two layers of two components."""
+    return gf.boolean(
+        a,
+        b,
+        operation=operation,
+        layer=_resolve_layer(output_layer),
+        layer1=_resolve_layer(layer_a),
+        layer2=_resolve_layer(layer_b),
+    )
+
+
+def _has_polygons(component: gf.Component, layer: LayerSpec) -> bool:
+    """Return whether a component holds any polygon on a layer."""
+    return bool(component.polygons(_resolve_layer(layer)))
+
+
+@gf.cell(symbol="symbols/gatemon.svg", tags=["qubits"])
 def gatemon(
     island_size: tuple[float, float] = (150.0, 150.0),
     pocket_gap: float = 60.0,
@@ -52,7 +128,7 @@ def gatemon(
     gate_cross_section: CrossSectionSpec = "cpw",
     layer_metal: LayerSpec = LAYER.M1_DRAW,
     layer_etch: LayerSpec = LAYER.M1_ETCH,
-) -> Component:
+) -> gf.Component:
     r"""Create a gatemon with contact pads, rectangular hBN and a boxy top gate.
 
     The upper Nb/Au pad overlaps the island and its lower counterpart overlaps
@@ -98,11 +174,14 @@ def gatemon(
         ValueError: If dimensions are invalid, pads or gate leave the pocket,
             the nanotube is exposed, or a gate/contact overlap lacks hBN.
     """
-    c = Component()
+    c = gf.Component()
     iw, ih = island_size
     ew, eh = electrode_size
     hw, hh = hbn_size
-    xs = gf.get_cross_section(gate_cross_section)
+    xs = _resolve_cross_section(gate_cross_section)
+    if xs.layer is None:
+        msg = f"Cross-section '{xs.name}' has no core layer."
+        raise ValueError(msg)
     if (
         min(
             *island_size,
@@ -144,7 +223,7 @@ def gatemon(
     junction_x = electrode_offset + junction_offset
     gate_half_extent = max(
         gate_tip_width / 2,
-        *(abs(section.offset) + section.width / 2 for section in xs.sections),
+        *(abs(section.offset) + section.width / 2 for section in xs.get_sections()),
     )
     if gate_offset - xs.width / 2 <= ew / 2:
         raise ValueError("The gate line overlaps the junction electrodes")
@@ -156,6 +235,14 @@ def gatemon(
     lower_top = upper_bottom - electrode_spacing
     pocket_bottom = lower_top - 0.2 * eh
     junction_y = (upper_bottom + lower_top) / 2
+    branch_offset = (junction_length + lead_width) / 2
+    upper_tip = _snap_coordinate(junction_y + branch_offset - lead_width / 2, c.kcl.dbu)
+    lower_tip = _snap_coordinate(junction_y - branch_offset + lead_width / 2, c.kcl.dbu)
+    if upper_tip <= lower_tip:
+        raise ValueError(
+            "The contact tips must stay separated on the database grid; "
+            "increase junction_length"
+        )
     stem_right = electrode_offset + lead_width / 2
     gate_tip_left = junction_x - gate_tip_width / 2
     if gate_tip_left <= stem_right:
@@ -171,11 +258,11 @@ def gatemon(
     if junction_y - hh / 2 <= pocket_bottom or junction_y + hh / 2 >= -ih / 2:
         raise ValueError("The hBN footprint must fit between island and ground")
 
-    add_rect(c, layer=layer_metal, x_center=0, width=iw, y_center=0, height=ih)
+    _add_rect(c, layer_metal, x_center=0, width=iw, y_center=0, height=ih)
     for y0, y1 in ((upper_bottom, upper_bottom + eh), (lower_top - eh, lower_top)):
-        add_rect(
+        _add_rect(
             c,
-            layer=LAYER.CNT_CONTACT,
+            LAYER.CNT_CONTACT,
             x_center=electrode_offset,
             width=ew,
             y0=y0,
@@ -185,18 +272,18 @@ def gatemon(
         (junction_y + junction_length / 2, upper_bottom),
         (lower_top, junction_y - junction_length / 2),
     ):
-        add_rect(
+        _add_rect(
             c,
-            layer=LAYER.CNT_CONTACT,
+            LAYER.CNT_CONTACT,
             x_center=electrode_offset,
             width=lead_width,
             y0=y0,
             y1=y1,
         )
     for sign in (-1, 1):
-        add_rect(
+        _add_rect(
             c,
-            layer=LAYER.CNT_CONTACT,
+            LAYER.CNT_CONTACT,
             x0=electrode_offset - lead_width / 2,
             x1=junction_x + lead_width / 2,
             y_center=junction_y + sign * (junction_length + lead_width) / 2,
@@ -204,88 +291,114 @@ def gatemon(
         )
 
     nanotube_length = junction_length + 2 * nanotube_contact_overlap
-    c.shapes(c.kcl.layout.layer(*LAYER.CNT)).insert(
-        gf.kdb.DPath(
-            [
-                gf.kdb.DPoint(junction_x, junction_y - nanotube_length / 2),
-                gf.kdb.DPoint(junction_x, junction_y + nanotube_length / 2),
-            ],
-            junction_width,
-        )
+    c.add_path(
+        _resolve_layer(LAYER.CNT),
+        junction_width,
+        [
+            (junction_x, junction_y - nanotube_length / 2),
+            (junction_x, junction_y + nanotube_length / 2),
+        ],
     )
-    add_rect(
+    _add_rect(
         c,
-        layer=LAYER.HBN,
+        LAYER.HBN,
         x0=hbn_left,
         x1=hbn_left + hw,
         y_center=junction_y,
         height=hh,
     )
     for y in (-ih / 2 + size_patch[1] / 2, lower_top - eh / 2):
-        add_rect(
+        _add_rect(
             c,
-            layer=LAYER.JJ_PATCH,
+            LAYER.JJ_PATCH,
             x_center=electrode_offset,
             width=size_patch[0],
             y_center=y,
             height=size_patch[1],
         )
 
-    add_rect(
+    _add_rect(
         c,
-        layer=layer_metal,
+        layer_metal,
         x_center=gate_x,
         width=xs.width,
         y0=pocket_bottom,
         y1=junction_y + gate_tip_width / 2,
     )
-    add_rect(
+    _add_rect(
         c,
-        layer=layer_metal,
+        layer_metal,
         x0=gate_landing_x,
         x1=gate_x + xs.width / 2,
         y_center=junction_y,
         height=gate_tip_width,
     )
-    add_rect(
+    _add_rect(
         c,
-        layer=LAYER.TOP_GATE,
+        LAYER.TOP_GATE,
         x0=junction_x - gate_tip_width / 2,
         x1=gate_x + gate_tip_width / 2,
         y_center=junction_y,
         height=gate_tip_width,
     )
-    add_rect(
+    _add_rect(
         c,
-        layer=LAYER.TOP_GATE,
+        LAYER.TOP_GATE,
         x_center=gate_x,
         width=gate_tip_width,
         y0=pocket_bottom + gate_tip_gap,
         y1=junction_y + gate_tip_width / 2,
     )
 
-    hbn = c.get_region(LAYER.HBN)
-    tube = c.get_region(LAYER.CNT)
-    if not (tube - hbn).is_empty():
+    hbn = _layer_region(c, LAYER.HBN)
+    tube = _layer_region(c, LAYER.CNT)
+    if _has_polygons(
+        _boolean_region(tube, hbn, "not", LAYER.CNT, LAYER.HBN, LAYER.CNT),
+        LAYER.CNT,
+    ):
         raise ValueError("hBN must enclose the entire nanotube")
-    if not (
-        (c.get_region(LAYER.TOP_GATE) & c.get_region(LAYER.CNT_CONTACT)) - hbn
-    ).is_empty():
+    gate_overlap = _boolean_region(
+        _layer_region(c, LAYER.TOP_GATE),
+        _layer_region(c, LAYER.CNT_CONTACT),
+        "and",
+        LAYER.TOP_GATE,
+        LAYER.CNT_CONTACT,
+        LAYER.TOP_GATE,
+    )
+    if _has_polygons(
+        _boolean_region(
+            gate_overlap, hbn, "not", LAYER.TOP_GATE, LAYER.HBN, LAYER.TOP_GATE
+        ),
+        LAYER.TOP_GATE,
+    ):
         raise ValueError("hBN must insulate every top-gate contact overlap")
-    if not (hbn & c.get_region(LAYER.JJ_PATCH)).is_empty():
+    if _has_polygons(
+        _boolean_region(
+            hbn,
+            _layer_region(c, LAYER.JJ_PATCH),
+            "and",
+            LAYER.HBN,
+            LAYER.JJ_PATCH,
+            LAYER.HBN,
+        ),
+        LAYER.HBN,
+    ):
         raise ValueError("hBN must leave the reconnection patches exposed")
 
-    pocket = Component()
-    add_rect(
+    pocket = gf.Component()
+    _add_rect(
         pocket,
-        layer=layer_etch,
+        layer_etch,
         x_center=0,
         width=2 * pocket_half_width,
         y0=pocket_bottom,
         y1=ih / 2 + pocket_gap_top,
     )
-    subtract_draw_from_etch(
-        component=c, etch_shape=pocket, etch_layer=layer_etch, draw_layer=layer_metal
+    _subtract_draw_from_etch(
+        component=c,
+        etch_shape=pocket,
+        etch_layer=layer_etch,
+        draw_layer=layer_metal,
     )
     gate_ref = c.add_ref(straight(length=gate_length, cross_section=xs))
     gate_ref.rotate(-90)
@@ -293,29 +406,37 @@ def gatemon(
         gate_x - gate_ref.ports["o1"].x,
         pocket_bottom - gate_ref.ports["o1"].y,
     ))
-    gate_port = gate_ref.ports["o2"].copy()
-    c.absorb(gate_ref)
+    gate_port = gate_ref.ports["o2"]
+    gate_center = gate_port.center
+    gate_orientation = gate_port.orientation
+    c.flatten()
     c.add_port(
         name="readout",
         center=(0, ih / 2),
         width=iw,
         orientation=90,
-        layer=layer_metal,
+        layer=_resolve_layer(layer_metal),
+        port_type="electrical",
     )
-    c.add_port(name="gate", port=gate_port)
+    c.add_port(
+        name="gate",
+        center=gate_center,
+        orientation=gate_orientation,
+        cross_section=xs,
+    )
     c.add_port(
         name="junction",
         center=(junction_x, junction_y),
         width=gf.snap.snap_to_grid(junction_width, grid_factor=2),
         orientation=90,
-        layer=LAYER.CNT,
+        layer=_resolve_layer(LAYER.CNT),
         port_type="placement",
     )
     c.info["qubit_type"] = "gatemon"
     return c
 
 
-@gf.cell(tags=["couplers"], schematic_function=gatemon_coupler_schematic)
+@gf.cell(symbol="symbols/gatemon_coupler.svg", tags=["couplers"])
 def gatemon_coupler(
     length: float = 600.0,
     coupling_position: float = 200.0,
@@ -324,7 +445,7 @@ def gatemon_coupler(
     qubit_side: str = "bottom",
     coupling_capacitance: float = 5.4e-15,
     cross_section: CrossSectionSpec = "cpw",
-) -> Component:
+) -> gf.Component:
     """Return a passing CPW with a capacitive island reference port.
 
     The qubit port sits at the island edge across the etched gap. Its circuit
@@ -353,10 +474,14 @@ def gatemon_coupler(
         or qubit_side not in {"bottom", "top"}
     ):
         raise ValueError("Invalid gatemon coupling reference plane")
-    c = Component()
-    line = c << straight(length=length, cross_section=cross_section)
+    c = gf.Component()
+    xs = _resolve_cross_section(cross_section)
+    if xs.layer is None:
+        msg = f"Cross-section '{xs.name}' has no core layer."
+        raise ValueError(msg)
+    port_layer = xs.layer
+    line = c << straight(length=length, cross_section=xs)
     c.add_ports(line.ports)
-    xs = gf.get_cross_section(cross_section)
     side = -1 if qubit_side == "bottom" else 1
     gap = xs.width / 2 + pocket_gap_top
     c.add_port(
@@ -364,7 +489,8 @@ def gatemon_coupler(
         center=(coupling_position, side * gap),
         width=island_width,
         orientation=270 if side < 0 else 90,
-        layer=xs.layer,
+        layer=_resolve_layer(port_layer),
+        port_type="electrical",
     )
     c.info["length"] = length
     c.info["coupling_capacitance"] = coupling_capacitance

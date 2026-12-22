@@ -1,35 +1,78 @@
 instances:
-  fluxonium:
-    component: fluxonium
-    info:
-      inductor_n_turns: 155
-      inductor_total_wire_length: 3592.72
-      qubit_type: fluxonium
+  fluxonium_PS250_400_PG2_dd701e02_0_0:
+    component: qpdk.cells.fluxonium.fluxonium
     settings:
       connection_wire_width: 2
       inductor: meander
-      inductor_array_spec: josephson_junction_array
-      inductor_cross_section: superinductor_cross_section
+      inductor_array_spec:
+        definition: qpdk.cells.junction_array.josephson_junction_array
+        kind: cell
+        params:
+          critical_current_density: 0.09
+          fold_spacing: 4
+          ground_plane_distance: null
+          island_length: 0.3
+          island_width: 2
+          junction_area: 0.5
+          layer_etch:
+          - 1
+          - 1
+          layer_junction:
+          - 20
+          - 0
+          layer_patch:
+          - 20
+          - 1
+          layout_style: dolan
+          lead_length: 1
+          n_folds: 0
+          n_junctions: 43
+          pitch: 0.465
+      inductor_cross_section:
+        definition: qpdk.tech.superinductor_cross_section
+        kind: cross_section
+        params: {}
       inductor_margin_x: 1
       inductor_n_turns: 155
       junction_displacement: null
       junction_margin: 1
-      junction_spec: josephson_junction
-      layer_metal: M1_DRAW
+      junction_spec:
+        definition: qpdk.cells.junction.josephson_junction
+        kind: cell
+        params:
+          cross_section_narrow:
+            definition: qpdk.tech.josephson_junction_cross_section_narrow
+            kind: cross_section
+            params: {}
+          cross_section_wide:
+            definition: qpdk.tech.josephson_junction_cross_section_wide
+            kind: cross_section
+            params: {}
+          junction_overlap_displacement: 1.8
+          layer_patch:
+          - 20
+          - 1
+          narrow_straight_length: 0.5
+          size_patch:
+          - 1.5
+          - 1
+          taper_length: 4.7
+          wide_straight_length: 8.3
+      layer_metal:
+      - 1
+      - 0
       pad_gap: 25
       pad_size:
       - 250
       - 400
 nets: []
 placements:
-  fluxonium:
-    mirror: false
-    rotation: 0
+  fluxonium_PS250_400_PG2_dd701e02_0_0:
     x: 0
     y: 0
 ports:
-  junction: fluxonium,junction
-  left_pad: fluxonium,left_pad
-  left_pad_inner: fluxonium,left_pad_inner
-  right_pad: fluxonium,right_pad
-  right_pad_inner: fluxonium,right_pad_inner
+  junction: fluxonium_PS250_400_PG2_dd701e02_0_0,junction
+  left_pad: fluxonium_PS250_400_PG2_dd701e02_0_0,left_pad
+  left_pad_inner: fluxonium_PS250_400_PG2_dd701e02_0_0,left_pad_inner
+  right_pad: fluxonium_PS250_400_PG2_dd701e02_0_0,right_pad
+  right_pad_inner: fluxonium_PS250_400_PG2_dd701e02_0_0,right_pad_inner

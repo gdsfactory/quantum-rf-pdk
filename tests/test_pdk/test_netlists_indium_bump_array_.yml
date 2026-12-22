@@ -1,19 +1,16 @@
 instances:
-  indium_bump:
+  indium_bump_D15_-300000_-300000:
     array:
       column_pitch: 200
       columns: 4
       row_pitch: 200
       rows: 4
-    component: indium_bump
-    info: {}
+    component: qpdk.cells.bump.indium_bump
     settings:
       diameter: 15
 nets: []
 placements:
-  indium_bump:
-    mirror: false
-    rotation: 0
-    x: -300
-    y: -300
+  indium_bump_D15_-300000_-300000:
+    x: 0
+    y: 0
 ports: {}

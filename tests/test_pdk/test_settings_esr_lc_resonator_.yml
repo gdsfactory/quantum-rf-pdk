@@ -1,25 +1,27 @@
 info:
   mode_volume: 71674.631
   wire_squares: 146
-name: esr_lc_resonator_WW5_WL730_F12_FL800_FG50_FT50_CG50_GG5_b0af2c82
+name: esr_lc_resonator_WW5_WL_6889d573
 ports:
   o1:
     center:
     - -1000
     - 0
-    layer: M1_DRAW
+    layer:
+    - 1
+    - 0
     name: o1
     orientation: 180
-    port_type: optical
     width: 10
   o2:
     center:
     - 1000
     - 0
-    layer: M1_DRAW
+    layer:
+    - 1
+    - 0
     name: o2
     orientation: 0
-    port_type: optical
     width: 10
 settings:
   coupling_gap: 50

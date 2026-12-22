@@ -5,6 +5,8 @@ against a first-order finite-element solve of Laplace's equation on the drawn
 polygon, with the two wire ends as equipotential contacts.
 """
 
+from typing import Any
+
 import gdsfactory as gf
 import numpy as np
 import pytest
@@ -21,15 +23,22 @@ from qpdk.tech import (
     CHAMFER_CORNER_SQUARES,
     LAYER,
     SHARP_CORNER_SQUARES,
+    MeanderCornerStyle,
     meander_n_squares_drawn,
 )
 
 PDK.activate()
 
-CORNER_STYLES = ("sharp", "chamfer", "round", "optimal")
+CORNER_STYLES: tuple[MeanderCornerStyle, ...] = (
+    "sharp",
+    "chamfer",
+    "round",
+    "optimal",
+)
 
 
 def _wire_xs(width: float) -> gf.CrossSection:
+    """Return a NbTiN wire cross-section of the requested width."""
     return gf.cross_section.cross_section(width=width, layer=LAYER.NbTiN)
 
 
@@ -112,7 +121,7 @@ def test_sharp_corner_convention() -> None:
 
 
 @pytest.mark.parametrize("corner_style", CORNER_STYLES)
-def test_drawn_squares_match_fem(corner_style: str) -> None:
+def test_drawn_squares_match_fem(corner_style: MeanderCornerStyle) -> None:
     """The square count in info matches a FEM solve on the drawn polygon."""
     c = meander_inductor(
         n_turns=3,
@@ -177,9 +186,9 @@ def test_chamfer_corner_value_from_fem() -> None:
         ({"corner_style": "bevel"}, "corner_style"),
     ],
 )
-def test_invalid_corner_arguments(kwargs: dict, match: str) -> None:
+def test_invalid_corner_arguments(kwargs: dict[str, Any], match: str) -> None:
     """Out-of-range radii, too-short corner runs and unknown styles raise."""
-    kwargs = {
+    merged: dict[str, Any] = {
         "n_turns": 3,
         "turn_length": 14.0,
         "cross_section": _wire_xs(1.0),
@@ -187,11 +196,11 @@ def test_invalid_corner_arguments(kwargs: dict, match: str) -> None:
         "add_etch": False,
     } | kwargs
     with pytest.raises(ValueError, match=match):
-        meander_inductor(**kwargs)
+        meander_inductor(**merged)
 
 
 @pytest.mark.parametrize("corner_style", ["sharp", "chamfer", "round", "optimal"])
-def test_single_run_ignores_corner_style(corner_style: str) -> None:
+def test_single_run_ignores_corner_style(corner_style: MeanderCornerStyle) -> None:
     """A single run has no corners, so even a short one is a straight wire."""
     c = meander_inductor(
         n_turns=1,

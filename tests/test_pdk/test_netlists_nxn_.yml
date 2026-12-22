@@ -1,24 +1,23 @@
 instances:
-  rectangle:
-    component: rectangle
-    info: {}
+  rectangle_S10_10_L1_0_C_559a9cbf_0_0:
+    component: qpdk.cells.waveguides.rectangle
     settings:
       centered: false
-      layer: M1_DRAW
+      layer:
+      - 1
+      - 0
       port_orientations:
       - 180
       - 90
       - 0
       - -90
-      port_type: electrical
+      port_type: null
       size:
       - 10
       - 10
 nets: []
 placements:
-  rectangle:
-    mirror: false
-    rotation: 0
+  rectangle_S10_10_L1_0_C_559a9cbf_0_0:
     x: 0
     y: 0
 ports: {}

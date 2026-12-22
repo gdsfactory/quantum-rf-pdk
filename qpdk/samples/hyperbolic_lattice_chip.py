@@ -57,7 +57,7 @@ def hyperbolic_lattice_chip(
     lattice = c << hyperbolic_lattice(
         p=p, q=q, shells=shells, resonator_length=resonator_length
     )
-    bbox = lattice.dbbox()
+    bbox = lattice.bbox()
     edge = c << chip_edge(
         size=(bbox.width() + 2 * edge_margin, bbox.height() + 2 * edge_margin)
     )

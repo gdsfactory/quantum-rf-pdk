@@ -14,7 +14,7 @@ import klayout.db as kdb
 import pytest
 from gplugins.comsol.layout import ComsolLayout
 
-from qpdk.cells.resonator import quarter_wave_resonator_coupled
+from qpdk import cells
 from qpdk.simulation.comsol import prepare_comsol_layout
 from qpdk.simulation.layout import prepare_metal_layout
 from qpdk.tech import LAYER
@@ -77,7 +77,7 @@ def _in_metal(layout: ComsolLayout, point: tuple[float, float], dbu: float) -> b
 
 def test_etch_margin_widens_the_cpw_gap():
     """A positive etch margin removes ground metal beside the CPW gap."""
-    comp = gf.components.straight(length=200, cross_section="cpw")
+    comp = cells.straight(length=200)
     plain = prepare_metal_layout(comp, margin_draw=50, name="plain_etch_margin")
     widened = prepare_metal_layout(
         comp, margin_draw=50, margin_etch=2, name="widened_etch_margin"
@@ -85,9 +85,13 @@ def test_etch_margin_widens_the_cpw_gap():
     point = kdb.Point(round(100 / plain.kcl.dbu), round(12 / plain.kcl.dbu))
 
     def contains(component: gf.Component) -> bool:
-        shapes = component.get_polygons(merge=True, by="tuple", layers=[LAYER.M1_DRAW])
+        """Return whether the prepared metal covers the probe point."""
+        shapes = component.get_polygons(by="tuple", layers=[LAYER.M1_DRAW])
         layer, datatype = LAYER.M1_DRAW
-        return any(shape.inside(point) for shape in shapes[layer, datatype])
+        return any(
+            _kdb_polygon(tuple(shape), component.kcl.dbu).inside(point)
+            for shape in shapes.get((layer, datatype), ())
+        )
 
     assert contains(plain)
     assert not contains(widened)
@@ -95,7 +99,7 @@ def test_etch_margin_widens_the_cpw_gap():
 
 def test_straight_cpw_metal_area_and_ports():
     """Metal fills the ground box minus the CPW gaps and keeps the feed ports."""
-    comp = gf.components.straight(length=200, cross_section="cpw")
+    comp = cells.straight(length=200)
     margin = 50.0
     layout = prepare_comsol_layout(comp, feed_ports=("o1", "o2"), ground_margin=margin)
 
@@ -126,7 +130,7 @@ def test_straight_cpw_metal_area_and_ports():
 
 def test_coupled_resonator_feed_ports_and_holes():
     """A small QPDK coupled resonator extracts its coupling feeds and metal."""
-    comp = quarter_wave_resonator_coupled(length=1000, meanders=2)
+    comp = cells.quarter_wave_resonator_coupled(length=1000, meanders=2)
     margin = 50.0
     layout = prepare_comsol_layout(comp, ground_margin=margin)
 
@@ -153,7 +157,7 @@ def test_coupled_resonator_feed_ports_and_holes():
 
 def test_no_feed_extraction_keeps_metal_and_bbox():
     """An unfed layout extracts the same metal but carries no feed ports."""
-    comp = gf.components.straight(length=200, cross_section="cpw")
+    comp = cells.straight(length=200)
     margin = 50.0
     layout = prepare_comsol_layout(comp, feed_ports=None, ground_margin=margin)
 
@@ -173,7 +177,7 @@ def test_no_feed_extraction_keeps_metal_and_bbox():
 def test_no_feed_extraction_still_rejects_junction_layers():
     """JJ layers are refused, not skipped, so the caller must strip them itself."""
     comp = gf.Component()
-    ref = comp << gf.components.straight(length=200, cross_section="cpw")
+    ref = comp << cells.straight(length=200)
     comp.add_ports(ref.ports)
     comp.add_polygon([(0, 0), (2, 0), (2, 2), (0, 2)], layer=LAYER.JJ_AREA)
 
@@ -183,7 +187,7 @@ def test_no_feed_extraction_still_rejects_junction_layers():
 
 def test_reextracting_same_component_with_new_margin():
     """Notebook reruns can change the margin without a duplicate-cell error."""
-    comp = gf.components.straight(length=200, cross_section="cpw")
+    comp = cells.straight(length=200)
     first = prepare_comsol_layout(comp, feed_ports=("o1", "o2"), ground_margin=50)
     second = prepare_comsol_layout(comp, feed_ports=("o1", "o2"), ground_margin=75)
 
@@ -195,21 +199,21 @@ def test_reextracting_same_component_with_new_margin():
 @pytest.mark.parametrize("margin", [0.0, -1.0, float("nan"), float("inf")])
 def test_rejects_non_positive_margin(margin: float):
     """Ground margin must be strictly positive and finite."""
-    comp = gf.components.straight(length=200, cross_section="cpw")
+    comp = cells.straight(length=200)
     with pytest.raises(ValueError, match="ground_margin"):
         prepare_comsol_layout(comp, feed_ports=("o1", "o2"), ground_margin=margin)
 
 
 def test_rejects_unknown_feed_port():
     """A feed name that is not a component port is rejected."""
-    comp = gf.components.straight(length=200, cross_section="cpw")
+    comp = cells.straight(length=200)
     with pytest.raises(ValueError, match="missing"):
         prepare_comsol_layout(comp, feed_ports=("o1", "missing"), ground_margin=50.0)
 
 
 def test_rejects_duplicate_feed_ports():
     """The two feeds must be distinct."""
-    comp = gf.components.straight(length=200, cross_section="cpw")
+    comp = cells.straight(length=200)
     with pytest.raises(ValueError, match="distinct"):
         prepare_comsol_layout(comp, feed_ports=("o1", "o1"), ground_margin=50.0)
 
@@ -217,7 +221,7 @@ def test_rejects_duplicate_feed_ports():
 def test_rejects_non_cardinal_feed_port():
     """A rotated feed port is not axis-aligned and must be rejected."""
     comp = gf.Component()
-    ref = comp << gf.components.straight(length=200, cross_section="cpw")
+    ref = comp << cells.straight(length=200)
     ref.rotate(45)
     comp.add_ports(ref.ports)
 
@@ -229,7 +233,7 @@ def test_rejects_non_cardinal_feed_port():
 def test_accepts_roundoff_below_cardinal_angle(orientation: float):
     """Roundoff on either side of a cardinal angle is accepted."""
     comp = gf.Component()
-    comp << gf.components.straight(length=200, cross_section="cpw")
+    comp << cells.straight(length=200)
     comp.add_port(
         name="near_cardinal",
         center=(0, 0),
@@ -254,7 +258,7 @@ def test_accepts_roundoff_below_cardinal_angle(orientation: float):
 def test_rejects_unsupported_fabrication_layer():
     """Geometry on a layer other than M1 is refused, not silently dropped."""
     comp = gf.Component()
-    ref = comp << gf.components.straight(length=200, cross_section="cpw")
+    ref = comp << cells.straight(length=200)
     comp.add_ports(ref.ports)
     comp.add_polygon([(0, 0), (10, 0), (10, 10), (0, 10)], layer=LAYER.M2_DRAW)
 
@@ -279,7 +283,7 @@ def test_rejects_positive_metal_without_etch_mask():
 
 def test_crop_to_feed_ports_defaults_to_off():
     """Cropping is opt-in; the default keeps the prepared ground untouched."""
-    comp = gf.components.straight(length=200, cross_section="cpw")
+    comp = cells.straight(length=200)
     margin = 50.0
     default = prepare_comsol_layout(comp, feed_ports=("o1", "o2"), ground_margin=margin)
     explicit = prepare_comsol_layout(
@@ -295,7 +299,7 @@ def test_crop_to_feed_ports_defaults_to_off():
 
 def test_crop_to_feed_ports_opens_both_x_faces():
     """Cropping exposes conductor/gap/ground separation at both feed planes."""
-    comp = gf.components.straight(length=200, cross_section="cpw")
+    comp = cells.straight(length=200)
     margin = 50.0
     dbu = comp.kcl.dbu
     layout = prepare_comsol_layout(
@@ -325,7 +329,7 @@ def test_crop_to_feed_ports_opens_both_x_faces():
 def test_crop_to_feed_ports_supports_vertical_feeds():
     """The y axis works the same way: bottom 270°, top 90°."""
     comp = gf.Component()
-    ref = comp << gf.components.straight(length=200, cross_section="cpw")
+    ref = comp << cells.straight(length=200)
     ref.rotate(90)
     comp.add_ports(ref.ports)
     margin = 50.0
@@ -350,7 +354,7 @@ def test_crop_to_feed_ports_supports_vertical_feeds():
 def test_crop_to_feed_ports_preserves_holes():
     """An enclosed void survives cropping as a hole in the ground metal."""
     comp = gf.Component()
-    ref = comp << gf.components.straight(length=200, cross_section="cpw")
+    ref = comp << cells.straight(length=200)
     comp.add_ports(ref.ports)
     comp.add_polygon([(90, 20), (110, 20), (110, 30), (90, 30)], layer=LAYER.M1_ETCH)
 
@@ -372,7 +376,7 @@ def test_crop_to_feed_ports_preserves_holes():
 
 def test_crop_to_feed_ports_rejects_metal_beyond_the_planes():
     """A resonator wider than its coupling feeds must not be sliced."""
-    comp = quarter_wave_resonator_coupled(length=1000, meanders=2)
+    comp = cells.quarter_wave_resonator_coupled(length=1000, meanders=2)
 
     with pytest.raises(ValueError, match="cut component geometry") as error:
         prepare_comsol_layout(comp, ground_margin=50.0, crop_to_feed_ports=True)
@@ -401,7 +405,7 @@ def test_crop_to_feed_ports_rejects_etch_stopping_short():
 
 def test_crop_to_feed_ports_requires_feeds():
     """Cropping has no planes to use when the layout is unfed."""
-    comp = gf.components.straight(length=200, cross_section="cpw")
+    comp = cells.straight(length=200)
 
     with pytest.raises(ValueError, match="needs two feed ports"):
         prepare_comsol_layout(

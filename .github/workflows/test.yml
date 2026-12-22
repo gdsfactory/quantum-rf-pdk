@@ -149,7 +149,7 @@ jobs:
           path: htmlcov
   upload-coverage:
     needs: [test-code, test-palace]
-    if: ${{ !cancelled() && needs.test-code.result == 'success' && needs.test-palace.result == 'success' }}
+    if: ${{ !cancelled() && needs.test-code.result == 'success' && (needs.test-palace.result == 'success' || needs.test-palace.result == 'skipped') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -219,6 +219,8 @@ jobs:
           fi
   test-gdsfactoryplus:
     runs-on: ubuntu-latest
+    # Fail closed until the root gdsfactory 10 lock can include the
+    # gdsfactoryplus SDK; fork PRs stay skipped as before.
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -241,10 +243,8 @@ jobs:
     runs-on: ubuntu-latest
     name: GDSFactory+ test result
     needs: [test-gdsfactoryplus]
-    # always() suppresses the implicit success(), so the fork gate alone decides:
-    # on fork PRs this job is skipped, which makes the required check neutral
-    # ("skipped") for branch protection; on the main repo it must run, and the
-    # check below then fails on any failed, cancelled or skipped test job.
+    # Required check: always run for same-repo PRs and merge queues and fail
+    # closed when the SDK job did not succeed. Fork PRs stay skipped.
     if: ${{ always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
     steps:
       - name: Check GDSFactory+ test result
@@ -518,6 +518,8 @@ jobs:
   test-palace:
     timeout-minutes: 20
     runs-on: ubuntu-24.04
+    # Root uv.lock has no gsim until it supports gdsfactory 10.
+    if: ${{ vars.QPDK_ENABLE_GSIM == 'true' }}
     env:
       MPLBACKEND: Agg
       OMP_NUM_THREADS: "1"

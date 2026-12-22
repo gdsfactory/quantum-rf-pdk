@@ -5,10 +5,11 @@ ports:
     center:
     - 0
     - 0
-    layer: TSV
+    layer:
+    - 31
+    - 0
     name: center
     orientation: 0
-    port_type: placement
     width: 10
 settings:
   chip: bottom

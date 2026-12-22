@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any
 
 import gdsfactory as gf
+import klayout.db as kdb
 import typer
 
 from qpdk import PDK, logger
@@ -150,6 +151,7 @@ def generate(
     )
 
     def solve(**point: float | str) -> dict | None:
+        """Build one recipe geometry and run its extraction solve."""
         if tuple(point[name] for name in axes) not in keep:
             return None
         geometry = recipe.geometry(point, settings, processes)
@@ -168,7 +170,9 @@ def generate(
                 for name, port in geometry.terminal_ports.items()
             },
             "polygons_um": {
-                str(layer): [p.tolist() for p in polygons]
+                str(layer): [
+                    [[float(x), float(y)] for x, y in polygon] for polygon in polygons
+                ]
                 for layer, polygons in geometry.component.get_polygons_points(
                     by="tuple"
                 ).items()
@@ -279,6 +283,7 @@ def ground_frame(
     box = component.dbbox(gf.get_layer(LAYER.M1_DRAW))
 
     def rectangle(pad: float) -> gf.Component:
+        """Return a square box around the component plus padding."""
         shape = gf.Component()
         shape.add_polygon(
             [
@@ -307,8 +312,45 @@ def ground_frame(
     )
 
 
+def component_region(component: gf.Component, layer: Any) -> kdb.Region:
+    """Return a merged KLayout region of one flattened component layer."""
+    layer_tuple = gf.get_layer_tuple(layer)
+    dbu = float(component.kcl.dbu)
+    region = kdb.Region()
+    for polygon in component.get_polygons(
+        by="tuple", layers=[layer_tuple], merge=True
+    ).get(layer_tuple, []):
+        vertices: list[kdb.Point] = []
+        for x, y in polygon:
+            vertex = kdb.Point(round(float(x) / dbu), round(float(y) / dbu))
+            if not vertices or vertices[-1] != vertex:
+                vertices.append(vertex)
+        if len(vertices) > 1 and vertices[0] == vertices[-1]:
+            vertices.pop()
+        if len(vertices) >= 3:
+            region.insert(kdb.Polygon(vertices))
+    region.merge()
+    return region
+
+
+def add_region_polygons(
+    component: gf.Component, region: kdb.Region, layer: Any
+) -> None:
+    """Draw a KLayout region on a component layer, preserving polygon holes."""
+    dbu = float(component.kcl.dbu)
+    for polygon in region.merged().each():
+        exterior = [
+            (point.x * dbu, point.y * dbu) for point in polygon.each_point_hull()
+        ]
+        holes = [
+            [(point.x * dbu, point.y * dbu) for point in polygon.each_point_hole(index)]
+            for index in range(polygon.holes())
+        ]
+        component.add_polygon(exterior, layer=layer, holes=holes)
+
+
 def stack_geometry(
-    electrodes: dict[str, tuple[gf.kdb.Region, float, float]],
+    electrodes: dict[str, tuple[kdb.Region, float, float]],
     *,
     terminals: tuple[str, ...],
     dielectrics: list[dict],
@@ -336,8 +378,7 @@ def stack_geometry(
                 f"Electrode {name!r} needs a nonempty region and top > bottom"
             )
         layer = (900 + i, 0)
-        for polygon in region.merged().each():
-            component.add_polygon(polygon.to_dtype(component.kcl.dbu), layer=layer)
+        add_region_polygons(component, region, layer)
         if name in terminals:
             polygon = next(region.each())
             vertex = next(polygon.each_point_hull())

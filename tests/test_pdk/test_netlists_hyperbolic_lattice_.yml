@@ -1,8 +1,114 @@
+connections:
+  c0,o1: r0,o1
+  c0,o2: r6,o1
+  c0,o3: r12,o1
+  c1,o1: r0,o2
+  c1,o2: r11,o1
+  c1,o3: r1,o1
+  c10,o1: r9,o2
+  c10,o2: stub10_1,o1
+  c10,o3: r10,o1
+  c11,o1: r10,o2
+  c11,o2: r17,o1
+  c11,o3: r11,o2
+  c12,o1: r13,o1
+  c12,o2: r17,o2
+  c12,o3: stub12_2,o1
+  c13,o1: r13,o2
+  c13,o2: stub13_1,o1
+  c13,o3: r14,o1
+  c14,o1: r14,o2
+  c14,o2: stub14_1,o1
+  c14,o3: r15,o1
+  c15,o1: r15,o2
+  c15,o2: r21,o1
+  c15,o3: r16,o2
+  c16,o1: r18,o1
+  c16,o2: r22,o1
+  c16,o3: stub16_2,o1
+  c17,o1: r18,o2
+  c17,o2: stub17_1,o1
+  c17,o3: r19,o1
+  c18,o1: r19,o2
+  c18,o2: r25,o1
+  c18,o3: r20,o2
+  c19,o1: r21,o2
+  c19,o2: stub19_1,o1
+  c19,o3: r22,o2
+  c2,o1: r1,o2
+  c2,o2: r16,o1
+  c2,o3: r2,o1
+  c20,o1: r23,o1
+  c20,o2: r27,o1
+  c20,o3: stub20_2,o1
+  c21,o1: r23,o2
+  c21,o2: r29,o1
+  c21,o3: r24,o2
+  c22,o1: r25,o2
+  c22,o2: stub22_1,o1
+  c22,o3: r26,o1
+  c23,o1: r26,o2
+  c23,o2: feed1,o1
+  c23,o3: r27,o2
+  c24,o1: r28,o2
+  c24,o2: r32,o1
+  c24,o3: r33,o1
+  c25,o1: r29,o2
+  c25,o2: stub25_1,o1
+  c25,o3: r30,o1
+  c26,o1: r30,o2
+  c26,o2: stub26_1,o1
+  c26,o3: r31,o1
+  c27,o1: r31,o2
+  c27,o2: stub27_1,o1
+  c27,o3: r32,o2
+  c28,o1: r33,o2
+  c28,o2: stub28_1,o1
+  c28,o3: r34,o1
+  c29,o1: r34,o2
+  c29,o2: stub29_1,o1
+  c29,o3: r35,o1
+  c3,o1: r2,o2
+  c3,o2: r20,o1
+  c3,o3: r3,o1
+  c30,o1: r35,o2
+  c30,o2: stub30_1,o1
+  c30,o3: r36,o1
+  c31,o1: r36,o2
+  c31,o2: r38,o1
+  c31,o3: r37,o2
+  c32,o1: r38,o2
+  c32,o2: stub32_1,o1
+  c32,o3: r39,o1
+  c33,o1: r39,o2
+  c33,o2: stub33_1,o1
+  c33,o3: r40,o1
+  c34,o1: r40,o2
+  c34,o2: stub34_1,o1
+  c34,o3: r41,o2
+  c4,o1: r3,o2
+  c4,o2: r24,o1
+  c4,o3: r4,o1
+  c5,o1: r4,o2
+  c5,o2: r28,o1
+  c5,o3: r5,o1
+  c6,o1: r5,o2
+  c6,o2: r37,o1
+  c6,o3: r6,o2
+  c7,o1: r7,o1
+  c7,o2: r12,o2
+  c7,o3: r41,o1
+  c8,o1: r7,o2
+  c8,o2: feed2,o1
+  c8,o3: r8,o1
+  c9,o1: r8,o2
+  c9,o2: stub9_1,o1
+  c9,o3: r9,o1
+  feed1,o2: launcher1,o1
+  feed2,o2: launcher2,o1
 instances:
   c0:
-    component: hyperbolic_vertex_coupler
-    info:
-      q: 3
+    component: qpdk.cells.hyperbolic.hyperbolic_vertex_coupler
     settings:
       cross_section: cpw
       ground_gap: 6
@@ -12,9 +118,7 @@ instances:
       q: 3
       rotation: 120
   c1:
-    component: hyperbolic_vertex_coupler
-    info:
-      q: 3
+    component: qpdk.cells.hyperbolic.hyperbolic_vertex_coupler
     settings:
       cross_section: cpw
       ground_gap: 6
@@ -22,11 +126,9 @@ instances:
       pin_gap: 4
       pin_radius: 40
       q: 3
-      rotation: -68.571
+      rotation: -68.571429
   c10:
-    component: hyperbolic_vertex_coupler
-    info:
-      q: 3
+    component: qpdk.cells.hyperbolic.hyperbolic_vertex_coupler
     settings:
       cross_section: cpw
       ground_gap: 6
@@ -34,11 +136,9 @@ instances:
       pin_gap: 4
       pin_radius: 40
       q: 3
-      rotation: -55.06
+      rotation: -55.059703
   c11:
-    component: hyperbolic_vertex_coupler
-    info:
-      q: 3
+    component: qpdk.cells.hyperbolic.hyperbolic_vertex_coupler
     settings:
       cross_section: cpw
       ground_gap: 6
@@ -46,11 +146,9 @@ instances:
       pin_gap: 4
       pin_radius: 40
       q: 3
-      rotation: -8.571
+      rotation: -8.571429
   c12:
-    component: hyperbolic_vertex_coupler
-    info:
-      q: 3
+    component: qpdk.cells.hyperbolic.hyperbolic_vertex_coupler
     settings:
       cross_section: cpw
       ground_gap: 6
@@ -58,11 +156,9 @@ instances:
       pin_gap: 4
       pin_radius: 40
       q: 3
-      rotation: 157.917
+      rotation: 157.916846
   c13:
-    component: hyperbolic_vertex_coupler
-    info:
-      q: 3
+    component: qpdk.cells.hyperbolic.hyperbolic_vertex_coupler
     settings:
       cross_section: cpw
       ground_gap: 6
@@ -70,11 +166,9 @@ instances:
       pin_gap: 4
       pin_radius: 40
       q: 3
-      rotation: -42.857
+      rotation: -42.857143
   c14:
-    component: hyperbolic_vertex_coupler
-    info:
-      q: 3
+    component: qpdk.cells.hyperbolic.hyperbolic_vertex_coupler
     settings:
       cross_section: cpw
       ground_gap: 6
@@ -82,11 +176,9 @@ instances:
       pin_gap: 4
       pin_radius: 40
       q: 3
-      rotation: -3.631
+      rotation: -3.631132
   c15:
-    component: hyperbolic_vertex_coupler
-    info:
-      q: 3
+    component: qpdk.cells.hyperbolic.hyperbolic_vertex_coupler
     settings:
       cross_section: cpw
       ground_gap: 6
@@ -94,11 +186,9 @@ instances:
       pin_gap: 4
       pin_radius: 40
       q: 3
-      rotation: 42.857
+      rotation: 42.857143
   c16:
-    component: hyperbolic_vertex_coupler
-    info:
-      q: 3
+    component: qpdk.cells.hyperbolic.hyperbolic_vertex_coupler
     settings:
       cross_section: cpw
       ground_gap: 6
@@ -106,11 +196,9 @@ instances:
       pin_gap: 4
       pin_radius: 40
       q: 3
-      rotation: -111.429
+      rotation: -111.428571
   c17:
-    component: hyperbolic_vertex_coupler
-    info:
-      q: 3
+    component: qpdk.cells.hyperbolic.hyperbolic_vertex_coupler
     settings:
       cross_section: cpw
       ground_gap: 6
@@ -118,11 +206,9 @@ instances:
       pin_gap: 4
       pin_radius: 40
       q: 3
-      rotation: 47.797
+      rotation: 47.79744
   c18:
-    component: hyperbolic_vertex_coupler
-    info:
-      q: 3
+    component: qpdk.cells.hyperbolic.hyperbolic_vertex_coupler
     settings:
       cross_section: cpw
       ground_gap: 6
@@ -130,11 +216,9 @@ instances:
       pin_gap: 4
       pin_radius: 40
       q: 3
-      rotation: 94.286
+      rotation: 94.285714
   c19:
-    component: hyperbolic_vertex_coupler
-    info:
-      q: 3
+    component: qpdk.cells.hyperbolic.hyperbolic_vertex_coupler
     settings:
       cross_section: cpw
       ground_gap: 6
@@ -142,11 +226,9 @@ instances:
       pin_gap: 4
       pin_radius: 40
       q: 3
-      rotation: -30.655
+      rotation: -30.654583
   c2:
-    component: hyperbolic_vertex_coupler
-    info:
-      q: 3
+    component: qpdk.cells.hyperbolic.hyperbolic_vertex_coupler
     settings:
       cross_section: cpw
       ground_gap: 6
@@ -154,11 +236,9 @@ instances:
       pin_gap: 4
       pin_radius: 40
       q: 3
-      rotation: -17.143
+      rotation: -17.142857
   c20:
-    component: hyperbolic_vertex_coupler
-    info:
-      q: 3
+    component: qpdk.cells.hyperbolic.hyperbolic_vertex_coupler
     settings:
       cross_section: cpw
       ground_gap: 6
@@ -166,11 +246,9 @@ instances:
       pin_gap: 4
       pin_radius: 40
       q: 3
-      rotation: -20.774
+      rotation: -20.773989
   c21:
-    component: hyperbolic_vertex_coupler
-    info:
-      q: 3
+    component: qpdk.cells.hyperbolic.hyperbolic_vertex_coupler
     settings:
       cross_section: cpw
       ground_gap: 6
@@ -178,11 +256,9 @@ instances:
       pin_gap: 4
       pin_radius: 40
       q: 3
-      rotation: 145.714
+      rotation: 145.714286
   c22:
-    component: hyperbolic_vertex_coupler
-    info:
-      q: 3
+    component: qpdk.cells.hyperbolic.hyperbolic_vertex_coupler
     settings:
       cross_section: cpw
       ground_gap: 6
@@ -190,11 +266,9 @@ instances:
       pin_gap: 4
       pin_radius: 40
       q: 3
-      rotation: 20.774
+      rotation: 20.773989
   c23:
-    component: hyperbolic_vertex_coupler
-    info:
-      q: 3
+    component: qpdk.cells.hyperbolic.hyperbolic_vertex_coupler
     settings:
       cross_section: cpw
       ground_gap: 6
@@ -204,9 +278,7 @@ instances:
       q: 3
       rotation: 60
   c24:
-    component: hyperbolic_vertex_coupler
-    info:
-      q: 3
+    component: qpdk.cells.hyperbolic.hyperbolic_vertex_coupler
     settings:
       cross_section: cpw
       ground_gap: 6
@@ -214,11 +286,9 @@ instances:
       pin_gap: 4
       pin_radius: 40
       q: 3
-      rotation: 77.143
+      rotation: 77.142857
   c25:
-    component: hyperbolic_vertex_coupler
-    info:
-      q: 3
+    component: qpdk.cells.hyperbolic.hyperbolic_vertex_coupler
     settings:
       cross_section: cpw
       ground_gap: 6
@@ -226,11 +296,9 @@ instances:
       pin_gap: 4
       pin_radius: 40
       q: 3
-      rotation: 72.203
+      rotation: 72.20256
   c26:
-    component: hyperbolic_vertex_coupler
-    info:
-      q: 3
+    component: qpdk.cells.hyperbolic.hyperbolic_vertex_coupler
     settings:
       cross_section: cpw
       ground_gap: 6
@@ -238,11 +306,9 @@ instances:
       pin_gap: 4
       pin_radius: 40
       q: 3
-      rotation: 111.429
+      rotation: 111.428571
   c27:
-    component: hyperbolic_vertex_coupler
-    info:
-      q: 3
+    component: qpdk.cells.hyperbolic.hyperbolic_vertex_coupler
     settings:
       cross_section: cpw
       ground_gap: 6
@@ -250,11 +316,9 @@ instances:
       pin_gap: 4
       pin_radius: 40
       q: 3
-      rotation: 150.655
+      rotation: 150.654583
   c28:
-    component: hyperbolic_vertex_coupler
-    info:
-      q: 3
+    component: qpdk.cells.hyperbolic.hyperbolic_vertex_coupler
     settings:
       cross_section: cpw
       ground_gap: 6
@@ -262,11 +326,9 @@ instances:
       pin_gap: 4
       pin_radius: 40
       q: 3
-      rotation: 123.631
+      rotation: 123.631132
   c29:
-    component: hyperbolic_vertex_coupler
-    info:
-      q: 3
+    component: qpdk.cells.hyperbolic.hyperbolic_vertex_coupler
     settings:
       cross_section: cpw
       ground_gap: 6
@@ -274,11 +336,9 @@ instances:
       pin_gap: 4
       pin_radius: 40
       q: 3
-      rotation: 162.857
+      rotation: 162.857143
   c3:
-    component: hyperbolic_vertex_coupler
-    info:
-      q: 3
+    component: qpdk.cells.hyperbolic.hyperbolic_vertex_coupler
     settings:
       cross_section: cpw
       ground_gap: 6
@@ -286,11 +346,9 @@ instances:
       pin_gap: 4
       pin_radius: 40
       q: 3
-      rotation: 34.286
+      rotation: 34.285714
   c30:
-    component: hyperbolic_vertex_coupler
-    info:
-      q: 3
+    component: qpdk.cells.hyperbolic.hyperbolic_vertex_coupler
     settings:
       cross_section: cpw
       ground_gap: 6
@@ -298,11 +356,9 @@ instances:
       pin_gap: 4
       pin_radius: 40
       q: 3
-      rotation: -157.917
+      rotation: -157.916846
   c31:
-    component: hyperbolic_vertex_coupler
-    info:
-      q: 3
+    component: qpdk.cells.hyperbolic.hyperbolic_vertex_coupler
     settings:
       cross_section: cpw
       ground_gap: 6
@@ -310,11 +366,9 @@ instances:
       pin_gap: 4
       pin_radius: 40
       q: 3
-      rotation: -111.429
+      rotation: -111.428571
   c32:
-    component: hyperbolic_vertex_coupler
-    info:
-      q: 3
+    component: qpdk.cells.hyperbolic.hyperbolic_vertex_coupler
     settings:
       cross_section: cpw
       ground_gap: 6
@@ -322,11 +376,9 @@ instances:
       pin_gap: 4
       pin_radius: 40
       q: 3
-      rotation: 175.06
+      rotation: 175.059703
   c33:
-    component: hyperbolic_vertex_coupler
-    info:
-      q: 3
+    component: qpdk.cells.hyperbolic.hyperbolic_vertex_coupler
     settings:
       cross_section: cpw
       ground_gap: 6
@@ -334,11 +386,9 @@ instances:
       pin_gap: 4
       pin_radius: 40
       q: 3
-      rotation: -145.714
+      rotation: -145.714286
   c34:
-    component: hyperbolic_vertex_coupler
-    info:
-      q: 3
+    component: qpdk.cells.hyperbolic.hyperbolic_vertex_coupler
     settings:
       cross_section: cpw
       ground_gap: 6
@@ -346,11 +396,9 @@ instances:
       pin_gap: 4
       pin_radius: 40
       q: 3
-      rotation: -106.488
+      rotation: -106.488274
   c4:
-    component: hyperbolic_vertex_coupler
-    info:
-      q: 3
+    component: qpdk.cells.hyperbolic.hyperbolic_vertex_coupler
     settings:
       cross_section: cpw
       ground_gap: 6
@@ -358,11 +406,9 @@ instances:
       pin_gap: 4
       pin_radius: 40
       q: 3
-      rotation: 85.714
+      rotation: 85.714286
   c5:
-    component: hyperbolic_vertex_coupler
-    info:
-      q: 3
+    component: qpdk.cells.hyperbolic.hyperbolic_vertex_coupler
     settings:
       cross_section: cpw
       ground_gap: 6
@@ -370,11 +416,9 @@ instances:
       pin_gap: 4
       pin_radius: 40
       q: 3
-      rotation: 137.143
+      rotation: 137.142857
   c6:
-    component: hyperbolic_vertex_coupler
-    info:
-      q: 3
+    component: qpdk.cells.hyperbolic.hyperbolic_vertex_coupler
     settings:
       cross_section: cpw
       ground_gap: 6
@@ -382,11 +426,9 @@ instances:
       pin_gap: 4
       pin_radius: 40
       q: 3
-      rotation: -171.429
+      rotation: -171.428571
   c7:
-    component: hyperbolic_vertex_coupler
-    info:
-      q: 3
+    component: qpdk.cells.hyperbolic.hyperbolic_vertex_coupler
     settings:
       cross_section: cpw
       ground_gap: 6
@@ -396,9 +438,7 @@ instances:
       q: 3
       rotation: 60
   c8:
-    component: hyperbolic_vertex_coupler
-    info:
-      q: 3
+    component: qpdk.cells.hyperbolic.hyperbolic_vertex_coupler
     settings:
       cross_section: cpw
       ground_gap: 6
@@ -406,11 +446,9 @@ instances:
       pin_gap: 4
       pin_radius: 40
       q: 3
-      rotation: -133.512
+      rotation: -133.511726
   c9:
-    component: hyperbolic_vertex_coupler
-    info:
-      q: 3
+    component: qpdk.cells.hyperbolic.hyperbolic_vertex_coupler
     settings:
       cross_section: cpw
       ground_gap: 6
@@ -418,11 +456,9 @@ instances:
       pin_gap: 4
       pin_radius: 40
       q: 3
-      rotation: -94.286
+      rotation: -94.285714
   feed1:
-    component: hyperbolic_cpw_path
-    info:
-      length: 1300
+    component: qpdk.cells.hyperbolic.hyperbolic_cpw_path
     settings:
       cross_section: cpw
       points:
@@ -437,9 +473,7 @@ instances:
       radius: 100
       shorted: false
   feed2:
-    component: hyperbolic_cpw_path
-    info:
-      length: 1297.457
+    component: qpdk.cells.hyperbolic.hyperbolic_cpw_path
     settings:
       cross_section: cpw
       points:
@@ -454,32 +488,34 @@ instances:
       radius: 100
       shorted: false
   launcher1:
-    component: launcher
-    info: {}
+    component: qpdk.cells.launcher.launcher
     settings:
-      cross_section_big: launcher_cross_section_big
+      cross_section_big:
+        definition: qpdk.tech.launcher_cross_section_big
+        kind: cross_section
+        params: {}
       cross_section_small: cpw
       straight_length: 200
       taper_length: 100
   launcher2:
-    component: launcher
-    info: {}
+    component: qpdk.cells.launcher.launcher
     settings:
-      cross_section_big: launcher_cross_section_big
+      cross_section_big:
+        definition: qpdk.tech.launcher_cross_section_big
+        kind: cross_section
+        params: {}
       cross_section_small: cpw
       straight_length: 200
       taper_length: 100
   r0:
-    component: hyperbolic_edge_resonator
-    info:
-      length: 7460
+    component: qpdk.cells.hyperbolic.hyperbolic_edge_resonator
     settings:
       bend_radius: 30
       cross_section: cpw
       end:
       - -627.476
       - 1302.966
-      end_angle: 471.428
+      end_angle: 471.428309
       end_straight: 70
       length: 7460
       margin: 25
@@ -492,18 +528,16 @@ instances:
         - 1358.818
       - - 912.087
         - 1241.809
-      start_angle: 120
+      start_angle: 119.999773
   r1:
-    component: hyperbolic_edge_resonator
-    info:
-      length: 7460
+    component: qpdk.cells.hyperbolic.hyperbolic_edge_resonator
     settings:
       bend_radius: 30
       cross_section: cpw
       end:
       - -1409.925
       - 321.806
-      end_angle: 522.857
+      end_angle: 522.857322
       end_straight: 70
       length: 7460
       margin: 25
@@ -516,18 +550,16 @@ instances:
         - 339.491
       - - -402.209
         - 1487.354
-      start_angle: 171.428
+      start_angle: 171.428155
   r10:
-    component: hyperbolic_edge_resonator
-    info:
-      length: 7460
+    component: qpdk.cells.hyperbolic.hyperbolic_edge_resonator
     settings:
       bend_radius: 30
       cross_section: cpw
       end:
       - -977.341
       - 30.98
-      end_angle: 531.428
+      end_angle: 531.428155
       end_straight: 70
       length: 7460
       margin: 25
@@ -540,18 +572,16 @@ instances:
         - 39.923
       - - -465.996
         - 730.794
-      start_angle: 184.94
+      start_angle: 184.940249
   r11:
-    component: hyperbolic_edge_resonator
-    info:
-      length: 7460
+    component: qpdk.cells.hyperbolic.hyperbolic_edge_resonator
     settings:
       bend_radius: 30
       cross_section: cpw
       end:
       - 791.732
       - 992.8
-      end_angle: 411.429
+      end_angle: 411.428927
       end_straight: 70
       length: 7460
       margin: 25
@@ -564,11 +594,9 @@ instances:
         - 1039.71
       - - -498.948
         - 1449.387
-      start_angle: 51.429
+      start_angle: 51.428927
   r12:
-    component: hyperbolic_edge_resonator
-    info:
-      length: 7460
+    component: qpdk.cells.hyperbolic.hyperbolic_edge_resonator
     settings:
       bend_radius: 30
       cross_section: cpw
@@ -590,16 +618,14 @@ instances:
         - -1293.771
       start_angle: 0
   r13:
-    component: hyperbolic_edge_resonator
-    info:
-      length: 7460
+    component: qpdk.cells.hyperbolic.hyperbolic_edge_resonator
     settings:
       bend_radius: 30
       cross_section: cpw
       end:
       - -687.599
       - 437.546
-      end_angle: 497.143
+      end_angle: 497.143039
       end_straight: 70
       length: 7460
       margin: 25
@@ -612,18 +638,16 @@ instances:
         - 478.356
       - - 20.689
         - 791.563
-      start_angle: 157.917
+      start_angle: 157.916817
   r14:
-    component: hyperbolic_edge_resonator
-    info:
-      length: 7460
+    component: qpdk.cells.hyperbolic.hyperbolic_edge_resonator
     settings:
       bend_radius: 30
       cross_section: cpw
       end:
       - -809.349
       - -95.877
-      end_angle: 536.369
+      end_angle: 536.368865
       end_straight: 70
       length: 7460
       margin: 25
@@ -636,18 +660,16 @@ instances:
         - -92.077
       - - -484.543
         - 626.273
-      start_angle: 197.143
+      start_angle: 197.142678
   r15:
-    component: hyperbolic_edge_resonator
-    info:
-      length: 7460
+    component: qpdk.cells.hyperbolic.hyperbolic_edge_resonator
     settings:
       bend_radius: 30
       cross_section: cpw
       end:
       - -633.583
       - -744.801
-      end_angle: 222.857
+      end_angle: 222.856961
       end_straight: 70
       length: 7460
       margin: 25
@@ -660,18 +682,16 @@ instances:
         - -785.611
       - - -861.901
         - 91.311
-      start_angle: 236.368
+      start_angle: 236.368464
   r16:
-    component: hyperbolic_edge_resonator
-    info:
-      length: 7460
+    component: qpdk.cells.hyperbolic.hyperbolic_edge_resonator
     settings:
       bend_radius: 30
       cross_section: cpw
       end:
       - -282.566
       - 1238.001
-      end_angle: 462.857
+      end_angle: 462.856835
       end_straight: 70
       length: 7460
       margin: 25
@@ -684,18 +704,16 @@ instances:
         - 1296.497
       - - -1444.265
         - 513.584
-      start_angle: 102.857
+      start_angle: 102.856835
   r17:
-    component: hyperbolic_edge_resonator
-    info:
-      length: 7460
+    component: qpdk.cells.hyperbolic.hyperbolic_edge_resonator
     settings:
       bend_radius: 30
       cross_section: cpw
       end:
       - -247.683
       - 945.944
-      end_angle: 457.917
+      end_angle: 457.916726
       end_straight: 70
       length: 7460
       margin: 25
@@ -708,18 +726,16 @@ instances:
         - 1005.372
       - - 568.482
         - 654.248
-      start_angle: 111.428
+      start_angle: 111.428309
   r18:
-    component: hyperbolic_edge_resonator
-    info:
-      length: 7460
+    component: qpdk.cells.hyperbolic.hyperbolic_edge_resonator
     settings:
       bend_radius: 30
       cross_section: cpw
       end:
       - -429.662
       - -692.554
-      end_angle: 227.797
+      end_angle: 227.797292
       end_straight: 70
       length: 7460
       margin: 25
@@ -732,18 +748,16 @@ instances:
         - -737
       - - -791.748
         - 11.644
-      start_angle: 248.572
+      start_angle: 248.571691
   r19:
-    component: hyperbolic_edge_resonator
-    info:
-      length: 7460
+    component: qpdk.cells.hyperbolic.hyperbolic_edge_resonator
     settings:
       bend_radius: 30
       cross_section: cpw
       end:
       - 187.275
       - -959.731
-      end_angle: 274.286
+      end_angle: 274.285916
       end_straight: 70
       length: 7460
       margin: 25
@@ -756,18 +770,16 @@ instances:
         - -1019.563
       - - -608.777
         - -616.929
-      start_angle: 287.797
+      start_angle: 287.797168
   r2:
-    component: hyperbolic_edge_resonator
-    info:
-      length: 7460
+    component: qpdk.cells.hyperbolic.hyperbolic_edge_resonator
     settings:
       bend_radius: 30
       cross_section: cpw
       end:
       - -1130.672
       - -901.681
-      end_angle: 214.286
+      end_angle: 214.285729
       end_straight: 70
       length: 7460
       margin: 25
@@ -780,18 +792,16 @@ instances:
         - -935.48
       - - -1413.633
         - 612.89
-      start_angle: 222.857
+      start_angle: 222.856961
   r20:
-    component: hyperbolic_edge_resonator
-    info:
-      length: 7460
+    component: qpdk.cells.hyperbolic.hyperbolic_edge_resonator
     settings:
       bend_radius: 30
       cross_section: cpw
       end:
       - -1144.086
       - 550.962
-      end_angle: 514.286
+      end_angle: 514.285681
       end_straight: 70
       length: 7460
       margin: 25
@@ -804,18 +814,16 @@ instances:
         - 576.995
       - - -1302.022
         - -808.957
-      start_angle: 154.286
+      start_angle: 154.285681
   r21:
-    component: hyperbolic_edge_resonator
-    info:
-      length: 7460
+    component: qpdk.cells.hyperbolic.hyperbolic_edge_resonator
     settings:
       bend_radius: 30
       cross_section: cpw
       end:
       - -893.997
       - 396.14
-      end_angle: 509.345
+      end_angle: 509.344951
       end_straight: 70
       length: 7460
       margin: 25
@@ -828,18 +836,16 @@ instances:
         - 426.732
       - - -157.069
         - 852.375
-      start_angle: 162.857
+      start_angle: 162.857322
   r22:
-    component: hyperbolic_edge_resonator
-    info:
-      length: 7460
+    component: qpdk.cells.hyperbolic.hyperbolic_edge_resonator
     settings:
       bend_radius: 30
       cross_section: cpw
       end:
       - 770.797
       - 264.781
-      end_angle: 389.345
+      end_angle: 389.345009
       end_straight: 70
       length: 7460
       margin: 25
@@ -852,18 +858,16 @@ instances:
         - 294.185
       - - 164.828
         - 774.488
-      start_angle: 8.572
+      start_angle: 8.571845
   r23:
-    component: hyperbolic_edge_resonator
-    info:
-      length: 7460
+    component: qpdk.cells.hyperbolic.hyperbolic_edge_resonator
     settings:
       bend_radius: 30
       cross_section: cpw
       end:
       - 867.113
       - -451.964
-      end_angle: 325.714
+      end_angle: 325.714271
       end_straight: 70
       length: 7460
       margin: 25
@@ -876,18 +880,16 @@ instances:
         - -485.763
       - - 102.77
         - -860.611
-      start_angle: 339.226
+      start_angle: 339.225898
   r24:
-    component: hyperbolic_edge_resonator
-    info:
-      length: 7460
+    component: qpdk.cells.hyperbolic.hyperbolic_edge_resonator
     settings:
       bend_radius: 30
       cross_section: cpw
       end:
       - -1144.086
       - -550.962
-      end_angle: 205.714
+      end_angle: 205.714319
       end_straight: 70
       length: 7460
       margin: 25
@@ -900,18 +902,16 @@ instances:
         - -576.995
       - - -179.329
         - -1522.337
-      start_angle: 205.714
+      start_angle: 205.714319
   r25:
-    component: hyperbolic_edge_resonator
-    info:
-      length: 7460
+    component: qpdk.cells.hyperbolic.hyperbolic_edge_resonator
     settings:
       bend_radius: 30
       cross_section: cpw
       end:
       - -867.113
       - -451.964
-      end_angle: 200.774
+      end_angle: 200.774102
       end_straight: 70
       length: 7460
       margin: 25
@@ -924,18 +924,16 @@ instances:
         - -473.245
       - - -764.343
         - 408.647
-      start_angle: 214.286
+      start_angle: 214.285729
   r26:
-    component: hyperbolic_edge_resonator
-    info:
-      length: 7460
+    component: qpdk.cells.hyperbolic.hyperbolic_edge_resonator
     settings:
       bend_radius: 30
       cross_section: cpw
       end:
       - -273.57
       - -767.722
-      end_angle: 240
+      end_angle: 240.000227
       end_straight: 70
       length: 7460
       margin: 25
@@ -948,18 +946,16 @@ instances:
         - -819.684
       - - -776.321
         - -155.969
-      start_angle: 260.774
+      start_angle: 260.77379
   r27:
-    component: hyperbolic_edge_resonator
-    info:
-      length: 7460
+    component: qpdk.cells.hyperbolic.hyperbolic_edge_resonator
     settings:
       bend_radius: 30
       cross_section: cpw
       end:
       - -273.57
       - 767.722
-      end_angle: 480
+      end_angle: 479.999773
       end_straight: 70
       length: 7460
       margin: 25
@@ -972,18 +968,16 @@ instances:
         - 819.684
       - - -776.321
         - 155.969
-      start_angle: 99.226
+      start_angle: 99.22621
   r28:
-    component: hyperbolic_edge_resonator
-    info:
-      length: 7460
+    component: qpdk.cells.hyperbolic.hyperbolic_edge_resonator
     settings:
       bend_radius: 30
       cross_section: cpw
       end:
       - -282.566
       - -1238.001
-      end_angle: 257.143
+      end_angle: 257.143165
       end_straight: 70
       length: 7460
       margin: 25
@@ -996,18 +990,16 @@ instances:
         - -1296.497
       - - 1078.401
         - -1089.367
-      start_angle: 257.143
+      start_angle: 257.143165
   r29:
-    component: hyperbolic_edge_resonator
-    info:
-      length: 7460
+    component: qpdk.cells.hyperbolic.hyperbolic_edge_resonator
     settings:
       bend_radius: 30
       cross_section: cpw
       end:
       - -187.275
       - -959.731
-      end_angle: 252.203
+      end_angle: 252.202832
       end_straight: 70
       length: 7460
       margin: 25
@@ -1020,18 +1012,16 @@ instances:
         - -1016.86
       - - -796.052
         - -342.802
-      start_angle: 265.714
+      start_angle: 265.714084
   r3:
-    component: hyperbolic_edge_resonator
-    info:
-      length: 7460
+    component: qpdk.cells.hyperbolic.hyperbolic_edge_resonator
     settings:
       bend_radius: 30
       cross_section: cpw
       end:
       - 0
       - -1446.184
-      end_angle: 265.714
+      end_angle: 265.714084
       end_straight: 70
       length: 7460
       margin: 25
@@ -1044,18 +1034,16 @@ instances:
         - -1506.016
       - - -1360.564
         - -723.092
-      start_angle: 274.286
+      start_angle: 274.285916
   r30:
-    component: hyperbolic_edge_resonator
-    info:
-      length: 7460
+    component: qpdk.cells.hyperbolic.hyperbolic_edge_resonator
     settings:
       bend_radius: 30
       cross_section: cpw
       end:
       - 429.662
       - -692.554
-      end_angle: 291.428
+      end_angle: 291.428309
       end_straight: 70
       length: 7460
       margin: 25
@@ -1068,18 +1056,16 @@ instances:
         - -748.406
       - - -362.086
         - -704.198
-      start_angle: 312.203
+      start_angle: 312.202708
   r31:
-    component: hyperbolic_edge_resonator
-    info:
-      length: 7460
+    component: qpdk.cells.hyperbolic.hyperbolic_edge_resonator
     settings:
       bend_radius: 30
       cross_section: cpw
       end:
       - 770.797
       - -264.781
-      end_angle: 330.655
+      end_angle: 330.654991
       end_straight: 70
       length: 7460
       margin: 25
@@ -1092,18 +1078,16 @@ instances:
         - -294.185
       - - 164.828
         - -774.488
-      start_angle: 351.428
+      start_angle: 351.428155
   r32:
-    component: hyperbolic_edge_resonator
-    info:
-      length: 7460
+    component: qpdk.cells.hyperbolic.hyperbolic_edge_resonator
     settings:
       bend_radius: 30
       cross_section: cpw
       end:
       - -893.997
       - -396.14
-      end_angle: 210.655
+      end_angle: 210.655049
       end_straight: 70
       length: 7460
       margin: 25
@@ -1116,18 +1100,16 @@ instances:
         - -426.732
       - - -157.069
         - -852.375
-      start_angle: 197.143
+      start_angle: 197.142678
   r33:
-    component: hyperbolic_edge_resonator
-    info:
-      length: 7460
+    component: qpdk.cells.hyperbolic.hyperbolic_edge_resonator
     settings:
       bend_radius: 30
       cross_section: cpw
       end:
       - 633.583
       - -744.801
-      end_angle: 303.632
+      end_angle: 303.631536
       end_straight: 70
       length: 7460
       margin: 25
@@ -1140,18 +1122,16 @@ instances:
         - -794.758
       - - -228.318
         - -836.112
-      start_angle: 317.143
+      start_angle: 317.143039
   r34:
-    component: hyperbolic_edge_resonator
-    info:
-      length: 7460
+    component: qpdk.cells.hyperbolic.hyperbolic_edge_resonator
     settings:
       bend_radius: 30
       cross_section: cpw
       end:
       - 809.349
       - -95.877
-      end_angle: 342.857
+      end_angle: 342.857322
       end_straight: 70
       length: 7460
       margin: 25
@@ -1164,18 +1144,16 @@ instances:
         - -113.562
       - - 324.806
         - -722.15
-      start_angle: 3.631
+      start_angle: 3.631135
   r35:
-    component: hyperbolic_edge_resonator
-    info:
-      length: 7460
+    component: qpdk.cells.hyperbolic.hyperbolic_edge_resonator
     settings:
       bend_radius: 30
       cross_section: cpw
       end:
       - 687.599
       - 437.546
-      end_angle: 382.083
+      end_angle: 382.083183
       end_straight: 70
       length: 7460
       margin: 25
@@ -1188,18 +1166,16 @@ instances:
         - 460.103
       - - 708.288
         - -354.017
-      start_angle: 42.857
+      start_angle: 42.856961
   r36:
-    component: hyperbolic_edge_resonator
-    info:
-      length: 7460
+    component: qpdk.cells.hyperbolic.hyperbolic_edge_resonator
     settings:
       bend_radius: 30
       cross_section: cpw
       end:
       - 247.683
       - 945.944
-      end_angle: 428.572
+      end_angle: 428.571691
       end_straight: 70
       length: 7460
       margin: 25
@@ -1212,18 +1188,16 @@ instances:
         - 1001.796
       - - 816.165
         - 291.696
-      start_angle: 82.083
+      start_angle: 82.083274
   r37:
-    component: hyperbolic_edge_resonator
-    info:
-      length: 7460
+    component: qpdk.cells.hyperbolic.hyperbolic_edge_resonator
     settings:
       bend_radius: 30
       cross_section: cpw
       end:
       - 791.732
       - -992.8
-      end_angle: 308.571
+      end_angle: 308.571073
       end_straight: 70
       length: 7460
       margin: 25
@@ -1236,18 +1210,16 @@ instances:
         - -1039.71
       - - 1524.074
         - 163.919
-      start_angle: 308.571
+      start_angle: 308.571073
   r38:
-    component: hyperbolic_edge_resonator
-    info:
-      length: 7460
+    component: qpdk.cells.hyperbolic.hyperbolic_edge_resonator
     settings:
       bend_radius: 30
       cross_section: cpw
       end:
       - 977.341
       - 30.98
-      end_angle: 355.06
+      end_angle: 355.059751
       end_straight: 70
       length: 7460
       margin: 25
@@ -1260,18 +1232,16 @@ instances:
         - 25.813
       - - 511.345
         - -699.814
-      start_angle: 8.572
+      start_angle: 8.571845
   r39:
-    component: hyperbolic_edge_resonator
-    info:
-      length: 7460
+    component: qpdk.cells.hyperbolic.hyperbolic_edge_resonator
     settings:
       bend_radius: 30
       cross_section: cpw
       end:
       - 579.581
       - 572.996
-      end_angle: 394.286
+      end_angle: 394.285729
       end_straight: 70
       length: 7460
       margin: 25
@@ -1284,18 +1254,16 @@ instances:
         - 606.795
       - - 767.113
         - -196.31
-      start_angle: 55.06
+      start_angle: 55.060003
   r4:
-    component: hyperbolic_edge_resonator
-    info:
-      length: 7460
+    component: qpdk.cells.hyperbolic.hyperbolic_edge_resonator
     settings:
       bend_radius: 30
       cross_section: cpw
       end:
       - 1130.672
       - -901.681
-      end_angle: 317.143
+      end_angle: 317.143039
       end_straight: 70
       length: 7460
       margin: 25
@@ -1308,18 +1276,16 @@ instances:
         - -942.491
       - - -282.961
         - -1514.571
-      start_angle: 325.714
+      start_angle: 325.714271
   r40:
-    component: hyperbolic_edge_resonator
-    info:
-      length: 7460
+    component: qpdk.cells.hyperbolic.hyperbolic_edge_resonator
     settings:
       bend_radius: 30
       cross_section: cpw
       end:
       - 86.625
       - 810.391
-      end_angle: 433.512
+      end_angle: 433.51195
       end_straight: 70
       length: 7460
       margin: 25
@@ -1332,18 +1298,16 @@ instances:
         - 867.924
       - - 718.393
         - 333.035
-      start_angle: 94.286
+      start_angle: 94.285916
   r41:
-    component: hyperbolic_edge_resonator
-    info:
-      length: 7460
+    component: qpdk.cells.hyperbolic.hyperbolic_edge_resonator
     settings:
       bend_radius: 30
       cross_section: cpw
       end:
       - 585.142
       - -783.432
-      end_angle: 313.512
+      end_angle: 313.511606
       end_straight: 70
       length: 7460
       margin: 25
@@ -1356,18 +1320,16 @@ instances:
         - -826.946
       - - 865.955
         - 36.542
-      start_angle: 300
+      start_angle: 299.999773
   r5:
-    component: hyperbolic_edge_resonator
-    info:
-      length: 7460
+    component: qpdk.cells.hyperbolic.hyperbolic_edge_resonator
     settings:
       bend_radius: 30
       cross_section: cpw
       end:
       - 1409.925
       - 321.806
-      end_angle: 368.572
+      end_angle: 368.571845
       end_straight: 70
       length: 7460
       margin: 25
@@ -1380,18 +1342,16 @@ instances:
         - 330.749
       - - 1007.716
         - -1165.548
-      start_angle: 17.143
+      start_angle: 17.142678
   r6:
-    component: hyperbolic_edge_resonator
-    info:
-      length: 7460
+    component: qpdk.cells.hyperbolic.hyperbolic_edge_resonator
     settings:
       bend_radius: 30
       cross_section: cpw
       end:
       - -627.476
       - -1302.966
-      end_angle: 248.572
+      end_angle: 248.571691
       end_straight: 70
       length: 7460
       margin: 25
@@ -1404,18 +1364,16 @@ instances:
         - -1358.818
       - - 912.087
         - -1241.809
-      start_angle: 240
+      start_angle: 240.000227
   r7:
-    component: hyperbolic_edge_resonator
-    info:
-      length: 7460
+    component: qpdk.cells.hyperbolic.hyperbolic_edge_resonator
     settings:
       bend_radius: 30
       cross_section: cpw
       end:
       - 585.142
       - 783.432
-      end_angle: 406.488
+      end_angle: 406.488394
       end_straight: 70
       length: 7460
       margin: 25
@@ -1428,18 +1386,16 @@ instances:
         - 826.946
       - - 865.955
         - -36.542
-      start_angle: 60
+      start_angle: 60.000227
   r8:
-    component: hyperbolic_edge_resonator
-    info:
-      length: 7460
+    component: qpdk.cells.hyperbolic.hyperbolic_edge_resonator
     settings:
       bend_radius: 30
       cross_section: cpw
       end:
       - -86.625
       - 810.391
-      end_angle: 445.714
+      end_angle: 445.714084
       end_straight: 70
       length: 7460
       margin: 25
@@ -1452,18 +1408,16 @@ instances:
         - 870.223
       - - 631.768
         - 477.356
-      start_angle: 106.488
+      start_angle: 106.48805
   r9:
-    component: hyperbolic_edge_resonator
-    info:
-      length: 7460
+    component: qpdk.cells.hyperbolic.hyperbolic_edge_resonator
     settings:
       bend_radius: 30
       cross_section: cpw
       end:
       - -579.581
       - 572.996
-      end_angle: 484.94
+      end_angle: 484.939997
       end_straight: 70
       length: 7460
       margin: 25
@@ -1476,11 +1430,9 @@ instances:
         - 622.181
       - - 187.532
         - 769.306
-      start_angle: 145.714
+      start_angle: 145.714271
   stub10_1:
-    component: hyperbolic_cpw_path
-    info:
-      length: 380
+    component: qpdk.cells.hyperbolic.hyperbolic_cpw_path
     settings:
       cross_section: cpw
       points:
@@ -1491,9 +1443,7 @@ instances:
       radius: 100
       shorted: true
   stub12_2:
-    component: hyperbolic_cpw_path
-    info:
-      length: 380
+    component: qpdk.cells.hyperbolic.hyperbolic_cpw_path
     settings:
       cross_section: cpw
       points:
@@ -1504,9 +1454,7 @@ instances:
       radius: 100
       shorted: true
   stub13_1:
-    component: hyperbolic_cpw_path
-    info:
-      length: 380
+    component: qpdk.cells.hyperbolic.hyperbolic_cpw_path
     settings:
       cross_section: cpw
       points:
@@ -1517,9 +1465,7 @@ instances:
       radius: 100
       shorted: true
   stub14_1:
-    component: hyperbolic_cpw_path
-    info:
-      length: 380
+    component: qpdk.cells.hyperbolic.hyperbolic_cpw_path
     settings:
       cross_section: cpw
       points:
@@ -1530,9 +1476,7 @@ instances:
       radius: 100
       shorted: true
   stub16_2:
-    component: hyperbolic_cpw_path
-    info:
-      length: 379.999
+    component: qpdk.cells.hyperbolic.hyperbolic_cpw_path
     settings:
       cross_section: cpw
       points:
@@ -1543,9 +1487,7 @@ instances:
       radius: 100
       shorted: true
   stub17_1:
-    component: hyperbolic_cpw_path
-    info:
-      length: 380
+    component: qpdk.cells.hyperbolic.hyperbolic_cpw_path
     settings:
       cross_section: cpw
       points:
@@ -1556,9 +1498,7 @@ instances:
       radius: 100
       shorted: true
   stub19_1:
-    component: hyperbolic_cpw_path
-    info:
-      length: 380
+    component: qpdk.cells.hyperbolic.hyperbolic_cpw_path
     settings:
       cross_section: cpw
       points:
@@ -1569,9 +1509,7 @@ instances:
       radius: 100
       shorted: true
   stub20_2:
-    component: hyperbolic_cpw_path
-    info:
-      length: 380
+    component: qpdk.cells.hyperbolic.hyperbolic_cpw_path
     settings:
       cross_section: cpw
       points:
@@ -1582,9 +1520,7 @@ instances:
       radius: 100
       shorted: true
   stub22_1:
-    component: hyperbolic_cpw_path
-    info:
-      length: 380
+    component: qpdk.cells.hyperbolic.hyperbolic_cpw_path
     settings:
       cross_section: cpw
       points:
@@ -1595,9 +1531,7 @@ instances:
       radius: 100
       shorted: true
   stub25_1:
-    component: hyperbolic_cpw_path
-    info:
-      length: 380
+    component: qpdk.cells.hyperbolic.hyperbolic_cpw_path
     settings:
       cross_section: cpw
       points:
@@ -1608,9 +1542,7 @@ instances:
       radius: 100
       shorted: true
   stub26_1:
-    component: hyperbolic_cpw_path
-    info:
-      length: 379.999
+    component: qpdk.cells.hyperbolic.hyperbolic_cpw_path
     settings:
       cross_section: cpw
       points:
@@ -1621,9 +1553,7 @@ instances:
       radius: 100
       shorted: true
   stub27_1:
-    component: hyperbolic_cpw_path
-    info:
-      length: 380
+    component: qpdk.cells.hyperbolic.hyperbolic_cpw_path
     settings:
       cross_section: cpw
       points:
@@ -1634,9 +1564,7 @@ instances:
       radius: 100
       shorted: true
   stub28_1:
-    component: hyperbolic_cpw_path
-    info:
-      length: 380
+    component: qpdk.cells.hyperbolic.hyperbolic_cpw_path
     settings:
       cross_section: cpw
       points:
@@ -1647,9 +1575,7 @@ instances:
       radius: 100
       shorted: true
   stub29_1:
-    component: hyperbolic_cpw_path
-    info:
-      length: 380
+    component: qpdk.cells.hyperbolic.hyperbolic_cpw_path
     settings:
       cross_section: cpw
       points:
@@ -1660,9 +1586,7 @@ instances:
       radius: 100
       shorted: true
   stub30_1:
-    component: hyperbolic_cpw_path
-    info:
-      length: 380
+    component: qpdk.cells.hyperbolic.hyperbolic_cpw_path
     settings:
       cross_section: cpw
       points:
@@ -1673,9 +1597,7 @@ instances:
       radius: 100
       shorted: true
   stub32_1:
-    component: hyperbolic_cpw_path
-    info:
-      length: 380
+    component: qpdk.cells.hyperbolic.hyperbolic_cpw_path
     settings:
       cross_section: cpw
       points:
@@ -1686,9 +1608,7 @@ instances:
       radius: 100
       shorted: true
   stub33_1:
-    component: hyperbolic_cpw_path
-    info:
-      length: 380
+    component: qpdk.cells.hyperbolic.hyperbolic_cpw_path
     settings:
       cross_section: cpw
       points:
@@ -1699,9 +1619,7 @@ instances:
       radius: 100
       shorted: true
   stub34_1:
-    component: hyperbolic_cpw_path
-    info:
-      length: 380
+    component: qpdk.cells.hyperbolic.hyperbolic_cpw_path
     settings:
       cross_section: cpw
       points:
@@ -1712,9 +1630,7 @@ instances:
       radius: 100
       shorted: true
   stub9_1:
-    component: hyperbolic_cpw_path
-    info:
-      length: 380
+    component: qpdk.cells.hyperbolic.hyperbolic_cpw_path
     settings:
       cross_section: cpw
       points:
@@ -1737,54 +1653,6 @@ nets:
   p2: r11,o1
 - p1: c1,o3
   p2: r1,o1
-- p1: c2,o1
-  p2: r1,o2
-- p1: c2,o2
-  p2: r16,o1
-- p1: c2,o3
-  p2: r2,o1
-- p1: c3,o1
-  p2: r2,o2
-- p1: c3,o2
-  p2: r20,o1
-- p1: c3,o3
-  p2: r3,o1
-- p1: c4,o1
-  p2: r3,o2
-- p1: c4,o2
-  p2: r24,o1
-- p1: c4,o3
-  p2: r4,o1
-- p1: c5,o1
-  p2: r4,o2
-- p1: c5,o2
-  p2: r28,o1
-- p1: c5,o3
-  p2: r5,o1
-- p1: c6,o1
-  p2: r5,o2
-- p1: c6,o2
-  p2: r37,o1
-- p1: c6,o3
-  p2: r6,o2
-- p1: c7,o1
-  p2: r7,o1
-- p1: c7,o2
-  p2: r12,o2
-- p1: c7,o3
-  p2: r41,o1
-- p1: c8,o1
-  p2: r7,o2
-- p1: c8,o2
-  p2: feed2,o1
-- p1: c8,o3
-  p2: r8,o1
-- p1: c9,o1
-  p2: r8,o2
-- p1: c9,o2
-  p2: stub9_1,o1
-- p1: c9,o3
-  p2: r9,o1
 - p1: c10,o1
   p2: r9,o2
 - p1: c10,o2
@@ -1845,6 +1713,12 @@ nets:
   p2: stub19_1,o1
 - p1: c19,o3
   p2: r22,o2
+- p1: c2,o1
+  p2: r1,o2
+- p1: c2,o2
+  p2: r16,o1
+- p1: c2,o3
+  p2: r2,o1
 - p1: c20,o1
   p2: r23,o1
 - p1: c20,o2
@@ -1905,6 +1779,12 @@ nets:
   p2: stub29_1,o1
 - p1: c29,o3
   p2: r35,o1
+- p1: c3,o1
+  p2: r2,o2
+- p1: c3,o2
+  p2: r20,o1
+- p1: c3,o3
+  p2: r3,o1
 - p1: c30,o1
   p2: r35,o2
 - p1: c30,o2
@@ -1935,511 +1815,348 @@ nets:
   p2: stub34_1,o1
 - p1: c34,o3
   p2: r41,o2
+- p1: c4,o1
+  p2: r3,o2
+- p1: c4,o2
+  p2: r24,o1
+- p1: c4,o3
+  p2: r4,o1
+- p1: c5,o1
+  p2: r4,o2
+- p1: c5,o2
+  p2: r28,o1
+- p1: c5,o3
+  p2: r5,o1
+- p1: c6,o1
+  p2: r5,o2
+- p1: c6,o2
+  p2: r37,o1
+- p1: c6,o3
+  p2: r6,o2
+- p1: c7,o1
+  p2: r7,o1
+- p1: c7,o2
+  p2: r12,o2
+- p1: c7,o3
+  p2: r41,o1
+- p1: c8,o1
+  p2: r7,o2
+- p1: c8,o2
+  p2: feed2,o1
+- p1: c8,o3
+  p2: r8,o1
+- p1: c9,o1
+  p2: r8,o2
+- p1: c9,o2
+  p2: stub9_1,o1
+- p1: c9,o3
+  p2: r9,o1
 - p1: feed1,o2
   p2: launcher1,o1
 - p1: feed2,o2
   p2: launcher2,o1
 placements:
   c0:
-    mirror: false
-    rotation: 0
-    x: 1804.456
-    y: 0
+    x: 5.2
+    y: 0.96
   c1:
-    mirror: false
-    rotation: 0
-    x: 1125.06
-    y: 1410.78
+    x: 4.6
+    y: 1.28
   c10:
-    mirror: false
-    rotation: 0
-    x: 3088.058
-    y: 2462.644
+    x: 6
+    y: 1.28
   c11:
-    mirror: false
-    rotation: 0
-    x: 1991.61
-    y: 2497.4
+    x: 5.6
+    y: 1.28
   c12:
-    mirror: false
-    rotation: 0
-    x: 1713.743
-    y: 3558.624
+    x: 5
+    y: 1.44
   c13:
-    mirror: false
-    rotation: 0
-    x: 926.563
-    y: 4059.537
+    x: 4.2
+    y: 1.92
   c14:
-    mirror: false
-    rotation: 0
-    x: 0
-    y: 3949.775
+    x: 3.8
+    y: 1.76
   c15:
-    mirror: false
-    rotation: 0
-    x: -710.797
-    y: 3114.207
+    x: 3
+    y: 1.28
   c16:
-    mirror: false
-    rotation: 0
-    x: -2596.171
-    y: 3255.496
+    x: 2
+    y: 1.44
   c17:
-    mirror: false
-    rotation: 0
-    x: -3088.058
-    y: 2462.644
+    x: 1.2
+    y: 1.28
   c18:
-    mirror: false
-    rotation: 0
-    x: -2877.96
-    y: 1385.952
+    x: 1.8
+    y: 1.28
   c19:
-    mirror: false
-    rotation: 0
-    x: -1713.743
-    y: 3558.624
+    x: 2.4
+    y: 1.44
   c2:
-    mirror: false
-    rotation: 0
-    x: -401.529
-    y: 1759.214
+    x: 3.6
+    y: 1.28
   c20:
-    mirror: false
-    rotation: 0
-    x: -3850.746
-    y: -878.908
+    x: 0.8
+    y: 0.8
   c21:
-    mirror: false
-    rotation: 0
-    x: -2877.96
-    y: -1385.952
+    x: 1.8
+    y: 0.8
   c22:
-    mirror: false
-    rotation: 0
-    x: -3850.746
-    y: 878.908
+    x: 0.8
+    y: 1.28
   c23:
-    mirror: false
-    rotation: 0
-    x: -4163.936
-    y: 0
+    x: 0.4
+    y: 0.96
   c24:
-    mirror: false
-    rotation: 0
-    x: -710.797
-    y: -3114.207
+    x: 3
+    y: 0.64
   c25:
-    mirror: false
-    rotation: 0
-    x: -3088.058
-    y: -2462.644
+    x: 1.2
+    y: 0.64
   c26:
-    mirror: false
-    rotation: 0
-    x: -2596.171
-    y: -3255.496
+    x: 2
+    y: 0.64
   c27:
-    mirror: false
-    rotation: 0
-    x: -1713.743
-    y: -3558.624
+    x: 2.4
+    y: 0.48
   c28:
-    mirror: false
-    rotation: 0
-    x: 0
-    y: -3949.775
+    x: 3.8
+    y: 0.32
   c29:
-    mirror: false
-    rotation: 0
-    x: 926.563
-    y: -4059.537
+    x: 4.2
+    y: 0.16
   c3:
-    mirror: false
-    rotation: 0
-    x: -1625.758
-    y: 782.924
+    x: 2.6
+    y: 1.28
   c30:
-    mirror: false
-    rotation: 0
-    x: 1713.743
-    y: -3558.624
+    x: 5
+    y: 0.48
   c31:
-    mirror: false
-    rotation: 0
-    x: 1991.61
-    y: -2497.4
+    x: 5.6
+    y: 0.64
   c32:
-    mirror: false
-    rotation: 0
-    x: 3088.058
-    y: -2462.644
+    x: 6
+    y: 0.64
   c33:
-    mirror: false
-    rotation: 0
-    x: 3751.576
-    y: -1806.664
+    x: 6.8
+    y: 0.8
   c34:
-    mirror: false
-    rotation: 0
-    x: 3850.746
-    y: -878.908
+    x: 7.4
+    y: 0.8
   c4:
-    mirror: false
-    rotation: 0
-    x: -1625.758
-    y: -782.924
+    x: 2.6
+    y: 0.8
   c5:
-    mirror: false
-    rotation: 0
-    x: -401.529
-    y: -1759.214
+    x: 3.6
+    y: 0.8
   c6:
-    mirror: false
-    rotation: 0
-    x: 1125.06
-    y: -1410.78
+    x: 4.6
+    y: 0.8
   c7:
-    mirror: false
-    rotation: 0
-    x: 3194.294
-    y: 0
+    x: 6.2
+    y: 0.96
   c8:
-    mirror: false
-    rotation: 0
-    x: 3850.746
-    y: 878.908
+    x: 7.4
+    y: 1.28
   c9:
-    mirror: false
-    rotation: 0
-    x: 3751.576
-    y: 1806.664
+    x: 6.8
+    y: 1.28
   feed1:
-    mirror: false
-    rotation: 0
-    x: -4223.936
-    y: 0
+    x: 0.2
+    y: 0.96
   feed2:
-    mirror: false
-    rotation: 0
-    x: 3909.085
-    y: 864.889
+    x: 7.6
+    y: 1.28
   launcher1:
-    mirror: false
-    rotation: 0
-    x: -5823.936
-    y: 0
+    x: 0
+    y: 0.96
   launcher2:
-    mirror: false
     rotation: 180
-    x: 5481.406
-    y: 631.238
+    x: 7.8
+    y: 1.12
   r0:
-    mirror: false
-    rotation: 0
-    x: 1774.456
-    y: 51.962
+    x: 5.2
+    y: 1.12
   r1:
-    mirror: false
-    rotation: 0
-    x: 1065.73
-    y: 1419.723
+    x: 4.4
+    y: 1.28
   r10:
-    mirror: false
-    rotation: 0
-    x: 3028.281
-    y: 2457.477
+    x: 5.8
+    y: 1.28
   r11:
-    mirror: false
-    rotation: 0
-    x: 1162.469
-    y: 1457.69
+    x: 4.8
+    y: 1.28
   r12:
-    mirror: false
-    rotation: 0
-    x: 1864.456
-    y: 0
+    x: 5.4
+    y: 0.96
   r13:
-    mirror: false
-    rotation: 0
-    x: 1658.145
-    y: 3581.181
+    x: 4.8
+    y: 1.44
   r14:
-    mirror: false
-    rotation: 0
-    x: 869.229
-    y: 4041.852
+    x: 4
+    y: 1.92
   r15:
-    mirror: false
-    rotation: 0
-    x: -33.231
-    y: 3899.818
+    x: 3.8
+    y: 1.6
   r16:
-    mirror: false
-    rotation: 0
-    x: -414.88
-    y: 1817.71
+    x: 3.4
+    y: 1.28
   r17:
-    mirror: false
-    rotation: 0
-    x: 1969.69
-    y: 2553.252
+    x: 5.4
+    y: 1.28
   r18:
-    mirror: false
-    rotation: 0
-    x: -2618.091
-    y: 3199.644
+    x: 2
+    y: 1.28
   r19:
-    mirror: false
-    rotation: 0
-    x: -3069.719
-    y: 2405.515
+    x: 1.4
+    y: 1.28
   r2:
-    mirror: false
-    rotation: 0
-    x: -445.512
-    y: 1718.404
+    x: 3.2
+    y: 1.28
   r20:
-    mirror: false
-    rotation: 0
-    x: -1679.816
-    y: 808.957
+    x: 2.4
+    y: 1.28
   r21:
-    mirror: false
-    rotation: 0
-    x: -768.131
-    y: 3131.892
+    x: 2.8
+    y: 1.28
   r22:
-    mirror: false
-    rotation: 0
-    x: -2536.841
-    y: 3264.439
+    x: 2.2
+    y: 1.44
   r23:
-    mirror: false
-    rotation: 0
-    x: -3794.647
-    y: -900.189
+    x: 1
+    y: 0.8
   r24:
-    mirror: false
-    rotation: 0
-    x: -1679.816
-    y: -808.957
+    x: 2.4
+    y: 0.8
   r25:
-    mirror: false
-    rotation: 0
-    x: -2927.534
-    y: 1352.153
+    x: 1.6
+    y: 1.28
   r26:
-    mirror: false
-    rotation: 0
-    x: -3860.366
-    y: 819.684
+    x: 0.6
+    y: 1.28
   r27:
-    mirror: false
-    rotation: 0
-    x: -3860.366
-    y: -819.684
+    x: 0.6
+    y: 0.8
   r28:
-    mirror: false
-    rotation: 0
-    x: -414.88
-    y: -1817.71
+    x: 3.4
+    y: 0.8
   r29:
-    mirror: false
-    rotation: 0
-    x: -2882.444
-    y: -1445.784
+    x: 1.6
+    y: 0.8
   r3:
-    mirror: false
-    rotation: 0
-    x: -1621.274
-    y: 723.092
+    x: 2.6
+    y: 1.12
   r30:
-    mirror: false
-    rotation: 0
-    x: -3047.753
-    y: -2507.09
+    x: 1.4
+    y: 0.64
   r31:
-    mirror: false
-    rotation: 0
-    x: -2536.841
-    y: -3264.439
+    x: 2.2
+    y: 0.64
   r32:
-    mirror: false
-    rotation: 0
-    x: -768.131
-    y: -3131.892
+    x: 2.8
+    y: 0.64
   r33:
-    mirror: false
-    rotation: 0
-    x: -666.814
-    y: -3155.017
+    x: 3.2
+    y: 0.64
   r34:
-    mirror: false
-    rotation: 0
-    x: 59.88
-    y: -3945.975
+    x: 4
+    y: 0.32
   r35:
-    mirror: false
-    rotation: 0
-    x: 970.546
-    y: -4018.727
+    x: 4.4
+    y: 0.16
   r36:
-    mirror: false
-    rotation: 0
-    x: 1722.007
-    y: -3499.196
+    x: 5
+    y: 0.64
   r37:
-    mirror: false
-    rotation: 0
-    x: 1162.469
-    y: -1457.69
+    x: 4.8
+    y: 0.8
   r38:
-    mirror: false
-    rotation: 0
-    x: 2050.94
-    y: -2488.457
+    x: 5.8
+    y: 0.64
   r39:
-    mirror: false
-    rotation: 0
-    x: 3122.421
-    y: -2413.459
+    x: 6.2
+    y: 0.8
   r4:
-    mirror: false
-    rotation: 0
-    x: -1576.184
-    y: -816.723
+    x: 2.8
+    y: 0.8
   r40:
-    mirror: false
-    rotation: 0
-    x: 3747.092
-    y: -1746.832
+    x: 6.6
+    y: 0.8
   r41:
-    mirror: false
-    rotation: 0
-    x: 3224.294
-    y: -51.962
+    x: 6.4
+    y: 0.8
   r5:
-    mirror: false
-    rotation: 0
-    x: -344.195
-    y: -1741.529
+    x: 3.8
+    y: 0.8
   r6:
-    mirror: false
-    rotation: 0
-    x: 1774.456
-    y: -51.962
+    x: 5.2
+    y: 0.8
   r7:
-    mirror: false
-    rotation: 0
-    x: 3224.294
-    y: 51.962
+    x: 6.4
+    y: 1.12
   r8:
-    mirror: false
-    rotation: 0
-    x: 3833.717
-    y: 936.441
+    x: 7.2
+    y: 1.28
   r9:
-    mirror: false
-    rotation: 0
-    x: 3702.002
-    y: 1840.463
+    x: 6.4
+    y: 1.28
   stub10_1:
-    mirror: false
-    rotation: 0
-    x: 3113.472
-    y: 2516.996
+    x: 6.2
+    y: 1.28
   stub12_2:
-    mirror: false
-    rotation: 0
-    x: 1761.077
-    y: 3595.495
+    x: 5.2
+    y: 1.44
   stub13_1:
-    mirror: false
-    rotation: 0
-    x: 939.914
-    y: 4118.033
+    x: 4.2
+    y: 2.08
   stub14_1:
-    mirror: false
-    rotation: 0
-    x: -26.649
-    y: 4003.532
+    x: 3.8
+    y: 1.92
   stub16_2:
-    mirror: false
-    rotation: 0
-    x: -2633.58
-    y: 3302.406
+    x: 1.8
+    y: 1.44
   stub17_1:
-    mirror: false
-    rotation: 0
-    x: -3146.702
-    y: 2475.326
+    x: 1
+    y: 1.28
   stub19_1:
-    mirror: false
-    rotation: 0
-    x: -1713.058
-    y: 3618.62
+    x: 2.4
+    y: 1.6
   stub20_2:
-    mirror: false
-    rotation: 0
-    x: -3897.225
-    y: -916.851
+    x: 0.4
+    y: 0.8
   stub22_1:
-    mirror: false
-    rotation: 0
-    x: -3897.225
-    y: 916.851
+    x: 0.4
+    y: 1.28
   stub25_1:
-    mirror: false
-    rotation: 0
-    x: -3146.702
-    y: -2475.326
+    x: 1
+    y: 0.64
   stub26_1:
-    mirror: false
-    rotation: 0
-    x: -2633.58
-    y: -3302.406
+    x: 1.8
+    y: 0.64
   stub27_1:
-    mirror: false
-    rotation: 0
-    x: -1713.058
-    y: -3618.62
+    x: 2.4
+    y: 0.32
   stub28_1:
-    mirror: false
-    rotation: 0
-    x: -26.649
-    y: -4003.532
+    x: 3.8
+    y: 0.16
   stub29_1:
-    mirror: false
-    rotation: 0
-    x: 939.914
-    y: -4118.033
+    x: 4.2
+    y: 0
   stub30_1:
-    mirror: false
-    rotation: 0
-    x: 1761.077
-    y: -3595.495
+    x: 5.2
+    y: 0.32
   stub32_1:
-    mirror: false
-    rotation: 0
-    x: 3113.472
-    y: -2516.996
+    x: 6.2
+    y: 0.64
   stub33_1:
-    mirror: false
-    rotation: 0
-    x: 3805.634
-    y: -1832.697
+    x: 7
+    y: 0.8
   stub34_1:
-    mirror: false
-    rotation: 0
-    x: 3909.085
-    y: -864.889
+    x: 7.6
+    y: 0.8
   stub9_1:
-    mirror: false
-    rotation: 0
-    x: 3805.634
-    y: 1832.697
+    x: 7
+    y: 1.28
 ports:
   o1: launcher1,waveport
   o2: launcher2,waveport

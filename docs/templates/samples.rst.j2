@@ -22,21 +22,41 @@ GDSFactory+ schematic and a YAML layout instead of a Python script.
 
 {% endfor %}
 {% macro plot_code(item, indent) -%}
-{%     if item.schematic -%}
-{{ indent }}import gdsfactory as gf
+{{ indent }}import io
+{{ indent }}import os
+{{ indent }}import matplotlib.image as mpimg
+{{ indent }}import matplotlib.pyplot as plt
 {{ indent }}from qpdk import PDK
+{% if item.schematic %}
+{% if item.factory_name %}
+{{ indent }}c = PDK.cells["{{ item.factory_name }}"]().copy()
+{% else %}
 
-{{ indent }}PDK.activate()
-{{ indent }}c = gf.get_component("{{ item.name }}").copy()
-{%     else -%}
+{{ indent }}from qpdk.config import PATH
+{{ indent }}from qpdk.samples._testchip_loader import _load_sample
+
+{{ indent }}c = _load_sample(
+{{ indent }}    PATH.samples / "{{ item.name }}.pic.yml", name="{{ item.name }}"
+{{ indent }}).copy()
+{% endif %}
+{% else %}
+
 {{ indent }}import {{ item.import_path }}
-{{ indent }}from qpdk import PDK
 
-{{ indent }}PDK.activate()
 {{ indent }}c = {{ item.name }}({{ item.kwargs }}).copy()
-{%     endif -%}
-{{ indent }}c.draw_ports()
-{{ indent }}c.plot()
+{% endif %}
+
+{{ indent }}theme = "dark" if os.environ.get("QPDK_MPL_STYLE") == "qpdk-dark" else "light"
+{{ indent }}png = c.plot(
+{{ indent }}    show=False,
+{{ indent }}    theme=theme,
+{{ indent }}    layer_views=PDK.layer_views,
+{{ indent }}    layer_stack=PDK.layer_stack,
+{{ indent }})
+{{ indent }}fig = plt.figure(figsize=(4, 3))
+{{ indent }}ax = fig.add_axes((0, 0, 1, 1))
+{{ indent }}ax.imshow(mpimg.imread(io.BytesIO(png), format="png"))
+{{ indent }}ax.set_axis_off()
 {%- endmacro %}
 {% for section in sections %}
 .. _{{ section.anchor }}:
@@ -78,9 +98,9 @@ GDSFactory+ schematic and a YAML layout instead of a Python script.
 {{ '~' * (item.name | length) }}
 
 {%         if item.schematic %}
-Open the :download:`GDSFactory+ schematic <../qpdk/samples/{{ item.name }}.gsch>` or
-load the :download:`YAML layout <../qpdk/samples/{{ item.name }}.pic.yml>` with
-``gf.get_component("{{ item.name }}")`` after activating QPDK.
+Open the :download:`GDSFactory+ schematic <../qpdk/samples/{{ item.name }}.gsch>` or load the
+:download:`YAML layout <../qpdk/samples/{{ item.name }}.pic.yml>` with
+{%             if item.factory_name %}``PDK.cells["{{ item.factory_name }}"]()`` from :mod:`qpdk`.{% else %}the QPDK test-chip loader.{% endif %}
 {%         else %}
 .. autofunction:: {{ item.name }}
 {%         endif %}

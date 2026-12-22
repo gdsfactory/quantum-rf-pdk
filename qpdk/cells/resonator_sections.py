@@ -1,16 +1,17 @@
-"""Physical sections of a capacitively coupled quarter-wave resonator."""
+"""Resonator meander section cell."""
+
+from __future__ import annotations
 
 import gdsfactory as gf
 from gdsfactory.component import Component
 from gdsfactory.typings import ComponentSpec, CrossSectionSpec
 
-from qpdk.cells._schematic import resonator_meander_schematic
 from qpdk.cells.waveguides import bend_circular
 
 __all__ = ["resonator_meander"]
 
 
-@gf.cell(tags=["resonators"], schematic_function=resonator_meander_schematic)
+@gf.cell(tags=["resonators"])
 def resonator_meander(
     length: float = 3700.0,
     meanders: int = 6,
@@ -21,15 +22,16 @@ def resonator_meander(
     """Return the modeled CPW path from the first bend to the shorted end.
 
     Args:
-        length: Total path length, including bends, in µm.
+        length: Total path length, including bends, in um.
         meanders: Number of meander bends.
         bend_spec: Component used for each bend.
         cross_section: Resonator cross section.
         end_with_bend: Whether the path ends with a bend.
     """
+    from qpdk.cells.resonator import resonator  # ruff: ignore[import-outside-top-level]
+
     component = Component()
-    meander_ref = component << gf.get_component(
-        "resonator",
+    meander_ref = component << resonator(
         length=length,
         meanders=meanders,
         bend_spec=bend_spec,

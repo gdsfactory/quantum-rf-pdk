@@ -1,29 +1,25 @@
-info:
-  length: 10
-  route_info_coplanar_waveguide_length: 10
-  route_info_length: 10
-  route_info_type: coplanar_waveguide
-  route_info_weight: 10
-  width: 10
-name: taper_cross_section_gdsfactorypcomponentsptapersptaper__b76d1adc
+info: {}
+name: taper_cross_section_CSc_51dc3b21
 ports:
   o1:
     center:
     - 0
     - 0
-    layer: M1_DRAW
+    layer:
+    - 1
+    - 0
     name: o1
     orientation: 180
-    port_type: optical
     width: 10
   o2:
     center:
     - 10
     - 0
-    layer: M1_DRAW
+    layer:
+    - 1
+    - 0
     name: o2
     orientation: 0
-    port_type: optical
     width: 10
 settings:
   cross_section1: cpw

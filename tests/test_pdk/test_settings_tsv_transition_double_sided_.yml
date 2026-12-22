@@ -1,23 +1,25 @@
 info: {}
-name: tsv_transition_double_sided_CSNone_CSBNone_TL100_TLB100_c3406ec8
+name: tsv_transition_double_s_bd30ae15
 ports:
   o1:
     center:
     - -115
     - 0
-    layer: M1_DRAW
+    layer:
+    - 1
+    - 0
     name: o1
     orientation: 180
-    port_type: optical
     width: 10
   o2:
     center:
     - 115
     - 0
-    layer: MB_DRAW
+    layer:
+    - 3
+    - 0
     name: o2
     orientation: 0
-    port_type: optical
     width: 10
 settings:
   chip: bottom
