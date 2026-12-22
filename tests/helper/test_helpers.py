@@ -11,8 +11,7 @@ def test_add_rect_x0_x1() -> None:
     """Test add_rect with x0, x1 coordinates."""
     c = gf.Component()
     add_rect(c, layer=LAYER.M1_DRAW, x0=0, x1=10, y0=0, y1=20)
-    layer_index = c.kcl.layer(*LAYER.M1_DRAW)
-    assert c.shapes(layer_index).size() == 1
+    assert len(c.shapes(LAYER.M1_DRAW)) == 1
     bbox = c.bbox()
     assert bbox.left == 0
     assert bbox.right == 10
@@ -24,8 +23,7 @@ def test_add_rect_center_width() -> None:
     """Test add_rect with x_center, width coordinates."""
     c = gf.Component()
     add_rect(c, layer=LAYER.M1_DRAW, x_center=5, width=10, y_center=10, height=20)
-    layer_index = c.kcl.layer(*LAYER.M1_DRAW)
-    assert c.shapes(layer_index).size() == 1
+    assert len(c.shapes(LAYER.M1_DRAW)) == 1
     bbox = c.bbox()
     assert bbox.left == 0
     assert bbox.right == 10
@@ -37,8 +35,7 @@ def test_add_rect_mixed() -> None:
     """Test add_rect with mixed coordinate types."""
     c = gf.Component()
     add_rect(c, layer=LAYER.M1_DRAW, x0=0, x1=10, y_center=10, height=20)
-    layer_index = c.kcl.layer(*LAYER.M1_DRAW)
-    assert c.shapes(layer_index).size() == 1
+    assert len(c.shapes(LAYER.M1_DRAW)) == 1
     bbox = c.bbox()
     assert bbox.left == 0
     assert bbox.right == 10
