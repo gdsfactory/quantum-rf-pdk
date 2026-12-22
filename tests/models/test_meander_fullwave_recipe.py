@@ -14,6 +14,7 @@ from qpdk.tech import LAYER, material_properties
 
 @pytest.fixture
 def recipe(monkeypatch: pytest.MonkeyPatch):
+    """Import the driven meander recipe with its sibling helpers on the path."""
     scripts = Path(__file__).resolve().parents[2] / "qpdk/models/datasets/recipes"
     monkeypatch.syspath_prepend(str(scripts))
     return importlib.import_module("meander_inductor")
@@ -21,10 +22,14 @@ def recipe(monkeypatch: pytest.MonkeyPatch):
 
 @pytest.mark.parametrize("turns", [3, 4, 5, 7])
 def test_wire_ends_and_ground_frame(recipe, turns: int) -> None:
+    """Ports sit on the wire ends and the frame keeps the return gap open."""
     component = recipe.geometry(
         dict(n_turns=str(turns), turn_length=100.0, wire_width=1.0, wire_gap=2.0)
     )
-    regions = list(component.get_region(LAYER.M1_DRAW).merged().each())
+    experiment = importlib.import_module("_experiment")
+    regions = list(
+        experiment.component_region(component, LAYER.M1_DRAW).merged().each()
+    )
     winding, frame = sorted(regions, key=lambda polygon: polygon.bbox().width())
     assert frame.holes() == 1
     dbu = component.kcl.dbu

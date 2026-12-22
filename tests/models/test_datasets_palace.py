@@ -69,6 +69,7 @@ def test_stacked_extraction_and_cache_inputs(
     dielectric = "air"
 
     def geometry(_point: dict, config, processes: int):
+        """Return the stacked electrode geometry for one grid point."""
         return experiment.stack_geometry(
             {
                 "a": (rectangle, 0, 0.5),
@@ -154,9 +155,8 @@ def test_fractional_cross_section_conductors_belong_to_domain_mesh(
         topology=generator["Topology"](topology),
         settings=settings,
     )
-    from gsim.palace.mesh.meshwell import (  # ruff: ignore[import-outside-top-level]
-        mesh_sheets,
-    )
+    meshwell = pytest.importorskip("gsim.palace.mesh.meshwell")
+    mesh_sheets = meshwell.mesh_sheets
 
     mesh = mesh_sheets(
         component,
@@ -278,6 +278,7 @@ def test_changing_ground_strip_resolution_invalidates_cached_mesh(
 def test_container_runtime_configuration(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Check container image runtime options and provenance hashing."""
     monkeypatch.syspath_prepend(
         str(Path(__file__).resolve().parents[2] / "qpdk/models/datasets/recipes")
     )
@@ -303,6 +304,7 @@ def test_container_runtime_configuration(
 def test_interpolation_against_fresh_palace(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, palace_processes: int
 ) -> None:
+    """Check grid interpolation agrees with a fresh Palace solve."""
     monkeypatch.syspath_prepend(
         str(Path(__file__).resolve().parents[2] / "qpdk/models/datasets/recipes")
     )
@@ -350,6 +352,7 @@ def test_interpolation_against_fresh_palace(
 def test_editing_grid_reuses_completed_solves(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, palace_processes: int
 ) -> None:
+    """Check editing the grid reuses completed solves."""
     monkeypatch.syspath_prepend(
         str(Path(__file__).resolve().parents[2] / "qpdk/models/datasets/recipes")
     )

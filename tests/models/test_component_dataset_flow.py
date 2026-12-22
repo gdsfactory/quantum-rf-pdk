@@ -10,6 +10,7 @@ from unittest.mock import Mock, call
 
 import gdsfactory as gf
 import jax.numpy as jnp
+import klayout.db as kdb
 import numpy as np
 import pytest
 import typer
@@ -225,7 +226,7 @@ def test_stack_maps_electrodes_without_exciting_ground(
     monkeypatch.setattr(common, "LayerStack", Stack, raising=False)
     monkeypatch.setitem(sys.modules, "gsim", ModuleType("gsim"))
     monkeypatch.setitem(sys.modules, "gsim.common", common)
-    rectangle = gf.kdb.Region(gf.kdb.Box(0, 0, 1000, 1000))
+    rectangle = kdb.Region(kdb.Box(0, 0, 1000, 1000))
     electrodes = {
         "a": (rectangle, 0.0, 0.2),
         "b": (rectangle.moved(2000, 0), 1.0, 1.2),
@@ -255,7 +256,7 @@ def test_stack_maps_electrodes_without_exciting_ground(
     assert geometry.mesh_inputs["mesh"] == sim.mesh.call_args.kwargs
 
     for region, bottom, top in [
-        (gf.kdb.Region(), 0, 1),
+        (kdb.Region(), 0, 1),
         (rectangle, 1, 1),
         (rectangle, 2, 1),
     ]:

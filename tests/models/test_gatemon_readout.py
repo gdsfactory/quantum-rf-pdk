@@ -25,6 +25,7 @@ SAMPLE = Path(__file__).parents[2] / "qpdk/samples/gatemon_test_chip.pic.yml"
 
 @cache
 def _readout_circuit(suffix: str, *, grounded_gate: bool = False) -> sax.SDictModel:
+    """Build the readout circuit for one resonator suffix."""
     document = yaml.safe_load(SAMPLE.read_text())
     instances = document["instances"]
     length = sum(
@@ -121,18 +122,36 @@ def test_nominal_gate_capacitances_include_contact_overlap() -> None:
     """The thin hBN overlap sets the gate-capacitance scale."""
     device = gf.get_component("gatemon")
     contacts = sorted(
-        device.get_region(LAYER.CNT_CONTACT).merged().each(),
-        key=lambda polygon: polygon.bbox().top,
+        device.get_polygons(merge=True, by="tuple").get(LAYER.CNT_CONTACT, []),
+        key=lambda polygon: max(y for _, y in polygon),
     )
     assert len(contacts) == 2
-    gate = device.get_region(LAYER.TOP_GATE)
-    hbn = device.get_region(LAYER.HBN)
+    probe = (999, 0)
+    gate_hbn = gf.boolean(
+        device,
+        device,
+        operation="and",
+        layer=probe,
+        layer1=LAYER.TOP_GATE,
+        layer2=LAYER.HBN,
+    )
     thickness = get_gatemon_layer_stack().layers["hBN"].thickness * 1e-6
     permittivity = material_properties["hBN"]["relative_permittivity"]
-    overlaps = [
-        (gf.kdb.Region(contact) & gate & hbn).area() * device.kcl.dbu**2 * 1e-12
-        for contact in contacts
-    ]
+    overlaps = []
+    for contact in contacts:
+        contact_shape = gf.Component()
+        contact_shape.add_polygon(
+            [(float(x), float(y)) for x, y in contact], layer=probe
+        )
+        overlap = gf.boolean(
+            contact_shape,
+            gate_hbn,
+            operation="and",
+            layer=probe,
+            layer1=probe,
+            layer2=probe,
+        )
+        overlaps.append(overlap.area(probe) * 1e-12)
     local = [ε_0 * permittivity * area / thickness for area in overlaps]
     evidence = Dataset("gatemon_palace").metadata.provenance["validation"][
         "convergence"
@@ -181,6 +200,7 @@ def test_qubit_changes_the_readout_response(suffix: str) -> None:
 def test_capacitive_coupler_is_passive_reciprocal_and_jittable(
     capacitance: float,
 ) -> None:
+    """The capacitive coupler is finite, reciprocal, passive and jittable."""
     f = jnp.linspace(1e9, 10e9, 21)
     result = jax.jit(lambda c: gatemon_coupler(f=f, coupling_capacitance=c))(
         capacitance
