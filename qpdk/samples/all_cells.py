@@ -20,13 +20,32 @@ import inspect
 import warnings
 
 import gdsfactory as gf
-from gdsfactory.component import Component
+from gdsfactory.component import Component, Instance
+from gdsfactory.pack import TextFunction
+from gdsfactory.typings import Anchor
 
 
 @gf.cell
 def all_cells(
     spacing: float = 200.0,
-    **kwargs,
+    aspect_ratio: tuple[float, float] = (1.0, 1.0),
+    max_size: tuple[float | None, float | None] = (None, None),
+    sort_by_area: bool = True,
+    density: float = 1.1,
+    precision: float = 0.01,
+    text: TextFunction | None = None,
+    text_prefix: str = "",
+    text_mirror: bool = False,
+    text_rotation: int = 0,
+    text_offsets: tuple[tuple[float, float], ...] = ((0.0, 0.0),),
+    text_anchors: tuple[Anchor, ...] = ("cc",),
+    name_prefix: str | None = None,
+    rotation: int = 0,
+    h_mirror: bool = False,
+    v_mirror: bool = False,
+    add_ports_prefix: bool = True,
+    add_ports_suffix: bool = False,
+    csvpath: str | None = None,
 ) -> Component:
     """Create a component containing all cells from qpdk.PDK.cells.
 
@@ -35,9 +54,25 @@ def all_cells(
 
     Args:
         spacing: Spacing between cells in micrometers (default: 200.0).
-        **kwargs: Additional arguments passed to gf.pack. If ``max_size`` is not
-            provided, it defaults to ``(None, None)`` so packing is unconstrained
-            in both dimensions unless the caller explicitly sets limits.
+        aspect_ratio: Target width-to-height ratio of each packed bin.
+        max_size: Maximum bin size in micrometers. Defaults to ``(None, None)``
+            so packing is unconstrained in both dimensions.
+        sort_by_area: Whether to pack larger cells first.
+        density: Packing growth step; must be at least 1.01.
+        precision: Grid precision in micrometers for packing.
+        text: Optional text factory called with each label string.
+        text_prefix: Prefix for generated text labels.
+        text_mirror: Whether to mirror text labels.
+        text_rotation: Text label rotation in degrees.
+        text_offsets: Offsets of text labels from their anchors in micrometers.
+        text_anchors: Anchor positions on each cell for text labels.
+        name_prefix: Optional prefix for generated cell names.
+        rotation: Rotation in degrees applied to packed cells.
+        h_mirror: Whether to mirror packed cells horizontally.
+        v_mirror: Whether to mirror packed cells vertically.
+        add_ports_prefix: Whether to prefix packed-cell port names with the cell index.
+        add_ports_suffix: Whether to suffix packed-cell port names with the cell index.
+        csvpath: Optional CSV path to save or reuse the packing layout.
 
     Returns:
         Component containing all successfully instantiated cells.
@@ -50,17 +85,18 @@ def all_cells(
     from qpdk import PDK  # ruff: ignore[import-outside-top-level]
 
     def _is_qpdk_cell(cell_func: object) -> bool:
+        """Return whether a cell factory is defined under qpdk.cells."""
         wrapped = getattr(cell_func, "func", cell_func)
         module_name = getattr(wrapped, "__module__", "")
         return module_name.startswith("qpdk.cells")
 
     # Get only QPDK cell names, excluding all_cells itself to avoid recursion.
     # PDK.cells can include imported factories from external modules.
-    cell_names = sorted([
+    cell_names = sorted(
         name
         for name, cell_func in PDK.cells.items()
-        if name != "all_cells" and _is_qpdk_cell(cell_func)
-    ])
+        if name.rsplit(".", 1)[-1] != "all_cells" and _is_qpdk_cell(cell_func)
+    )
 
     cells = []
 
@@ -88,18 +124,28 @@ def all_cells(
             if cell is None:
                 continue
 
-            if not isinstance(cell, gf.Component):
-                if not isinstance(cell, gf.ComponentReference):
-                    warnings.warn(
-                        f"Skipping cell '{name}': unsupported return type {type(cell).__name__}",
-                        UserWarning,
-                        stacklevel=2,
-                    )
-                    continue
-                c_wrap = gf.Component(name=f"{name}_wrap")
-                reference = c_wrap.add_ref(cell.cell)
-                reference.dcplx_trans = cell.dcplx_trans
-                cell = c_wrap
+            if isinstance(cell, Instance):
+                wrapped = Component(name=f"{name.rsplit('.', 1)[-1]}_wrap")
+                columns, rows, column_pitch, row_pitch = cell.array
+                wrapped.add_ref(
+                    cell.cell,
+                    x=cell.origin[0],
+                    y=cell.origin[1],
+                    angle=cell.angle,
+                    reflection=cell.mirrored,
+                    columns=columns,
+                    rows=rows,
+                    column_pitch=column_pitch,
+                    row_pitch=row_pitch,
+                )
+                cell = wrapped
+            elif not isinstance(cell, Component):
+                warnings.warn(
+                    f"Skipping cell '{name}': unsupported return type {type(cell).__name__}",
+                    UserWarning,
+                    stacklevel=2,
+                )
+                continue
 
             cells.append(cell)
 
@@ -113,10 +159,28 @@ def all_cells(
     if not cells:
         return Component("empty_all_cells")
 
-    # Use unconstrained packing by default to avoid implicit size limits unless
-    # callers explicitly provide `max_size`.
-    kwargs.setdefault("max_size", (None, None))
-    bins = gf.pack(cells, spacing=spacing, **kwargs)
+    bins = gf.pack(
+        cells,
+        spacing=spacing,
+        aspect_ratio=aspect_ratio,
+        max_size=max_size,
+        sort_by_area=sort_by_area,
+        density=density,
+        precision=precision,
+        text=text,
+        text_prefix=text_prefix,
+        text_mirror=text_mirror,
+        text_rotation=text_rotation,
+        text_offsets=text_offsets,
+        text_anchors=text_anchors,
+        name_prefix=name_prefix,
+        rotation=rotation,
+        h_mirror=h_mirror,
+        v_mirror=v_mirror,
+        add_ports_prefix=add_ports_prefix,
+        add_ports_suffix=add_ports_suffix,
+        csvpath=csvpath,
+    )
 
     if not bins:
         return Component("empty_packed_all_cells")
@@ -128,9 +192,7 @@ def all_cells(
             stacklevel=2,
         )
 
-    c = bins[0]
-    c.name = "all_cells"
-    return c
+    return bins[0]
 
 
 __all__ = ["all_cells"]

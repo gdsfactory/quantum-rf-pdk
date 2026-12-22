@@ -19,11 +19,14 @@ Running this script writes the chip GDS and prints the SAX resonance of the
 full chip netlist against flux.
 """
 
+import math
+from functools import partial
+
 import gdsfactory as gf
 
 from qpdk.cells.launcher import launcher
 from qpdk.cells.parametric_amplifier import cpw_jpa
-from qpdk.tech import route_bundle_cpw
+from qpdk.cells.waveguides import bend_circular, straight
 
 
 @gf.cell(tags=["samples", "resonators", "junctions"])
@@ -56,7 +59,7 @@ def cpw_jpa_chip(
     ))
 
     pump_launcher_ref = c.add_ref(launcher(), name="pump_launcher")
-    pump_launcher_ref.drotate(90)
+    pump_launcher_ref.rotate(90)
     pump_launcher_ref.dmove((
         pump_port.dx - pump_launcher_ref.ports["o1"].dx,
         pump_port.dy - pump_route_length - pump_launcher_ref.ports["o1"].dy,
@@ -66,14 +69,34 @@ def cpw_jpa_chip(
         ("signal_route", signal_launcher_ref, signal_port),
         ("pump_route", pump_launcher_ref, pump_port),
     ):
+        launcher_port = launcher_ref.ports["o1"]
+        route_port = gf.Port(
+            name=port.name,
+            center=port.center,
+            orientation=port.orientation,
+            width=port.width,
+            cross_section=launcher_port.cross_section,
+        )
         existing_names = {instance.name for instance in c.insts}
-        route_bundle_cpw(c, ports1=[launcher_ref.ports["o1"]], ports2=[port])
+        gf.routing.route_bundle(
+            c,
+            ports1=[launcher_port],
+            ports2=[route_port],
+            cross_section=launcher_port.cross_section,
+            bend=partial(bend_circular, allow_min_radius_violation=True),
+            straight=straight,
+        )
         (route_ref,) = (i for i in c.insts if i.name not in existing_names)
         route_ref.name = name
+        route_end_port = min(
+            route_ref.ports,
+            key=lambda candidate: math.dist(candidate.center, port.center),
+        )
+        c.record_route_connect(route_end_port, port)
 
     c.add_port("o1", port=signal_launcher_ref.ports["waveport"])
     c.add_port("o2", port=pump_launcher_ref.ports["waveport"])
-    c.info.update({f"jpa_{k}": v for k, v in jpa_ref.cell.info.model_dump().items()})
+    c.info.update({f"jpa_{k}": v for k, v in jpa_ref.cell.info.items()})
     return c
 
 

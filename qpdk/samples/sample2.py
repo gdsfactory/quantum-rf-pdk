@@ -36,4 +36,5 @@ def sample2_remove_layers() -> gf.Component:
     ref1.xmax = ref2.xmin - 5
     ref3.xmin = ref2.xmax + 2
     c.flatten()
-    return c.remove_layers(layers=["M1_ETCH"])
+    c.remove_layers(layers=[LAYER.M1_ETCH])
+    return c

@@ -35,4 +35,8 @@ def sample5_path():
     p += gf.path.straight(length=10)
     p += gf.path.arc(radius=8, angle=45)
     p += gf.path.straight(length=10)
-    return p.extrude(layer=(3, 0), width=1.5)
+    return p.extrude(
+        cross_section=gf.cross_section.cross_section(
+            width=1.5, layer=(3, 0), domain="optical"
+        )
+    )

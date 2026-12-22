@@ -3,7 +3,8 @@
 from pathlib import Path
 
 import gdsfactory as gf
-from gdsfactory.read import from_yaml
+
+from qpdk.samples._testchip_loader import _load_sample
 
 YAML_SAMPLE = Path(__file__).parent / "qubit_test_chip.pic.yml"
 
@@ -17,4 +18,4 @@ def qubit_test_chip() -> gf.Component:
     Returns:
         The materialized sample component.
     """
-    return from_yaml(YAML_SAMPLE, name="qubit_test_chip")
+    return _load_sample(YAML_SAMPLE, name="qubit_test_chip")

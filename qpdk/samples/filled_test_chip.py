@@ -12,11 +12,11 @@
 from pathlib import Path
 
 import gdsfactory as gf
-from gdsfactory.read import from_yaml
 
 from qpdk import PDK, tech
 from qpdk.cells.chip import chip_edge
 from qpdk.helper import layerenum_to_tuple
+from qpdk.samples._testchip_loader import _load_sample
 from qpdk.utils import apply_additive_metals, fill_magnetic_vortices
 
 # %% [markdown]
@@ -45,24 +45,28 @@ from qpdk.utils import apply_additive_metals, fill_magnetic_vortices
 
 
 # %%
-@gf.cell
-def filled_qubit_test_chip(
-    yaml_path: str | Path = Path(__file__).parent / "qubit_test_chip.pic.yml",
-):
-    """Returns a qubit test chip filled with magnetic vortex trapping rectangles.
+def _add_component_geometry(target: gf.Component, source: gf.Component) -> None:
+    """Copy a component's flattened polygons into the active builder component."""
+    for layer, polygons in source.get_polygons(by="tuple").items():
+        for polygon in polygons:
+            target.add_polygon(polygon, layer=layer)
 
-    Roughly corresponds to the sample in :cite:`tuokkolaMethodsAchieveNearmillisecond2025`.
-    """
+
+@gf.cell
+def _filled_qubit_test_chip(
+    yaml_path: str = str(Path(__file__).parent / "qubit_test_chip.pic.yml"),
+) -> gf.Component:
+    """Build a filled qubit test chip cell from a string netlist path."""
     c = gf.Component()
-    test_chip = from_yaml(
-        yaml_path,
-        routing_strategies=tech.routing_strategies,
-    )
-    c << fill_magnetic_vortices(
-        component=test_chip,
-        rectangle_size=(15.0, 15.0),
-        gap=70.0,
-        stagger=2,
+    test_chip = _load_sample(yaml_path)
+    _add_component_geometry(
+        c,
+        fill_magnetic_vortices(
+            component=test_chip,
+            rectangle_size=(15.0, 15.0),
+            gap=70.0,
+            stagger=2,
+        ),
     )
     # Add chip edge component
     chip_edge_ref = c << chip_edge(
@@ -84,20 +88,36 @@ def filled_qubit_test_chip(
         )
         # Position chip edge to align with test chip bounds
         chip_edge_ref.move((test_chip.xmin - 100, test_chip.ymin - 100))
-        c << fill_magnetic_vortices(
-            component=test_chip,
-            rectangle_size=(15.0, 15.0),
-            gap=70.0,
-            stagger=2,
-            exclude_layers=[
-                (tech.LAYER.M2_ETCH, 80),
-                (tech.LAYER.M2_DRAW, 80),
-            ],
-            fill_layer=tech.LAYER.M2_ETCH,
+        _add_component_geometry(
+            c,
+            fill_magnetic_vortices(
+                component=test_chip,
+                rectangle_size=(15.0, 15.0),
+                gap=70.0,
+                stagger=2,
+                exclude_layers=[
+                    (tech.LAYER.M2_ETCH, 80),
+                    (tech.LAYER.M2_DRAW, 80),
+                ],
+                fill_layer=tech.LAYER.M2_ETCH,
+            ),
         )
 
     # Get final 'negative' layout
     return apply_additive_metals(c)
+
+
+def filled_qubit_test_chip(
+    yaml_path: str | Path = Path(__file__).parent / "qubit_test_chip.pic.yml",
+) -> gf.Component:
+    """Returns a qubit test chip filled with magnetic vortex trapping rectangles.
+
+    Roughly corresponds to the sample in :cite:`tuokkolaMethodsAchieveNearmillisecond2025`.
+
+    Args:
+        yaml_path: Path to the test chip ``.pic.yml`` netlist to fill.
+    """
+    return _filled_qubit_test_chip(str(yaml_path))
 
 
 # %% [markdown]
