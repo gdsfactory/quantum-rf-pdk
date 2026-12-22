@@ -1,11 +1,14 @@
 """Write model documentation."""
 
+import contextlib
 import re
 import shutil
 import warnings
 from collections import defaultdict
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from importlib.resources import files
+from pathlib import Path
 
 import gdsfactory as gf
 from jinja2 import Environment, FileSystemLoader, select_autoescape
@@ -153,14 +156,114 @@ helper_categories = [
     ),
 ]
 
+# Public SAX model catalog exposed by ``qpdk.models``.
+catalog = {str(name): obj for name, obj in qpdk.models.models.items()}
+
 # Collect all public functions/classes in qpdk.models
 models = {
-    name: obj
-    for name, obj in qpdk.models.__dict__.items()
-    if callable(obj) and not name.startswith("_") and name not in skip_autodoc
+    name: getattr(qpdk.models, name)
+    for name in qpdk.models.__all__
+    if name not in skip_autodoc and callable(getattr(qpdk.models, name, None))
 }
+sax_model_names = set(catalog) & set(models)
 
-sax_model_names = set(qpdk.models.models.keys())
+
+def _open_store() -> None:
+    """Open the gdsfactory 10 project store so cell declarations are visible."""
+    gf.open_store(gf.store_path())
+
+
+def _native_model_declarations() -> list[object]:
+    """Return gdsfactory 10 native ``@gf.model`` declarations."""
+    return list(gf.models())
+
+
+def _pdk_cell_factories() -> dict[str, object]:
+    """Return cell factories from the QPDK PDK registry keyed by qualified name."""
+    factories: dict[str, object] = {}
+    for name in sorted(PDK.cells):
+        with contextlib.suppress(Exception):
+            factories[str(name)] = PDK.cells[name]
+    return factories
+
+
+def _find_cell_factory(
+    cell_ref: object, factories: Mapping[str, object]
+) -> object | None:
+    """Resolve a qualified cell name or unique leaf name to its factory."""
+    if not isinstance(cell_ref, str) or not cell_ref:
+        return None
+    if cell_ref in factories:
+        return factories[cell_ref]
+    leaf = cell_ref.rsplit(".", 1)[-1]
+    matches = [
+        factory
+        for name, factory in factories.items()
+        if name.rsplit(".", 1)[-1] == leaf
+    ]
+    return matches[0] if len(matches) == 1 else None
+
+
+def _symbol_filename(symbol: object) -> str | None:
+    """Resolve symbol metadata to a packaged ``qpdk.symbols`` SVG filename."""
+    if not isinstance(symbol, str) or not symbol.strip():
+        return None
+    name = symbol.strip().replace("\\", "/")
+    if ":" in name:
+        package, _, resource = name.partition(":")
+        if package.replace("/", ".") != symbol_package:
+            return None
+        name = resource
+    for prefix in (f"{symbol_package}/", "qpdk/symbols/", "symbols/"):
+        if name.startswith(prefix):
+            name = name[len(prefix) :]
+            break
+    filename = Path(name).name
+    if not filename.endswith(".svg"):
+        filename = f"{filename}.svg"
+    if (files(symbol_package) / filename).is_file():
+        return filename
+    return None
+
+
+def _cell_symbols(factories: Mapping[str, object]) -> dict[str, set[str]]:
+    """Map exact cell leaf names to packaged SVG symbols declared by factories."""
+    by_name: defaultdict[str, set[str]] = defaultdict(set)
+    for qualified_name, factory in factories.items():
+        filename = _symbol_filename(getattr(factory, "symbol", None))
+        if filename is not None:
+            by_name[qualified_name.rsplit(".", 1)[-1]].add(filename)
+    return dict(by_name)
+
+
+def _qualified_model_name(func: object) -> str | None:
+    """Return the qualified name a model function declares, when available."""
+    model_name = getattr(func, "model_name", None)
+    if isinstance(model_name, str) and model_name:
+        return model_name
+    module = getattr(func, "__module__", None)
+    qualname = getattr(func, "__qualname__", None)
+    if isinstance(module, str) and isinstance(qualname, str):
+        return f"{module}.{qualname}"
+    return None
+
+
+def _model_declaration_names(declaration: object) -> set[str]:
+    """Return SAX model names a native declaration identifies exactly."""
+    names: set[str] = set()
+    func = getattr(declaration, "func", None)
+    if func is not None:
+        names.update(name for name, model in catalog.items() if model is func)
+    declared_name = getattr(declaration, "name", None)
+    if isinstance(declared_name, str) and declared_name:
+        if declared_name in sax_model_names:
+            names.add(declared_name)
+        names.update(
+            name
+            for name in sax_model_names
+            if _qualified_model_name(catalog[name]) == declared_name
+        )
+    return names & sax_model_names
 
 
 def _stage_symbol(filename: str) -> None:
@@ -183,35 +286,62 @@ def _stage_symbol(filename: str) -> None:
     (symbol_dir / f"{stem}_dark.svg").write_text(dark, encoding="utf-8")
 
 
+def _record_symbol(
+    symbols: defaultdict[str, set[str]],
+    staged: set[str],
+    model_names: set[str],
+    filename: str | None,
+) -> None:
+    """Stage a symbol file and attach it to the given model names."""
+    if filename is None or not model_names:
+        return
+    if filename not in staged:
+        _stage_symbol(filename)
+        staged.add(filename)
+    path = f"_generated/symbols/{filename}"
+    for name in model_names:
+        symbols[name].add(path)
+
+
 def _model_symbols() -> dict[str, list[str]]:
     """Map each SAX model to the schematic symbols GDSFactory+ draws for it.
 
-    GDSFactory+ links a cell to its models through the ``models`` entry of the
-    cell's schematic and draws the artwork named in ``display.symbol``, so the
-    same link is followed here. Only QPDK's own artwork is used, and it is
-    staged into ``symbol_dir``.
+    Native attributes carry the association: a ``symbol`` or ``model_symbol``
+    attribute on the model function, a ``@gf.model`` declaration's ``symbol``
+    or its listed ``cells``, and a cell whose declared leaf name equals the
+    model name. Only packaged QPDK artwork is staged into ``symbol_dir``.
 
     Returns:
         Model name to sorted symbol paths, relative to the docs source directory.
     """
-    PDK.activate()
+    _open_store()
     shutil.rmtree(symbol_dir, ignore_errors=True)
     symbol_dir.mkdir(parents=True)
     symbols: defaultdict[str, set[str]] = defaultdict(set)
-    # Virtual (all-angle) factories carry no schematic API.
-    for factory in gf.kcl.factories.values():
-        if not factory.schematic_driven():
-            continue
-        info = factory.get_schematic().info
-        package, _, filename = info.get("display", {}).get("symbol", "").partition(":")
-        if package != symbol_package:
-            continue
-        names = {m["name"] for m in info.get("models", [])} & sax_model_names
+    staged: set[str] = set()
+    factories = _pdk_cell_factories()
+    cell_symbols = _cell_symbols(factories)
+    for name in sorted(sax_model_names):
+        model = catalog[name]
+        for attr in ("symbol", "model_symbol"):
+            filename = _symbol_filename(getattr(model, attr, None))
+            _record_symbol(symbols, staged, {name}, filename)
+        for filename in sorted(cell_symbols.get(name, ())):
+            _record_symbol(symbols, staged, {name}, filename)
+    for declaration in _native_model_declarations():
+        names = _model_declaration_names(declaration)
         if not names:
             continue
-        _stage_symbol(filename)
-        for name in names:
-            symbols[name].add(f"_generated/symbols/{filename}")
+        filename = _symbol_filename(getattr(declaration, "symbol", None))
+        if filename is not None:
+            _record_symbol(symbols, staged, names, filename)
+            continue
+        for cell_ref in getattr(declaration, "cells", ()) or ():
+            factory = _find_cell_factory(cell_ref, factories)
+            if factory is None:
+                continue
+            cell_symbol = _symbol_filename(getattr(factory, "symbol", None))
+            _record_symbol(symbols, staged, names, cell_symbol)
     return {name: sorted(paths) for name, paths in symbols.items()}
 
 
