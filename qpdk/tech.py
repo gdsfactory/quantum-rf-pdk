@@ -171,27 +171,14 @@ NON_METADATA_LAYERS = {
 }
 
 
-def _layer_tuple(layer: Any) -> tuple[int, int]:
-    """Resolve a layer specification to a GDS layer and datatype pair."""
-    return _LAYER_MAP.get_layer_tuple(layer)
-
-
-def _resolve_layer(layer: LayerSpec) -> tuple[int, int]:
+def _resolve_layer(spec: Any) -> tuple[int, int]:
     """Resolve a QPDK layer spec to a GDS layer and datatype pair."""
-    return _LAYER_MAP.get_layer_tuple(layer)
-
-
-nm = 1e-3
-
-
-def _layer_pair(spec: Any) -> tuple[int, int]:
-    """Resolve a layer spec to a concrete (layer, datatype) pair."""
     return _LAYER_MAP.get_layer_tuple(spec)
 
 
 def _logical_layer(spec: Any) -> LogicalLayer:
     """Return a LogicalLayer on a concrete (layer, datatype) pair."""
-    return LogicalLayer(layer=_layer_pair(spec))
+    return LogicalLayer(layer=_resolve_layer(spec))
 
 
 def _level_kwargs(level: LayerLevel) -> dict[str, Any]:
@@ -250,7 +237,7 @@ def _evaluate_layer(
     """Evaluate a QPDK layer expression onto one output layer."""
     if isinstance(layer, LogicalLayer):
         offsets = _sizing_offsets(layer)
-        source = _layer_pair(layer.layer)
+        source = _resolve_layer(layer.layer)
         polygons = polygons_by_layer.get(source, [])
         result = gf.Component()
         if not polygons:
@@ -294,9 +281,9 @@ def get_level_geometry(component: gf.Component, level: LayerLevel) -> gf.Compone
     """
     polygons_by_layer = component.get_polygons(by="tuple")
     if level.derived_layer is not None:
-        output_layer = _layer_pair(level.derived_layer.layer)
+        output_layer = _resolve_layer(level.derived_layer.layer)
     elif isinstance(level.layer, LogicalLayer):
-        output_layer = _layer_pair(level.layer.layer)
+        output_layer = _resolve_layer(level.layer.layer)
     else:
         raise ValueError("Derived layer level requires derived_layer")
     return _evaluate_layer(
@@ -629,7 +616,7 @@ def get_jofet_layer_stack(*, dbu: float = nm) -> LayerStack:
     gate_on_channel = DerivedLayer(
         layer1=_logical_layer(L.TOP_GATE),
         layer2=LogicalLayer(
-            layer=_layer_pair(L.GRAPHENE_CONTACT),
+            layer=_resolve_layer(L.GRAPHENE_CONTACT),
             sizings_xoffsets=[growth],
             sizings_yoffsets=[growth],
             sizings_modes=[2],
@@ -727,7 +714,10 @@ def get_layer_stack_3d() -> LayerStack:
         layer=_logical_layer(L.M1_ETCH),
         derived_layer=None,
         background=True,
-        background_exclude_layers=[_layer_pair(L.M1_ETCH), _layer_pair(L.M1_DRAW)],
+        background_exclude_layers=[
+            _resolve_layer(L.M1_ETCH),
+            _resolve_layer(L.M1_DRAW),
+        ],
     )
     for name in ("ContactNb", "ContactAu", "hBN", "TopGate", "Reconnection"):
         stack.layers[name] = _replace_level(LAYER_STACK_GATEMON.layers[name])
