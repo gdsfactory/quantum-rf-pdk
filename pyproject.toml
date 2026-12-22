@@ -33,7 +33,13 @@ classifiers = [
   "Topic :: Software Development :: Libraries :: Python Modules",
   "Typing :: Typed",
 ]
-dependencies = ["gdsfactory~=9.51.0", "typing-extensions>=4.12.0"]
+# The gdsfactory 10 prerelease comes from the git revision in [tool.uv.sources].
+dependencies = [
+  "gdsfactory==10.0.0rc3",
+  "klayout==0.30.9",
+  "loguru",
+  "typing-extensions>=4.12.0",
+]
 
 [project.urls]
 "Bug Tracker" = "https://github.com/gdsfactory/quantum-rf-pdk/issues"
@@ -50,16 +56,16 @@ comsol = ["gplugins[comsol]>=2.2.0"]
 delta = ["deltalake>=1.1", "polars>=2,<3"]
 # Transient driven-dissipative cavity simulation for the dispersive-readout notebook.
 dynamiqs = ["dynamiqs>=0.3.7,<0.4"]
-# The GDSFactory+ v2 SDK exercised by the gfp test suite (`just test-gfp`),
-# plus the qpdk modules' own imports the suite reaches. The SDK wheels are
-# cp312-only, hence the marker.
+# klayout is a core dependency now; keep the extra for existing --extra fem callers.
+fem = []
+# The GDSFactory+ v2 SDK requires gdsfactory<10, so it cannot enter the lock yet.
+# The SDK wheels are cp312-only, hence the Python 3.12 test-gfp environment.
 gdsfactoryplus = [
-  "gdsfactoryplus>=2.1.467; python_version == '3.12'",
   "jaxellip",
   "polars>=2,<3",
 ]
-# trimesh's OpenGL viewer does not support pyglet 2.
-graphics = ["trimesh", "pyglet<2"]
+# trimesh's OpenGL viewer does not support pyglet 2; mapbox-earcut triangulates its meshes.
+graphics = ["trimesh", "pyglet<2", "mapbox-earcut"]
 hfss = ["gplugins[ansys]~=2.1.0", "polars>=2,<3", "pyaedt[graphics]>=0.15.0"]
 models = [
   "gplugins[meshwell]~=2.1.0",
@@ -127,7 +133,8 @@ docs-models = [
 ]
 github = ["genbadge[coverage]", "setuptools"]
 lint = ["prek", { include-group = "stubs" }]
-palace = ["gsim[meshwell]>=0.7.0"]
+# gsim requires gdsfactory<10, so the group stays empty until it supports 10.
+palace = []
 stubs = [
   "pandas-stubs",
   "pyarrow-stubs",
@@ -142,12 +149,16 @@ test = [
   "cloudpickle",
   "hypothesis",
   "jsondiff",
+  # Mirror the graphics extra so the 3D tests run under the test group alone.
+  "mapbox-earcut",
   "moto[server]>=5",
+  "pyglet<2",
   "pytest>=9.0.0",
   "pytest-cov",
   "pytest-github-actions-annotate-failures",
   "pytest_regressions",
   "pytest-xdist",
+  "trimesh",
 ]
 
 [build-system]
@@ -512,10 +523,9 @@ template = ".changelog.d/changelog_template.jinja"
 [tool.uv]
 default-groups = ["dev", "lint", "stubs", "test"]
 
-[tool.uv.dependency-groups]
-palace = { requires-python = "~=3.12.0" }
-
 [tool.uv.sources]
+# gdsfactory 10 is not on PyPI yet; track upstream main.
+gdsfactory = { git = "https://github.com/gdsfactory/gdsfactory.git", rev = "4d52e64065b7549d10f5957e814b0053c24b7d30" }
 # Temporary: gplugins.ansys and gplugins.comsol are not released yet.
 # Drop this source once a gplugins release ships both plugins.
 gplugins = { git = "https://github.com/gdsfactory/gplugins", rev = "3de427ddf02d3e3c93558cdf47ff2af0018b9268" }
