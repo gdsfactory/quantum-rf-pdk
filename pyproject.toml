@@ -148,6 +148,7 @@ stubs = [
 test = [
   "cloudpickle",
   "hypothesis",
+  "ipython",
   "jsondiff",
   # Mirror the graphics extra so the 3D tests run under the test group alone.
   "mapbox-earcut",
