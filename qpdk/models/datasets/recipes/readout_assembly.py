@@ -47,6 +47,7 @@ def geometry(point: dict[str, float], settings: Settings, _processes: int) -> Ge
     result = readout_geometry(point, settings, 1)
 
     def mesh(sim: ElectrostaticSim) -> None:
+        """Mesh the coupon through gsim's single-threaded sheet mesher."""
         generated = sim.mesh_sheets(
             conductor_layer=gf.get_layer_tuple(LAYER.M1_DRAW),
             terminal_ports=result.terminal_ports,
