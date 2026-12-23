@@ -14,6 +14,7 @@
 # dependencies = [
 #   "qpdk[models] @ git+https://github.com/gdsfactory/quantum-rf-pdk.git",
 #   "meshio>=5.3",
+#   "jinja2>=3.1",
 # ]
 # ///
 
@@ -21,52 +22,50 @@
 # # Electrothermal Hotspot Dynamics in a QPDK SNSPD
 #
 # A superconducting nanowire single-photon detector (SNSPD) counts photons with a
-# current-biased superconducting nanowire. A photon absorbed in the wire creates a
-# short resistive region. Joule heating expands that region, the growing resistance
-# diverts current into the readout circuit, and the wire cools back to the
-# superconducting state. The same feedback can lock the wire in a resistive state:
-# the latching regime described by
-# [Kerman et al., Phys. Rev. B 79, 100509 (2009)](https://doi.org/10.1103/PhysRevB.79.100509)
+# current-biased superconducting nanowire. An absorbed photon creates a short
+# resistive region, and Joule heating expands it. The growing resistance diverts
+# current into the readout circuit and the wire cools back to the superconducting
+# state. The same feedback can lock the wire in a resistive state, the latching
+# regime described by [Kerman et al., Phys. Rev. B 79, 100509 (2009)](https://doi.org/10.1103/PhysRevB.79.100509)
 # and [Annunziata et al., J. Appl. Phys. 108, 084507 (2010)](https://doi.org/10.1063/1.3498809).
 #
-# This notebook makes the QPDK `snspd` meander, folds it into a one-dimensional
-# electrothermal wire, and solves the coupled heat and current equations with the
-# `SuperconductingThermoElectricSolver` solver in ElmerFEM. It compares a heat pulse that
-# heals with one that grows into a normal domain, and it checks the reduced hotspot
-# predictions of [Kerman et al. (2009)](https://doi.org/10.1103/PhysRevB.79.100509):
-# the steady latching current, the normal-front velocity, and the sheet-resistance
-# estimate of the hotspot resistance. The turning-on dynamics of the same model are
-# discussed by [Nicolich et al., Phys. Rev. Applied 12, 034020 (2019)](https://doi.org/10.1103/PhysRevApplied.12.034020).
+# This notebook reduces the QPDK `snspd` meander to a one-dimensional wire and
+# solves the coupled heat and current equations with `SuperconductingThermoElectricSolver`
+# in ElmerFEM. It compares a heat pulse that heals with one that grows into a
+# normal domain and checks the reduced hotspot predictions of
+# [Kerman et al. (2009)](https://doi.org/10.1103/PhysRevB.79.100509): the steady
+# latching current, the normal-front velocity and the sheet-resistance estimate of
+# the hotspot resistance. The turn-on dynamics of the same model are discussed by
+# [Nicolich et al., Phys. Rev. Applied 12, 034020 (2019)](https://doi.org/10.1103/PhysRevApplied.12.034020).
 #
-# The simulation resolves the temperature and potential along the wire. It does not
-# model photon absorption, the non-equilibrium quasiparticle cascade, kinetic
-# inductance, or the external readout load. The material parameters are representative
-# values for thin NbN/NbTiN films, not calibrated QPDK process data.
+# The simulation resolves the temperature and potential along the wire. It omits
+# photon absorption, the non-equilibrium quasiparticle cascade, kinetic inductance
+# and the external readout load. The material parameters are representative values
+# for thin NbN and NbTiN films, not calibrated QPDK process data.
 #
 # ::::{admonition} Required extras
 # :class: tip
 #
-# This notebook needs the `models` extra and [meshio](https://github.com/nschloe/meshio):
+# Install the `models` extra, [meshio](https://github.com/nschloe/meshio) and Jinja2:
 #
 # ```bash
-# uv add "qpdk[models]" meshio
+# uv add "qpdk[models]" meshio "jinja2>=3.1"
 # # or with pip:
-# pip install "qpdk[models]" meshio
+# pip install "qpdk[models]" meshio "jinja2>=3.1"
 # ```
 #
-# Elmer is an external solver. To rerun the solves, install ElmerFEM with the
-# `SuperconductingThermoElectricSolver` solver module and put `ElmerSolver` on your `PATH`.
+# Elmer is external. To rerun the solves, install ElmerFEM with the
+# `SuperconductingThermoElectricSolver` module and put `ElmerSolver` on your `PATH`.
 # See the [Elmer FEM website](https://www.elmerfem.org/) for binaries and build
 # instructions.
 # ::::
 #
 # ```{warning}
-# The saved outputs in this notebook come from a real Elmer run, so the documentation
-# build does not execute the solver. Set `QPDK_RUN_SNSPD_SOLVE=1` before starting the
-# kernel to rerun the solves. Without the flag the notebook loads the stored arrays
-# from `notebooks/data/snspd_electrothermal/results.npz`.
+# The saved outputs come from a real Elmer run, so the documentation build does not
+# execute the solver. Set `QPDK_RUN_SNSPD_SOLVE=1` before starting the kernel to
+# rerun the solves. Without the flag the notebook loads the stored arrays from
+# `notebooks/data/snspd_electrothermal/results.npz`.
 # ```
-
 # %% [markdown]
 # ## Setup and imports
 
@@ -85,6 +84,7 @@ if "google.colab" in sys.modules:
         "-q",
         "qpdk[models] @ git+https://github.com/gdsfactory/quantum-rf-pdk.git",
         "meshio>=5.3",
+        "jinja2>=3.1",
     ])
 
 # %% tags=["hide-input", "hide-output"]
@@ -102,6 +102,7 @@ matplotlib.use("module://matplotlib_inline.backend_inline")
 import matplotlib.pyplot as plt
 import meshio
 import numpy as np
+from jinja2 import Template
 from matplotlib import font_manager
 
 import qpdk.colormaps  # ruff: ignore[unused-import] - registers the style colormap
@@ -138,18 +139,19 @@ plt.rcParams["font.sans-serif"] = [
 ] + ["sans-serif"]
 
 RUN_SOLVE = os.environ.get("QPDK_RUN_SNSPD_SOLVE") == "1"
-RESULTS_PATH = REPO_ROOT / "notebooks" / "data" / "snspd_electrothermal" / "results.npz"
+SNSPD_DATA = REPO_ROOT / "notebooks" / "data" / "snspd_electrothermal"
+RESULTS_PATH = SNSPD_DATA / "results.npz"
+SIF_TEMPLATE_PATH = SNSPD_DATA / "base.sif.j2"
 
 # %% [markdown]
 # ## QPDK SNSPD layout
 #
-# The default QPDK `snspd` cell builds a 15-turn NbTiN meander in a 10 µm × 8 µm box
-# with 0.2 µm wire width and 0.6 µm pitch. The cell reports `num_squares = 750` from
-# the straight runs. Its drawn polygon has area 34.97 µm²; dividing by the wire width
-# gives a 174.9 µm centreline length, or about 874 squares once the rounded hairpins
-# are included. The 1-D wire model below uses that geometric length. It treats the
-# meander as a straight wire with the same cross-section and ignores the turns.
-
+# The default QPDK `snspd` cell builds a 15-turn NbTiN meander in a 10 µm × 8 µm
+# box with 0.2 µm wire width and 0.6 µm pitch. The cell reports 750 squares from the
+# straight runs; the drawn polygon area of 34.97 µm² gives a 174.9 µm centreline
+# length, or about 874 squares with the rounded hairpins. The model below treats the
+# meander as a straight wire of the same cross-section and length and ignores the
+# turns.
 # %% tags=["hide-input"]
 WIRE_WIDTH_UM = 0.2
 WIRE_PITCH_UM = 0.6
@@ -230,6 +232,8 @@ plt.show()
 # %% [markdown]
 # ## Electrothermal model
 #
+# ![Schematic of a current-biased superconducting wire with a normal hotspot between superconducting arms, showing Joule heating and substrate cooling](figures/snspd-electrothermal-model.svg)
+#
 # The wire runs along $x$ from $0$ to $L$. The potential $V(x,t)$ and temperature
 # $T(x,t)$ solve
 #
@@ -248,15 +252,12 @@ plt.show()
 # \sigma(T) = \sigma_n f_n(T) + \sigma_s [1 - f_n(T)].
 # $$
 #
-# The smooth fraction replaces the sharp normal-superconducting boundary of the
-# moving-front model. The term $h_v (T-T_b)$ is the heat loss from the film to the
-# substrate, with $h_v = g_{\text{sub}} / t$ for a film of thickness $t$. The ends
-# are held at the bath temperature, $T(0,t)=T(L,t)=T_b$, and the left end is grounded,
-# $V(0,t)=0$. The current bias enters through the boundary flux
-# $\sigma\,\partial V/\partial x = I_b/A$ at $x=L$.
-#
-# A Gaussian temperature pulse at the wire centre stands in for the hot spot created
-# after photon absorption:
+# The smooth fraction replaces the sharp boundary of the moving-front model. Substrate
+# cooling is $h_v (T-T_b)$, with $h_v = g_{\text{sub}} / t$ for a film of thickness
+# $t$. The ends sit at the bath temperature, $T(0,t)=T(L,t)=T_b$. The left end is
+# grounded, $V(0,t)=0$, and the bias current enters as flux
+# $\sigma\,\partial V/\partial x = I_b/A$ at $x=L$. A Gaussian temperature pulse at
+# the centre seeds the hotspot:
 #
 # $$
 # T(x,0) = T_b + \Delta T_{\text{seed}}
@@ -277,18 +278,15 @@ plt.show()
 # | $\Delta T_{\text{seed}}$, $s_{\text{seed}}$ | 20 K, 0.5 µm | initial heat pulse |
 # | $I_b$ | 4–8 µA | bias current range |
 #
-# The material parameters are constant scalars. The solver includes the derivative
-# of the tanh conductivity $\sigma(T)$ in its Newton tangent, but it evaluates any
-# temperature-dependent material keywords at the current nodal solution without
-# adding their derivatives to the tangent. Here $k$, $c_v$, and $h_v$ are constants,
-# so that distinction does not affect the solve. NbTiN and NbN films differ in sheet
-# resistance and critical temperature (Yang et al. 2018), which is why the values
-# here are only representative. The finite $\sigma_s$ keeps the superconducting
-# branch nearly lossless and also gives the model a small background resistance; the
-# results below subtract its $I_b R_s$ voltage before analysing the hotspot. There
-# is no separate depairing critical current, no kinetic inductance, and no readout
+# The solver evaluates $k$, $c_v$ and $h_v$ as constant scalars. Its Newton tangent
+# includes the derivative of the tanh conductivity, but no derivatives of other
+# temperature-dependent material keywords; those derivatives do not enter this
+# model. NbTiN and NbN films differ in sheet resistance and critical temperature
+# (Yang et al. 2018), so the values are representative, not calibrated QPDK process
+# data. The finite $\sigma_s$ keeps the superconducting branch nearly lossless and
+# leaves a small background resistance; the results subtract its $I_b R_s$ voltage.
+# There is no separate depairing critical current, kinetic inductance or readout
 # circuit.
-
 # %% tags=["hide-input"]
 WIRE_WIDTH = WIRE_WIDTH_UM * 1e-6
 FILM_THICKNESS = film_thickness_um * 1e-6
@@ -431,17 +429,16 @@ print(f"Cooling time c_v/h_v: {COOLING_TIME * 1e9:.2f} ns")
 # %% [markdown]
 # ## Elmer model and solver driver
 #
-# The wire is discretized with linear 1-D elements on a mesh graded toward the
-# centre, with about 5 nm spacing where the hot spot starts and 0.4 µm spacing at the
-# ends. Time integration is first-order backward Euler with a 0.1 ns step. The solver
-# assembles the coupled temperature-potential system and iterates its Newton loop
-# until the relative solution change is below $10^{-8}$.
+# The wire uses linear 1-D elements on a mesh graded toward the centre, with 5 nm
+# spacing at the hotspot start and 0.4 µm at the ends. Time integration is
+# first-order backward Euler with a 0.1 ns step. The solver assembles the coupled
+# temperature-potential system and iterates its Newton loop until the relative
+# solution change is below $10^{-8}$.
 #
-# The helper functions below write the Elmer mesh and input file, run `ElmerSolver`,
-# and read the VTU output with `meshio`. If `QPDK_RUN_SNSPD_SOLVE` is not set, the
-# notebook loads the stored results instead of launching the solver.
-
-
+# The helpers below write the Elmer mesh and render the input file from a Jinja2
+# template, run `ElmerSolver`, and read the VTU output with `meshio`. Without
+# `QPDK_RUN_SNSPD_SOLVE=1`, the notebook loads the stored results instead of
+# launching the solver.
 # %% tags=["hide-input"]
 def graded_mesh(length, n_elements=2000, beta=5.0):
     """Return node coordinates graded toward the wire centre."""
@@ -475,69 +472,16 @@ def make_sif(current, n_steps, dt, output_interval, seed_width, params=QPDK_PARA
         f"{params.bath_temperature} + {params.seed_amplitude}*"
         f"exp(-((tx - {params.length / 2.0})/{seed_width})^2)"
     )
-    matc_keyword = "MATC"  # codespell:ignore
-    return f"""Check Keywords "Warn"
-Header
-  Mesh DB "." "line"
-End
-Simulation
-  Coordinate System = Cartesian 1D
-  Simulation Type = Transient
-  Timestepping Method = BDF
-  BDF Order = 1
-  Timestep Intervals = {n_steps}
-  Timestep Sizes = {dt}
-  Steady State Max Iterations = 1
-  Output Intervals = {output_interval}
-  Max Output Level = 3
-  Post File = "case.vtu"
-End
-Body 1
-  Equation = 1
-  Material = 1
-  Initial Condition = 1
-End
-Material 1
-  Thermal Conductivity = Real {params.thermal_conductivity}
-  Heat Capacity = Real {params.heat_capacity_mass}
-  Density = Real {params.density}
-  Normal Electric Conductivity = Real {params.sigma_n}
-  Superconducting Electric Conductivity = Real {params.sigma_s}
-  Critical Temperature = Real {params.critical_temperature}
-  Transition Width = Real {params.transition_width}
-  Substrate Thermal Conductance = Real {params.hvol}
-  Bath Temperature = Real {params.bath_temperature}
-End
-Initial Condition 1
-  Temperature = Variable Coordinate 1
-    Real {matc_keyword} "{seed_expression}"
-  Potential = Real 0.0
-End
-Equation 1
-  Active Solvers(1) = 1
-End
-Boundary Condition 1
-  Target Boundaries = 1
-  Potential = Real 0.0
-  Temperature = Real {params.bath_temperature}
-End
-Boundary Condition 2
-  Target Boundaries = 2
-  Electric Flux = Real {current_density}
-  Temperature = Real {params.bath_temperature}
-End
-Solver 1
-  Equation = Electrothermal
-  Variable = POT[Temperature:1 Potential:1]
-  Procedure = "SuperconductingThermoElectricSolver" "SuperconductingThermoElectricSolver"
-  Linear System Solver = Direct
-  Linear System Direct Method = UMFPACK
-  Nonlinear System Max Iterations = 200
-  Nonlinear System Convergence Tolerance = 1.0e-8
-  Nonlinear System Relaxation Factor = 1.0
-  Exec Solver = Always
-End
-"""
+    template = Template(SIF_TEMPLATE_PATH.read_text(encoding="utf-8"))
+    return template.render(
+        params=params,
+        n_steps=n_steps,
+        dt=dt,
+        output_interval=output_interval,
+        current_density=current_density,
+        seed_expression=seed_expression,
+        matc_keyword="MATC",  # codespell:ignore
+    )
 
 
 def run_transient(
@@ -1031,14 +975,12 @@ else:
 # %% [markdown]
 # ## Hotspot dynamics: healing and latching
 #
-# The table below summarizes the five bias currents. A pulse at 4 or 5 µA cools back
-# to the superconducting state before the end of the 15 ns window, so its excess
-# resistance returns to zero. At 6 µA and above the normal domain expands, the
-# excess resistance grows, and the wire latches in this fixed-current model. The
-# temperature column is the maximum over the saved outputs, which start at 0.1 ns
-# after the initial 22 K peak. The largest bias, 8 µA, stays numerically well
-# resolved: the mesh and time-step checks below quantify the discretization error.
-
+# Pulses at 4 and 5 µA cool back to the superconducting state within 15 ns, so the
+# excess resistance returns to zero. At 6 µA and above the normal domain expands and
+# the wire latches in this fixed-current model. The temperature column gives the
+# maximum over saved outputs, which start 0.1 ns after the initial 22 K peak. The
+# 8 µA case stays well resolved; the mesh and time-step checks below quantify the
+# discretization error.
 # %% tags=["hide-input"]
 t_main = results["t_main_ns"]
 bias_values = results["bias_uA"]
@@ -1163,24 +1105,23 @@ plt.show()
 # %% [markdown]
 # ## Spatial profiles, energy budget, and moving-front speed
 #
-# The next figure examines the 8 µA case in more detail and checks the model against
-# the reduced theory. The temperature profiles show a hot normal core bounded by
-# fronts near $T_c$. The energy budget at 6 µA compares the integrated Joule heating,
-# substrate cooling, and the rate of change of stored thermal energy. The low-bias
-# cooling time is extracted from the thermal energy decay after subtracting the small
-# background from the finite $\sigma_s$. The last panel compares the measured front
-# speed with the steady-state expression of Kerman et al. (2009),
+# The next figure examines the 8 µA case and the reduced theory. Temperature profiles
+# show a hot normal core bounded by fronts near $T_c$. The energy budget at 6 µA
+# compares integrated Joule heating, substrate cooling and the rate of change of
+# stored thermal energy. The low-bias cooling time comes from the thermal-energy
+# decay after subtracting the small background from finite $\sigma_s$. The last
+# panel compares the measured front speed with the steady-state expression of
+# Kerman et al. (2009),
 #
 # $$
-# v_{\mathrm{ns}} = v_0 \frac{\alpha - 2}{\sqrt{\alpha - 1}},
+# v_{\text{ns}} = v_0 \frac{\alpha - 2}{\sqrt{\alpha - 1}},
 # \qquad
 # \alpha = \frac{\rho_n I_b^2}{h (T_c - T_b)}
 # = 2 \left(\frac{I_b}{I_{ss}}\right)^2,
 # $$
 #
 # where $v_0 = \sqrt{A k h}/c$ and $I_{ss}^2 = 2 h (T_c - T_b)/\rho_n$ use
-# per-length heat transfer $h$, heat capacity $c$, and normal resistance $\rho_n$.
-
+# per-length heat transfer $h$, heat capacity $c$ and normal resistance $\rho_n$.
 # %% tags=["hide-input"]
 fig, axes = plt.subplots(2, 2, figsize=(11.0, 8.0), layout="constrained")
 
@@ -1309,14 +1250,13 @@ for bias, velocity in zip(measured_bias, measured_velocity, strict=True):
 plt.show()
 
 # %% [markdown]
-# The numerical checks that go with these figures are collected below. The mesh
-# ladder refines the whole graded mesh without changing its grading. The time-step
-# ladder uses 0.1 and 0.05 ns. The energy budget residual is the largest interior
-# mismatch between $dE/dt$ and the integrated Joule, substrate, and boundary terms,
-# divided by the peak Joule power. The cooling fit is taken over 10–30 ns, and the
-# front speeds use the late part of each growing run (11–14.6 ns) so the initial
-# profile has settled.
-
+# ## Numerical checks
+#
+# The mesh ladder refines the whole graded mesh without changing its grading, and
+# the time-step ladder uses 0.1 and 0.05 ns. The energy residual is the largest
+# interior mismatch between $dE/dt$ and the integrated Joule, substrate and boundary
+# terms, divided by peak Joule power. The cooling fit uses 10–30 ns, and front
+# speeds use 11–14.6 ns of each growing run after the initial profile settles.
 # %% tags=["hide-input"]
 print(f"{'mesh nodes':>10} {'width (nm)':>12} {'V_excess (mV)':>15}")
 for index, nodes in enumerate(results["mesh_nodes"]):
@@ -1383,14 +1323,12 @@ for index, bias in enumerate(bias_values):
 # %% [markdown]
 # ## Nucleation threshold and seed width
 #
-# The sharp-interface steady current $I_{ss} = 4.0$ µA is the current at which a
-# long normal domain neither grows nor shrinks. A finite seed has to survive
-# diffusion before that steady front exists, so a tiny hot spot needs a larger
-# current to latch. The scan below starts seeds of three widths at 4–7 µA and
-# measures the normal-domain width after 15 ns relative to its width after the first
-# 0.05 ns step. Values above one grow; values below one shrink. Open circles mark
-# pulses that healed before 15 ns.
-
+# The sharp-interface steady current $I_{ss} = 4.0$ µA is where a long normal domain
+# neither grows nor shrinks. A finite seed must survive diffusion before that front
+# exists, so a tiny hotspot needs a larger current to latch. The scan starts seeds of
+# three widths at 4–7 µA and measures normal-domain width at 15 ns relative to the
+# width after the first 0.05 ns step. Values above one grow; values below one shrink.
+# Open circles mark pulses that healed before 15 ns.
 # %% tags=["hide-input"]
 growth = results["scan_w1_nm"] / results["scan_w0_nm"]
 scan_bias = results["scan_I_uA"]
@@ -1462,32 +1400,29 @@ for row, seed in enumerate(scan_seeds):
 # %% [markdown]
 # ## Comparison with measured hotspot currents
 #
-# The fixed-current latching threshold can be compared with measured dc self-heating
-# hotspot currents. [Dane et al., Nat. Commun. 13, 5429 (2022)](https://doi.org/10.1038/s41467-022-32719-w)
-# measured $I_{\mathrm{hs}}(T_b)$ for NbN nanowires on several substrates. Their
-# sample `SPF054_DC` is a 6 µm long, 200 nm wide, 5 nm thick NbN wire with
-# $R_\square = 1108\ \Omega$ at 12 K, $T_c = 7.7$ K, and a fitted phonon-cooling
+# [Dane et al., Nat. Commun. 13, 5429 (2022)](https://doi.org/10.1038/s41467-022-32719-w)
+# measured dc self-heating hotspot currents $I_{\text{hs}}(T_b)$ for NbN nanowires
+# on several substrates. Sample `SPF054_DC` is a 6 µm × 200 nm × 5 nm NbN wire with
+# $R_\square = 1108\,\Omega$ at 12 K, $T_c = 7.7$ K and fitted phonon-cooling
 # coefficient $\beta = 109$ W m⁻² K⁻⁴. Table S6 also gives an independent
-# boundary-model estimate, $\beta_{\mathrm{AMM}} = 163$ W m⁻² K⁻⁴.
+# boundary-model estimate, $\beta_{\text{AMM}} = 163$ W m⁻² K⁻⁴.
 #
-# Dane et al. use phonon blackbody cooling $\beta (T^4 - T_b^4)$. This solver uses
-# linear cooling $h_v (T-T_b)$. For each bath temperature we set
-# $g_{\mathrm{sub}} = \frac{1}{2}\beta (T_c + T_b)(T_c^2 + T_b^2)$ so that the
-# linear threshold $I_{ss}^2 = 2 g_{\mathrm{sub}} w^2 (T_c - T_b) / R_\square$
-# equals $\beta w^2 (T_c^4 - T_b^4) / R_\square$. The measured markers below are
-# digitized from Supplementary Fig. S3 with an estimated uncertainty of 0.05 µA.
-# The solid curves are the linearized analytic thresholds. The filled markers are
-# Elmer transient thresholds for $\beta_{\mathrm{fit}}$, using the same assumed
-# scalar properties as the QPDK wire model ($k = 0.5$ W/(m K),
-# $c_v = 5.0 \times 10^3$ J/(m³ K), density 6000 kg/m³,
+# Dane et al. use phonon blackbody cooling $\beta (T^4 - T_b^4)$; this solver uses
+# linear cooling $h_v (T-T_b)$. At each bath temperature we set
+# $g_{\text{sub}} = \frac{1}{2}\beta (T_c + T_b)(T_c^2 + T_b^2)$ so that the
+# linear threshold $I_{ss}^2 = 2 g_{\text{sub}} w^2 (T_c - T_b) / R_\square$
+# equals $\beta w^2 (T_c^4 - T_b^4) / R_\square$. Measured markers are digitized
+# from Supplementary Fig. S3 with estimated uncertainty 0.05 µA. The solid curves
+# are the linearized analytic thresholds. Filled markers are Elmer transient
+# thresholds for $\beta_{\text{fit}}$ with the assumed scalar properties
+# ($k = 0.5$ W/(m K), $c_v = 5.0 \times 10^3$ J/(m³ K), density 6000 kg/m³,
 # $\sigma_s/\sigma_n = 1000$), a 0.2 K transition width and a 0.5 µm Gaussian seed.
-# Each threshold is found by bisection on a 150 element mesh with a 0.02 ns time
+# Each threshold is found by bisection on a 150-element mesh with a 0.02 ns time
 # step and a 10 ns horizon. A run counts as latched when the normal-domain width
-# does not shrink between the final two saved outputs, 2 ns apart. The bisection
-# bracket is checked on both sides and resolved to better than 0.005 µA. The
-# finite seed, finite wire length and smooth transition width raise the Elmer
-# threshold above the sharp-interface analytic value, particularly near $T_c$.
-
+# does not shrink between the final two saved outputs 2 ns apart. The bisection
+# bracket is checked on both sides and resolves to better than 0.005 µA. The finite
+# seed, finite wire length and smooth transition width raise the Elmer threshold
+# above the sharp-interface analytic value, especially near $T_c$.
 # %% tags=["hide-input"]
 dane_Tb = results["dane_Tb_K"]
 dane_measured = results["dane_measured_ihs_uA"]
