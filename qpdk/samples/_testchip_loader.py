@@ -161,8 +161,18 @@ _ROUTING_STRATEGIES = {
 
 def _split_terminal(terminal: str) -> tuple[str, str]:
     """Split an ``instance,port`` terminal into its two names."""
-    instance, port = terminal.split(",", 1)
-    return instance.strip(), port.strip()
+    if "," not in terminal:
+        raise ValueError(f"Terminal {terminal!r} must have the form 'instance,port'")
+    instance, port = (part.strip() for part in terminal.split(",", 1))
+    if not instance or not port:
+        raise ValueError(f"Terminal {terminal!r} must name both an instance and a port")
+    if "<" in terminal or ":" in port or "-" in port:
+        raise ValueError(
+            f"Terminal {terminal!r} uses a port range or array element, which "
+            "the sample loader does not support; expand it to single "
+            "'instance,port' links"
+        )
+    return instance, port
 
 
 def _port_alias(port_name: str) -> str | None:
@@ -262,16 +272,28 @@ def _is_absolute_placement(placement: dict[str, Any] | None) -> bool:
     )
 
 
+def _parse_mirror(mirror: Any) -> bool:
+    """Return whether a .pic.yml mirror value reflects the instance."""
+    if mirror is None or isinstance(mirror, bool):
+        return bool(mirror)
+    if isinstance(mirror, str):
+        normalized = mirror.strip().lower()
+        if normalized in {"true", "yes", "on", "1"}:
+            return True
+        if normalized in {"false", "no", "off", "0", ""}:
+            return False
+    if isinstance(mirror, int) and mirror in {0, 1}:
+        return bool(mirror)
+    raise ValueError(f"Unsupported mirror placement: {mirror!r}")
+
+
 def _apply_placement(ref: gf.Instance, placement: dict[str, Any]) -> None:
     """Apply a numeric .pic.yml placement to a scratch reference."""
+    if _parse_mirror(placement.get("mirror")):
+        ref.mirror_y(0.0)
     rotation = placement.get("rotation")
     if rotation:
         ref.rotate(float(rotation))
-    mirror = placement.get("mirror")
-    if mirror is True:
-        ref.mirror_y(0.0)
-    elif mirror not in {None, False}:
-        raise ValueError(f"Unsupported mirror placement: {mirror!r}")
     port = placement.get("port")
     if port is not None:
         port_name = _resolved_port_name(ref.ports, str(port))
