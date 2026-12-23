@@ -24,6 +24,7 @@ from qpdk.cells._coupling import mark_coupling_regions
 from qpdk.logger import logger
 from qpdk.tech import (
     _LAYER_MAP,
+    DEFAULT_BEND_RADIUS,
     LAYER,
     _etch_band,
     _resolve_cross_section,
@@ -36,7 +37,6 @@ bend_euler_all_angle = _bend_euler_all_angle
 straight_all_angle = _straight_all_angle
 
 _DEFAULT_CROSS_SECTION = cpw
-_DEFAULT_RADIUS = 100.0
 
 
 @gf.cell(symbol="symbols/straight.svg", tags=["waveguides"])
@@ -133,9 +133,6 @@ def straight_open(
     return c
 
 
-_DEFAULT_BEND_RADIUS = 100.0
-
-
 def _apply_profile_overrides(
     xs: gf.CrossSection,
     layer: LayerSpec | None,
@@ -191,7 +188,7 @@ def bend_euler(
     npoints: int = 720,
     cross_section: CrossSectionSpec = cpw,
     allow_min_radius_violation: bool = True,
-    radius: float = _DEFAULT_BEND_RADIUS,
+    radius: float = DEFAULT_BEND_RADIUS,
     angular_step: float | None = None,
     layer: LayerSpec | None = None,
     width: float | None = None,
@@ -233,7 +230,7 @@ def bend_euler(
 @gf.cell(symbol="symbols/bend_circular.svg", tags=["waveguides", "bend", "circular"])
 def bend_circular(
     angle: float = 90.0,
-    radius: float = 100.0,
+    radius: float = DEFAULT_BEND_RADIUS,
     npoints: int | None = None,
     cross_section: CrossSectionSpec = cpw,
     allow_min_radius_violation: bool = True,
@@ -728,7 +725,7 @@ def coupler_ring(
         bend: Component used for the ring bends.
     """
     xs = _resolve_cross_section(cross_section)
-    radius = float(getattr(xs, "radius", None) or _DEFAULT_RADIUS)
+    radius = DEFAULT_BEND_RADIUS
     length_extension = 3.0 + radius
     snapped_gap = _snap_gap(gap)
     width = xs.width
@@ -757,65 +754,6 @@ def coupler_ring(
     component.flatten()
     component.info["radius"] = radius
     return component
-
-
-type AffineTransform = tuple[float, float, bool, float, float]
-
-
-def _parse_transform(transform: object) -> AffineTransform:
-    """Return (magnification, angle, mirror_x, dx, dy) from a transform."""
-    match transform:
-        case tuple() | list() if len(transform) == 2:
-            return (1.0, 0.0, False, float(transform[0]), float(transform[1]))
-        case tuple() | list() if len(transform) == 5:
-            mag, angle, mirror, dx, dy = transform
-            return (float(mag), float(angle), bool(mirror), float(dx), float(dy))
-        case tuple() | list():
-            raise ValueError(
-                "transform sequence must be (dx, dy) or (mag, angle, mirror, dx, dy)"
-            )
-    mag = float(getattr(transform, "mag", 1.0))
-    angle = float(getattr(transform, "angle", 0.0))
-    if hasattr(transform, "is_mirror") and callable(transform.is_mirror):
-        mirror = bool(transform.is_mirror())
-    else:
-        mirror = bool(
-            getattr(transform, "mirror", getattr(transform, "reflection", False))
-        )
-    disp = getattr(transform, "disp", transform)
-    match disp:
-        case _ if hasattr(disp, "x") and hasattr(disp, "y"):
-            x = disp.x
-            y = disp.y
-        case tuple() | list() if len(disp) == 2:
-            x, y = disp
-        case _:
-            raise TypeError("transform must provide disp or (x, y)")
-    dx, dy = float(x), float(y)
-    if isinstance(x, int) and not isinstance(x, bool):
-        dx, dy = dx / 1000.0, dy / 1000.0
-    return (mag, angle, mirror, dx, dy)
-
-
-def _transform_point(
-    point: tuple[float, float], transform: AffineTransform
-) -> tuple[float, float]:
-    """Apply magnification, x mirror, rotation, and translation to a point."""
-    mag, angle, mirror, dx, dy = transform
-    x = float(point[0]) * mag
-    y = float(point[1]) * mag
-    if mirror:
-        y = -y
-    radians = math.radians(angle)
-    cos, sin = math.cos(radians), math.sin(radians)
-    return (x * cos - y * sin + dx, x * sin + y * cos + dy)
-
-
-def _transform_orientation(orientation: float, transform: AffineTransform) -> float:
-    """Map a port orientation in degrees through a transform."""
-    _mag, angle, mirror, _dx, _dy = transform
-    mapped = angle - orientation if mirror else angle + orientation
-    return mapped % 360.0
 
 
 @gf.cell(tags=["waveguides"])
@@ -869,110 +807,6 @@ def ring(
         angle=angle,
         distance_resolution=distance_resolution,
     )
-
-
-def _add_transformed_polygons(
-    result: gf.Component,
-    component: gf.Component,
-    transform: AffineTransform,
-) -> None:
-    """Add a component's own polygons to result, transformed."""
-    for layer in component.layer_pairs():
-        for polygon in component.polygons(layer):
-            result.add_polygon(
-                [_transform_point(point, transform) for point in polygon],
-                layer=layer,
-            )
-
-
-def _instance_magnification(instance: gf.Instance, child: gf.Component) -> float:
-    """Return a placed instance's magnification inferred from its bounds."""
-    ((xmin, ymin), (xmax, ymax)) = child.bounds()
-    width = xmax - xmin
-    height = ymax - ymin
-    radians = math.radians(instance.angle)
-    cos, sin = abs(math.cos(radians)), abs(math.sin(radians))
-    expected_width = cos * width + sin * height
-    expected_height = sin * width + cos * height
-    ratios = []
-    if expected_width > 0.0:
-        ratios.append(instance.dxsize / expected_width)
-    if expected_height > 0.0:
-        ratios.append(instance.dysize / expected_height)
-    if not ratios:
-        return 1.0
-    return sum(ratios) / len(ratios)
-
-
-def _add_transformed_instances(
-    result: gf.Component,
-    component: gf.Component,
-    transform: AffineTransform,
-) -> None:
-    """Add a component's child references to result, transformed."""
-    mag, angle, mirror, _dx, _dy = transform
-    for instance in component.insts:
-        child = instance.cell
-        instance_mag = _instance_magnification(instance, child)
-        new_origin = _transform_point(instance.origin, transform)
-        new_angle = angle - instance.angle if mirror else angle + instance.angle
-        columns, rows, column_pitch, row_pitch = instance.array
-        result.add_ref(
-            child,
-            x=new_origin[0],
-            y=new_origin[1],
-            angle=new_angle % 360.0,
-            reflection=mirror ^ instance.mirrored,
-            mag=mag * instance_mag,
-            columns=columns,
-            rows=rows,
-            column_pitch=column_pitch * mag,
-            row_pitch=row_pitch * mag,
-            name=instance.explicit_name,
-        )
-
-
-def _add_transformed_ports(
-    result: gf.Component,
-    component: gf.Component,
-    transform: AffineTransform,
-) -> None:
-    """Add a component's interface ports to result, transformed."""
-    mag, _angle, mirror, _dx, _dy = transform
-    scale_width = not math.isclose(mag, 1.0)
-    for port in component.ports:
-        result.add_port(
-            name=port.name,
-            port=port,
-            center=_transform_point(port.center, transform),
-            orientation=_transform_orientation(port.orientation, transform),
-            width=port.width * mag if scale_width else None,
-            mirror=port.mirror ^ mirror,
-        )
-
-
-def transform_component(component: gf.Component, transform: object) -> gf.Component:
-    """Return a transformed copy of a component, preserving ports and hierarchy.
-
-    The transform applies magnification, then reflection about the x axis,
-    then counter-clockwise rotation, then displacement. Accepts a transform
-    with ``angle`` and ``disp`` such as an instance's ``dtrans``, or a
-    ``(dx, dy)`` or ``(magnification, angle, mirror, dx, dy)`` tuple.
-
-    Args:
-        component: The component to transform.
-        transform: Transform to apply.
-
-    Returns:
-        The transformed component.
-    """
-    affine = _parse_transform(transform)
-    result = gf.Component(component.name)
-    result.info.update(component.info)
-    _add_transformed_polygons(result, component, affine)
-    _add_transformed_instances(result, component, affine)
-    _add_transformed_ports(result, component, affine)
-    return result
 
 
 def _validate_matching_core_layers(

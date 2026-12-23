@@ -15,8 +15,6 @@ __all__ = ["josephson_junction_array", "josephson_junction_array_compact"]
 
 LayoutStyle = Literal["dolan", "manhattan"]
 
-_DBU = gf.kcl.dbu
-"""Database unit in µm."""
 # CODATA magnetic flux quantum in Wb; this module must not require scipy.
 _Φ_0 = 2.067833848e-15
 _WORK_LAYER = (0, 0)
@@ -179,8 +177,9 @@ def _polygons_dbu(
     layer: tuple[int, int],
 ) -> list[list[tuple[int, int]]]:
     """Return a component's polygons on a layer in integer database units."""
+    dbu = component.kcl.dbu
     return [
-        [(round(x / _DBU), round(y / _DBU)) for x, y in _open_ring(polygon)]
+        [(round(x / dbu), round(y / dbu)) for x, y in _open_ring(polygon)]
         for polygon in component.polygons(layer)
     ]
 
@@ -243,7 +242,8 @@ def _check_island_contacts(
         ValueError: If islands short each other or a junction is malformed.
     """
     expected = junction_area
-    tolerance = 0.05 * expected + 4 * _DBU**2
+    dbu = islands[0].kcl.dbu if islands else gf.kcl.dbu
+    tolerance = 0.05 * expected + 4 * dbu**2
     overlap_total = 0.0
     for index, (left, right) in enumerate(itertools.pairwise(islands)):
         overlap = gf.boolean(left, right, operation="and", layer=_WORK_LAYER).area(

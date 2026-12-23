@@ -15,7 +15,7 @@ from qpdk.cells.capacitor import plate_capacitor_single
 from qpdk.cells.resonator import resonator_quarter_wave
 from qpdk.cells.transmon import flipmon_with_bbox
 from qpdk.cells.waveguides import bend_circular, coupler_straight, straight
-from qpdk.tech import _resolve_cross_section
+from qpdk.tech import DEFAULT_BEND_RADIUS, _resolve_cross_section
 
 __all__ = [
     "double_pad_transmon_with_resonator",
@@ -26,7 +26,6 @@ __all__ = [
     "transmon_with_resonator_and_probeline",
 ]
 
-_ROUTE_RADIUS = 100.0
 _FEEDLINE_GAP = 16.0
 _DEFAULT_RESONATOR = partial(
     resonator_quarter_wave, length=4000, meanders=6, start_with_bend=True
@@ -57,7 +56,7 @@ def _route_bundle_cpw(
         cross_section=cross_section,
         bend=partial(bend_circular, allow_min_radius_violation=True),
         straight=straight,
-        radius=_ROUTE_RADIUS,
+        radius=DEFAULT_BEND_RADIUS,
     )
 
 
@@ -168,7 +167,7 @@ def _transmon_with_resonator_base(
     if with_probeline:
         coupling_length = probeline_coupling_length
         if coupling_length is None:
-            radius = getattr(xs, "radius", None) or _ROUTE_RADIUS
+            radius = DEFAULT_BEND_RADIUS
             coupling_length = (
                 abs(resonator_meander_start[0] - coupler_ref.ports["o1"].x) - radius
             )

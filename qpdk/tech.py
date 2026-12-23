@@ -30,6 +30,8 @@ from gdsfactory.typings import (
 from qpdk.config import PATH
 
 nm = 1e-3
+DEFAULT_BEND_RADIUS = 100.0
+"""Default CPW bend radius in µm."""
 
 
 class LayerMapQPDK(LayerMap):
@@ -2037,6 +2039,7 @@ TECH = QPdkTechnology(
 
 __all__ = [
     "CHIP_LAYERS",
+    "DEFAULT_BEND_RADIUS",
     "LAYER",
     "LAYER_CONNECTIVITY",
     "LAYER_STACK",

@@ -139,9 +139,7 @@ def _mark_unsimulatable(
 
 def _pdk_cell_names() -> list[str]:
     """Return sorted leaf names of the cells exposed by the PDK."""
-    return sorted(
-        {name.rsplit(".", 1)[-1] for name in PDK.cells} - {"transform_component"}
-    )
+    return sorted({name.rsplit(".", 1)[-1] for name in PDK.cells})
 
 
 @pytest.mark.parametrize("name", _pdk_cell_names())

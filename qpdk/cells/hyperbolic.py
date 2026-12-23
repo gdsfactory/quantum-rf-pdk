@@ -368,6 +368,8 @@ def _extrude_path(component: Component, path: gf.Path, xs: Any) -> None:
     theta = np.concatenate([theta[:1], theta, theta[-1:]])
     theta_mid = (np.pi + theta[1:] + theta[:-1]) / 2
     sin_half = np.sin((np.pi + theta[:-1] - theta[1:]) / 2)
+    if np.any(np.abs(sin_half) < 1e-12):
+        raise ValueError("Cannot offset a path with a 180° turn")
     cos_mid = np.cos(theta_mid)
     sin_mid = np.sin(theta_mid)
     start_angle = None if path.start_angle is None else float(path.start_angle)

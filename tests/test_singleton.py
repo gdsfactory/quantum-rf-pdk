@@ -1,5 +1,9 @@
 """Tests for singleton classes (PATH) and the QPDK technology."""
 
+import os
+import pathlib
+import subprocess
+import sys
 import threading
 
 import pytest
@@ -75,7 +79,25 @@ def test_pdk_construction_does_not_replace_shared_value() -> None:
     assert PDK.name == "qpdk"
 
 
-@given(n=st.integers(min_value=1, max_value=20))
-def test_pdk_repeated_construction_returns_same_instance(n: int) -> None:
-    """Repeated get_pdk calls return the same shared value."""
-    assert all(get_pdk() is PDK for _ in range(n))
+def test_pdk_activate_opens_store(tmp_path: pathlib.Path) -> None:
+    """PDK.activate opens a usable gdsfactory store in a fresh process."""
+    script = """
+from pathlib import Path
+
+from gdsfactory import _gdsf
+import gdsfactory as gf
+from qpdk import PDK, cells
+
+PDK.activate()
+assert _gdsf.current_session() is not None
+assert Path(gf.store_path()).name == "gdsf-python-store.gdsf"
+assert "straight" in cells.__dict__
+"""
+    env = os.environ.copy()
+    env["TMPDIR"] = str(tmp_path)
+    subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true]
+        [sys.executable, "-c", script],
+        cwd=tmp_path,
+        env=env,
+        check=True,
+    )

@@ -137,7 +137,7 @@ OTHER_SAMPLE_SECTION = {
     "samples": [],
 }
 
-skip_plot: set[str] = {"transform_component"}
+skip_plot: set[str] = set()
 skip_settings: set[str] = set()
 
 

@@ -34,7 +34,6 @@ from qpdk.logger import logger
 from qpdk.utils import fill_magnetic_vortices
 
 _CROSS_SECTION: CrossSectionSpec = "coplanar_waveguide"
-_ROUTE_RADIUS = 100.0
 
 
 def _name_new_route_instance(
@@ -71,7 +70,7 @@ def _route_bundle_cpw(
             allow_min_radius_violation=True,
         ),
         straight=partial(straight, cross_section=cross_section),
-        radius=_ROUTE_RADIUS,
+        radius=tech.DEFAULT_BEND_RADIUS,
     )
 
 

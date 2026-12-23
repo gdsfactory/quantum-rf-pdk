@@ -14,8 +14,8 @@ from gdsfactory.read import from_yaml
 from qpdk import PDK
 from qpdk.cells.waveguides import bend_circular, bend_s, straight
 from qpdk.config import PATH
+from qpdk.tech import DEFAULT_BEND_RADIUS
 
-_ROUTE_RADIUS = 100.0
 _BEND_CIRCULAR = partial(bend_circular, allow_min_radius_violation=True)
 _DROPPED_ROUTE_SETTINGS = (
     "auto_taper",
@@ -64,7 +64,7 @@ def _route_bundle_cpw(
         cross_section=cross_section,
         bend=_BEND_CIRCULAR,
         straight=straight,
-        radius=_ROUTE_RADIUS,
+        radius=DEFAULT_BEND_RADIUS,
         **options,
     )
 
@@ -144,7 +144,7 @@ def _route_single_cpw(
                 cross_section=cross_section,
                 bend=_BEND_CIRCULAR,
                 straight=straight,
-                radius=_ROUTE_RADIUS,
+                radius=DEFAULT_BEND_RADIUS,
                 waypoints=route_waypoints,
                 **options,
             )

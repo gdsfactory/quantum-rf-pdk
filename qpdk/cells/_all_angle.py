@@ -5,15 +5,13 @@ from __future__ import annotations
 import gdsfactory as gf
 from gdsfactory.typings import CrossSectionSpec, LayerSpec
 
-from qpdk.tech import _resolve_cross_section, _resolve_layer, cpw
+from qpdk.tech import DEFAULT_BEND_RADIUS, _resolve_cross_section, _resolve_layer, cpw
 
 __all__ = [
     "bend_circular_all_angle",
     "bend_euler_all_angle",
     "straight_all_angle",
 ]
-
-_DEFAULT_BEND_RADIUS = 100.0
 
 
 def _apply_profile_overrides(
@@ -77,7 +75,7 @@ def _prepare_cross_section(
 
 def _resolved_bend_radius(radius: float | None) -> float:
     """Return the bend radius, falling back to the default radius."""
-    return radius or _DEFAULT_BEND_RADIUS
+    return radius or DEFAULT_BEND_RADIUS
 
 
 @gf.cell(tags=["waveguides"])
@@ -161,7 +159,7 @@ def bend_euler_all_angle(
 
 @gf.cell(tags=["waveguides", "bend", "circular"])
 def bend_circular_all_angle(
-    radius: float | None = 100.0,
+    radius: float | None = DEFAULT_BEND_RADIUS,
     angle: float = 90.0,
     npoints: int | None = None,
     layer: LayerSpec | None = None,

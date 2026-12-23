@@ -30,10 +30,7 @@ from qpdk.models.math import (
     epsilon_eff,
 )
 from qpdk.models.waveguides import bend_circular, straight
-from qpdk.tech import _resolve_cross_section
-
-_DEFAULT_RING_RADIUS = 100.0
-"""Default bend radius of the ring coupler layout in qpdk.cells.waveguides."""
+from qpdk.tech import DEFAULT_BEND_RADIUS, _resolve_cross_section
 
 
 @jit(inline=True)
@@ -469,9 +466,7 @@ def _ring_access_lengths(
     """
     xs = _resolve_cross_section(cross_section)
     if radius is None:
-        radius = getattr(xs, "radius", None)
-    if radius is None:
-        radius = _DEFAULT_RING_RADIUS
+        radius = DEFAULT_BEND_RADIUS
     if length_extension is None:
         length_extension = 3.0 + radius
     bend_radius = (

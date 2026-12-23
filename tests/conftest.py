@@ -9,7 +9,7 @@ import sys
 import tempfile
 from collections.abc import Iterator
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import gdsfactory as gf
 import pytest
@@ -127,21 +127,6 @@ def ensure_project_root() -> Iterator[None]:
         _session._PROJECT_ROOT = previous
 
 
-def _capture_store_state() -> tuple[
-    Any, str | None, str | None, str | None, str | None
-]:
-    """Capture the store session globals for later restoration."""
-    from gdsfactory import _gdsf, _session  # ruff: ignore[import-outside-top-level]
-
-    return (
-        _gdsf.current_session(),
-        _session._STORE_PATH,
-        _session._PROJECT_ROOT,
-        _session._PINNED_STORE,
-        _session._ACTIVE_LIBRARY,
-    )
-
-
 def _open_store(path: Path) -> None:
     """Open a store at ``path`` while keeping this repository as project root.
 
@@ -156,32 +141,6 @@ def _open_store(path: Path) -> None:
     session = _gdsf.current_session()
     if session is not None:
         _gdsf.set_current_session(session, _REPOSITORY_ROOT)
-
-
-def _restore_store_state(
-    state: tuple[Any, str | None, str | None, str | None, str | None],
-) -> None:
-    """Restore store session globals captured by ``_capture_store_state``."""
-    from gdsfactory import _gdsf, _session  # ruff: ignore[import-outside-top-level]
-
-    (
-        prev_session,
-        prev_store_path,
-        prev_project_root,
-        prev_pinned,
-        prev_library,
-    ) = state
-    _session._flush()
-    _session._STORE_PATH = prev_store_path
-    _session._PROJECT_ROOT = prev_project_root
-    _session._PINNED_STORE = prev_pinned
-    _session._ACTIVE_LIBRARY = prev_library
-    if prev_session is not None:
-        _gdsf.set_current_session(prev_session, prev_project_root)
-    else:
-        _gdsf.open_pooled_session(
-            _session._store_path(), prev_project_root, replace=True
-        )
 
 
 _SESSION_STORE_DIR: Path | None = None
@@ -202,17 +161,6 @@ def pytest_unconfigure(config: pytest.Config) -> None:
     del config
     if _SESSION_STORE_DIR is not None:
         shutil.rmtree(_SESSION_STORE_DIR, ignore_errors=True)
-
-
-@pytest.fixture
-def temporary_store(tmp_path: Path) -> Iterator[Path]:
-    """Open a temporary store and restore the previous store session."""
-    state = _capture_store_state()
-    _open_store(tmp_path / "store.gdsf")
-    try:
-        yield tmp_path
-    finally:
-        _restore_store_state(state)
 
 
 @pytest.fixture(autouse=True)

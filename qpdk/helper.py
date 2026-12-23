@@ -297,14 +297,14 @@ class _IdentifierNamer:
     def __init__(self) -> None:
         """Create the fallback SmartNamer for invalid identifiers."""
         self._fallback = SmartNamer(function_namer)
-        self._names: dict[str | None, str] = {}
+        self._names: dict[str, str] = {}
         self._renames: dict[str, str] = {}
         self._used: set[str] = set()
 
     def __call__(self, instance: Any) -> str:
         """Return a valid Python identifier for an instance name."""
         original = _instance_name(instance)
-        if original in self._names:
+        if original is not None and original in self._names:
             return self._names[original]
         if isinstance(original, str) and original.isidentifier():
             name = original
@@ -316,7 +316,8 @@ class _IdentifierNamer:
             while f"{base}{index}" in self._used:
                 index += 1
             name = f"{base}{index}"
-        self._names[original] = name
+        if original is not None:
+            self._names[original] = name
         if isinstance(original, str) and original != name:
             self._renames[original] = name
         self._used.add(name)
