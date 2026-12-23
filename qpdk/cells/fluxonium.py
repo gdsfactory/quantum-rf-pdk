@@ -373,20 +373,13 @@ def fluxonium(
         _round_to_nm((junction_ymin_final + junction_ymax_final) / 2),
     )
     placed_junction_center = _apply_affine(local_junction_center, final_transform)
-    baked_transform = (
-        final_transform[0],
-        final_transform[1],
-        final_transform[2],
-        float(gf.snap.snap_to_grid(final_transform[3])),
-        float(gf.snap.snap_to_grid(final_transform[4])),
-    )
     c.add_ref_off_grid(
         junction_cell,
-        x=baked_transform[3],
-        y=baked_transform[4],
-        angle=baked_transform[1],
-        reflection=baked_transform[2],
-        mag=baked_transform[0],
+        x=final_transform[3],
+        y=final_transform[4],
+        angle=final_transform[1],
+        reflection=final_transform[2],
+        mag=final_transform[0],
     )
 
     jj_ports = sorted(
@@ -570,7 +563,7 @@ def fluxonium(
             ),
             wire_rects=(left_wire_rect, right_wire_rect),
             junction_cell=junction_cell,
-            transform=baked_transform,
+            transform=final_transform,
         )
 
     # Ports

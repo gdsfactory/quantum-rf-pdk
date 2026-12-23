@@ -278,8 +278,7 @@ def test_schematics_use_packaged_symbols() -> None:
         referenced.add(resource)
 
     assert referenced <= packaged
-    if declared:
-        assert referenced == packaged
+    assert referenced == packaged
 
 
 def test_symbol_artwork_leads_reach_every_port() -> None:
@@ -380,8 +379,7 @@ def test_reoriented_symbol_port_sides(
 def test_layout_ports_follow_declared_symbols() -> None:
     """A cell's non-placement layout ports match its declared symbol anchors."""
     declared = _declared_symbol_cells()
-    if not declared:
-        pytest.skip("no cells declare packaged symbols yet")
+    assert declared, "no cells declare packaged symbols"
     for cell, symbol in declared.values():
         component = _without_placement_ports(cell())
         symbol_path = _SYMBOLS_DIR / symbol.removeprefix("symbols/")

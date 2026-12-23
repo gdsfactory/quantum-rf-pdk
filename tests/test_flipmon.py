@@ -40,24 +40,28 @@ def _assert_flip_chip_dimensions_at_dbu(dbu: float, tmp_path: Path) -> None:
     script = textwrap.dedent(
         f"""
         import math
+        import tempfile
+        from pathlib import Path
 
         import gdsfactory as gf
 
-        from qpdk import TECH
-        from qpdk.simulation import FLIP_CHIP_FEM_LAYERS, to_flip_chip_regions
-        from qpdk.tech import LAYER
+        with tempfile.TemporaryDirectory() as store_dir:
+            gf.open_store(str(Path(store_dir) / "store.gdsf"))
+            from qpdk import TECH
+            from qpdk.simulation import FLIP_CHIP_FEM_LAYERS, to_flip_chip_regions
+            from qpdk.tech import LAYER
 
-        with gf.build(tech=TECH.copy(dbu={dbu!r})):
-            assert gf.kcl.dbu == {dbu!r}
-            component = gf.Component()
-            for layer in (LAYER.SIM_AREA, LAYER.M1_DRAW, LAYER.M2_DRAW):
-                component.add_rectangle(gf.get_layer_tuple(layer), 0, 0, 100, 100)
-            component.add_rectangle(gf.get_layer_tuple(LAYER.IND), 40, 40, 60, 60)
-            regions = to_flip_chip_regions(component)
-            assert math.isclose(regions.dbbox().width(), 100.0)
-            assert math.isclose(regions.dbbox().height(), 100.0)
-            bump = regions.dbbox(FLIP_CHIP_FEM_LAYERS["BUMP"])
-            assert math.isclose(bump.width(), 20.0)
+            with gf.build(tech=TECH.copy(dbu={dbu!r})):
+                assert gf.kcl.dbu == {dbu!r}
+                component = gf.Component()
+                for layer in (LAYER.SIM_AREA, LAYER.M1_DRAW, LAYER.M2_DRAW):
+                    component.add_rectangle(gf.get_layer_tuple(layer), 0, 0, 100, 100)
+                component.add_rectangle(gf.get_layer_tuple(LAYER.IND), 40, 40, 60, 60)
+                regions = to_flip_chip_regions(component)
+                assert math.isclose(regions.dbbox().width(), 100.0)
+                assert math.isclose(regions.dbbox().height(), 100.0)
+                bump = regions.dbbox(FLIP_CHIP_FEM_LAYERS["BUMP"])
+                assert math.isclose(bump.width(), 20.0)
         """
     )
     env = os.environ.copy()

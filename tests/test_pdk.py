@@ -166,6 +166,18 @@ def test_cell_in_pdk(name):
     assert instances1 == instances2
 
 
+# These cells have known 1-dbu sliver XOR differences from gdsfactory kernel
+# boolean rounding. Keep the GDS check strict for every other cell.
+SLIVER_TOLERANT_CELLS = frozenset({
+    "flipmon_with_bbox",
+    "flipmon_with_resonator",
+    "flipmon_with_resonator_and_probeline",
+    "fluxonium",
+    "fluxonium_with_bbox",
+    "unimon_coupled",
+})
+
+
 @pytest.mark.parametrize("component_name", cell_names)
 def test_gds(component_name: str) -> None:
     """Avoid regressions in GDS geometry shapes and layers."""
@@ -174,7 +186,7 @@ def test_gds(component_name: str) -> None:
         component,
         test_name=component_name,
         dirpath=dirpath,
-        ignore_sliver_differences=True,
+        ignore_sliver_differences=component_name in SLIVER_TOLERANT_CELLS,
     )
 
 
@@ -186,7 +198,6 @@ def test_gds_meander_corner_styles(corner_style: str) -> None:
         component,
         test_name=f"meander_inductor_corner_{corner_style}",
         dirpath=dirpath,
-        ignore_sliver_differences=True,
     )
 
 

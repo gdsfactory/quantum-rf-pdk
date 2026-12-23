@@ -360,8 +360,14 @@ def jofet_drc(
 
     Returns:
         Marker region for each rule that fails, keyed by rule ID.
+
+    Raises:
+        ValueError: If any input region is not rectilinear.
     """
     graphene, contact, gate = graphene.merged(), contact.merged(), gate.merged()
+    for name, region in (("graphene", graphene), ("contact", contact), ("gate", gate)):
+        if not region.non_rectilinear().is_empty():
+            raise ValueError(f"{name} geometry must be rectilinear for JoFET DRC")
     channel = graphene - contact
     gap = _edge_pairs_region(
         contact.isolated_check(_dbu(CHANNEL_MAX) + 1, False, kernel.Region.Projection),
@@ -632,3 +638,13 @@ def test_enclosed_markers_follow_the_overlapping_edge() -> None:
     bounds = markers.bbox()
     assert bounds.left == 399
     assert bounds.right == 1001
+
+
+def test_jofet_drc_rejects_non_rectilinear_geometry() -> None:
+    """Non-rectilinear geometry fails loudly instead of passing with no markers."""
+    graphene = kernel.Region([
+        kernel.Polygon([(0, 0), (10, 0), (10, 10), (5, 12), (0, 10)])
+    ])
+    empty = kernel.Region()
+    with pytest.raises(ValueError, match="graphene geometry must be rectilinear"):
+        jofet_drc(graphene, empty, empty)

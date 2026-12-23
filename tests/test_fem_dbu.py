@@ -25,34 +25,38 @@ def _assert_fem_dimensions_at_dbu(dbu: float, tmp_path: Path) -> None:
     script = textwrap.dedent(
         f"""
         import math
+        import tempfile
+        from pathlib import Path
 
         import gdsfactory as gf
 
-        from qpdk import TECH
-        from qpdk.simulation import to_fem_regions
-        from qpdk.tech import LAYER
+        with tempfile.TemporaryDirectory() as store_dir:
+            gf.open_store(str(Path(store_dir) / "store.gdsf"))
+            from qpdk import TECH
+            from qpdk.simulation import to_fem_regions
+            from qpdk.tech import LAYER
 
-        with gf.build(tech=TECH.copy(dbu={dbu!r})):
-            assert gf.kcl.dbu == {dbu!r}
-            component = gf.Component()
-            component.add_rectangle(
-                LAYER.get_layer_tuple(LAYER.SIM_AREA), 0, 0, 100, 100
-            )
-            component.add_port(
-                name="probe",
-                center=(50, 50),
-                width=10,
-                orientation=0,
-                layer=LAYER.get_layer_tuple(LAYER.M1_DRAW),
-                port_type="electrical",
-            )
-            regions = to_fem_regions(component)
-            assert math.isclose(regions.dbbox().width(), 100.0)
-            assert math.isclose(regions.dbbox().height(), 100.0)
-            probe = regions.ports["probe"]
-            assert math.isclose(probe.center[0], 50.0)
-            assert math.isclose(probe.center[1], 50.0)
-            assert math.isclose(probe.width, 10.0)
+            with gf.build(tech=TECH.copy(dbu={dbu!r})):
+                assert gf.kcl.dbu == {dbu!r}
+                component = gf.Component()
+                component.add_rectangle(
+                    LAYER.get_layer_tuple(LAYER.SIM_AREA), 0, 0, 100, 100
+                )
+                component.add_port(
+                    name="probe",
+                    center=(50, 50),
+                    width=10,
+                    orientation=0,
+                    layer=LAYER.get_layer_tuple(LAYER.M1_DRAW),
+                    port_type="electrical",
+                )
+                regions = to_fem_regions(component)
+                assert math.isclose(regions.dbbox().width(), 100.0)
+                assert math.isclose(regions.dbbox().height(), 100.0)
+                probe = regions.ports["probe"]
+                assert math.isclose(probe.center[0], 50.0)
+                assert math.isclose(probe.center[1], 50.0)
+                assert math.isclose(probe.width, 10.0)
         """
     )
     env = os.environ.copy()
