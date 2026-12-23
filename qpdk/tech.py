@@ -1003,6 +1003,8 @@ def _load_layer_views() -> LayerViews:
 
 LAYER_VIEWS = _load_layer_views()
 
+# gdsfactory connectivity rules require three layers. The KLayout LVS deck
+# extracts GRAPHENE_CONTACT as a standalone conductor, so it has no rule here.
 LAYER_CONNECTIVITY: Sequence[tuple[str, str, str]] = [
     ("M1_DRAW", "TSV", "M2_DRAW"),
     ("M1_DRAW", "TSV", "MB_DRAW"),
