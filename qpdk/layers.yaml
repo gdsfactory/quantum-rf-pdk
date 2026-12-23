@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=https://raw.githubusercontent.com/gdsfactory/gdsfactory/main/gdsfactory/technology/layer_views.schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/gdsfactory/gdsfactory/596617d115aaddda8424888b34b685f5a9750c9e/gdsfactory/technology/layer_views.schema.json
 LayerViews:
   Metal:
     group_members:
