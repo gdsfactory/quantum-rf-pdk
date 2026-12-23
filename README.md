@@ -199,6 +199,10 @@ qubit = double_pad_transmon(pad_size=(250, 400), pad_gap=15)
 qubit.plot()
 ```
 
+gdsfactory 10 stores built cells in the project `.gdsf` store. Importing `qpdk` opens the default project store
+automatically, and `PDK.activate()` remains an idempotent compatibility call. Cells defined in scripts and notebooks
+therefore share the QPDK library store without an explicit `gf.open_store` call.
+
 ```python
 # Build a complete test chip from YAML
 from gdsfactory.read import from_yaml
