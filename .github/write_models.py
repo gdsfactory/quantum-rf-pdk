@@ -17,6 +17,8 @@ import qpdk.models
 from qpdk import PDK
 from qpdk.config import PATH
 
+PDK.activate()
+
 filepath_models = PATH.docs / "models.rst"
 # Staged inside the docs tree: Typst refuses image paths outside its root.
 symbol_dir = PATH.docs / "_generated" / "symbols"
@@ -169,7 +171,7 @@ sax_model_names = set(catalog) & set(models)
 
 
 def _native_model_declarations() -> list[object]:
-    """Return gdsfactory 10 native ``@gf.model`` declarations."""
+    """Return native ``@gf.model`` declarations."""
     return list(gf.models())
 
 

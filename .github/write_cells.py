@@ -18,6 +18,8 @@ import qpdk
 from qpdk.config import PATH
 from qpdk.samples._testchip_loader import _load_sample
 
+qpdk.PDK.activate()
+
 filepath_cells = PATH.docs / "cells.rst"
 filepath_samples = PATH.docs / "samples.rst"
 template_dir = PATH.docs / "templates"

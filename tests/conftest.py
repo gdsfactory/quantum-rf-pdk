@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import importlib
 import os
+import shutil
 import sys
+import tempfile
 from collections.abc import Iterator
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -128,7 +130,7 @@ def ensure_project_root() -> Iterator[None]:
 def _capture_store_state() -> tuple[
     Any, str | None, str | None, str | None, str | None
 ]:
-    """Capture the v10 store session globals for later restoration."""
+    """Capture the store session globals for later restoration."""
     from gdsfactory import _gdsf, _session  # ruff: ignore[import-outside-top-level]
 
     return (
@@ -141,7 +143,7 @@ def _capture_store_state() -> tuple[
 
 
 def _open_store(path: Path) -> None:
-    """Open a v10 store at ``path`` while keeping this repository as project root.
+    """Open a store at ``path`` while keeping this repository as project root.
 
     ``gf.open_store`` derives the project root from the store's location, so a
     store under a temporary directory would lose the repository's project
@@ -159,7 +161,7 @@ def _open_store(path: Path) -> None:
 def _restore_store_state(
     state: tuple[Any, str | None, str | None, str | None, str | None],
 ) -> None:
-    """Restore v10 store session globals captured by ``_capture_store_state``."""
+    """Restore store session globals captured by ``_capture_store_state``."""
     from gdsfactory import _gdsf, _session  # ruff: ignore[import-outside-top-level]
 
     (
@@ -182,27 +184,24 @@ def _restore_store_state(
         )
 
 
-@pytest.fixture(scope="session", autouse=True)
-def _fresh_session_store(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
-    """Open a fresh gdsfactory store once per pytest worker.
+_SESSION_STORE_DIR: Path | None = None
 
-    The project's default store is reused across runs, where stale stored
-    artifacts caused false failures. A store under ``tmp_path_factory`` gives
-    every run and every xdist worker a clean store without deleting the project
-    cache.
 
-    Yields:
-        Path to the fresh store file.
-    """
+@pytest.hookimpl(tryfirst=True)
+def pytest_configure(config: pytest.Config) -> None:
+    """Open a fresh store before collection imports QPDK modules."""
+    del config
+    global _SESSION_STORE_DIR  # ruff: ignore[global-statement]
     worker = os.environ.get("PYTEST_XDIST_WORKER", "main")
-    store_path = tmp_path_factory.mktemp(f"gdsf-store-{worker}-") / "store.gdsf"
-    state = _capture_store_state()
-    _open_store(store_path)
-    try:
-        yield store_path
-    finally:
-        if state[0] is not None:
-            _restore_store_state(state)
+    _SESSION_STORE_DIR = Path(tempfile.mkdtemp(prefix=f"gdsf-store-{worker}-"))
+    _open_store(_SESSION_STORE_DIR / "store.gdsf")
+
+
+def pytest_unconfigure(config: pytest.Config) -> None:
+    """Remove the temporary store opened for this pytest process."""
+    del config
+    if _SESSION_STORE_DIR is not None:
+        shutil.rmtree(_SESSION_STORE_DIR, ignore_errors=True)
 
 
 @pytest.fixture

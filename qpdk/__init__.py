@@ -12,7 +12,7 @@ from importlib.metadata import PackageNotFoundError, version as _distribution_ve
 import gdsfactory as gf
 from gdsfactory.typings import ComponentFactory
 
-# gdsfactory 10 keeps cells in a project store; open it before importing QPDK
+# gdsfactory keeps cells in a project store; open it before importing QPDK
 # modules so cells defined in scripts and notebooks share the QPDK library store.
 gf.open_store(gf.store_path())
 
