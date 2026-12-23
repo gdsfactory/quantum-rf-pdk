@@ -400,8 +400,8 @@ def test_bundled_palace_grid_and_model(
         gap=jnp.array([10.0, 18.0, 35.0]),
     )
     ports = ("o1", "o2", "o3", "o4")
-    s = np.stack(
-        [np.stack([result[a, b] for b in ports], axis=-1) for a in ports], axis=-2
+    s = jnp.stack(
+        [jnp.stack([result[a, b] for b in ports], axis=-1) for a in ports], axis=-2
     )
     assert np.isfinite(s).all()
     np.testing.assert_allclose(s, s.swapaxes(-1, -2), atol=1e-12)

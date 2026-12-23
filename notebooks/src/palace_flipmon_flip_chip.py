@@ -631,6 +631,7 @@ if field is not None:
     z = np.arange(-400, 451) * 0.1 + 0.025
     grid_x, grid_z = np.meshgrid(x, z)
     points = np.column_stack((grid_x.ravel(), np.zeros(grid_x.size), grid_z.ravel()))
+    points = np.asarray(points, dtype=np.float64)
     sampled = pv.PolyData(points).sample(field)
     valid = np.asarray(sampled.point_data["vtkValidPointMask"], dtype=bool).reshape(
         grid_x.shape
