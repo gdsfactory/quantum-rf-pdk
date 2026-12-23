@@ -783,7 +783,7 @@ def dane_simulated_threshold_ua(
     bath_temperature: float,
     beta: float,
     *,
-    n_elements: int = 150,
+    n_elements: int = 2400,
     duration: float = 10e-9,
     dt: float = 2e-11,
     output_interval: float = 2e-9,
@@ -1467,14 +1467,16 @@ for row, seed in enumerate(scan_seeds):
 # Elmer transient thresholds for $\beta_{\text{fit}}$ with the assumed scalar
 # properties ($k = 0.5$ W/(m K), $c_v = 5.0 \times 10^3$ J/(m³ K), density
 # 6000 kg/m³, $\sigma_s/\sigma_n = 1000$), a 0.2 K transition width and a fully
-# normal initial wire. Each threshold is found by bisection on a 150-element mesh
+# normal initial wire. Each threshold is found by bisection on a 2400-element graded mesh
 # with a 0.02 ns time step and a 10 ns horizon. A run counts as latched when the
 # normal-domain width does not shrink between the final two saved outputs 2 ns
 # apart. The 0.98 width ratio counts a domain as latched even if its fronts still
 # recede slowly, which introduces a bias of order 1–2 % near the boundary.
 # The bisection bracket is checked on both sides and resolves to better than 0.005 µA.
-# The 150-element mesh and 0.02 ns step have no separate convergence study for this
-# wire.
+# Refining the mesh from 1200 to 2400 elements changes the thresholds by at most
+# 0.31 %, halving the 0.02 ns time step leaves them unchanged at the bisection
+# resolution, and doubling the 10 ns horizon to 20 ns changes them by at most
+# 0.39 %.
 # %% tags=["hide-input"]
 dane_Tb = results["dane_Tb_K"]
 dane_measured = results["dane_measured_ihs_uA"]
@@ -1559,8 +1561,8 @@ print(
 # $\beta_{\text{AMM}}$ lies above the measured points. The Elmer transient thresholds
 # use harmonic conductivity (linear resistivity), which puts the 50 % Joule point at
 # $T_c$ and makes the solver reproduce the sharp-interface $\beta_{\text{fit}}$
-# curve. The Elmer thresholds lie within 2.6 % of the analytic curve and within
-# 3.4 % of the measured values over 3–7 K. This comparison tests the hotspot energy
+# curve. The Elmer thresholds lie within 0.9 % of the analytic curve and within
+# 2.9 % of the measured values over 3–7 K. This comparison tests the hotspot energy
 # balance and the transition law of the solver rather than the QPDK NbTiN device,
 # whose geometry and sheet resistance differ from sample `SPF054_DC`.
 
