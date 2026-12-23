@@ -10,7 +10,7 @@
 
 # %% [raw] tags=["remove-cell"]
 # /// script
-# requires-python = ">=3.12,<3.15"
+# requires-python = ">=3.12,<3.16"
 # dependencies = [
 #   "qpdk[models,hfss] @ git+https://github.com/gdsfactory/quantum-rf-pdk.git",
 #   # Temporary: gplugins.ansys is not in a gplugins release yet (see [tool.uv.sources]).
