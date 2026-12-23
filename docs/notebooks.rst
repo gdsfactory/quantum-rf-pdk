@@ -21,7 +21,7 @@ method, so pick the one that fits your question and tooling.
 
             Fast JAX/SAX circuit models for resonators, capacitors, and couplers.
 
-        .. grid-item-card:: :octicon:`zap;1.5em;sd-text-primary` FEM electromagnetics
+        .. grid-item-card:: :octicon:`zap;1.5em;sd-text-primary` FEM and transport
             :link: notebooks-fem
             :link-type: ref
             :class-card: notebook-category
@@ -59,7 +59,7 @@ method, so pick the one that fits your question and tooling.
 
 .. only:: typst or typstpdf
 
-    The notebooks fall into six groups: S-parameter circuit models, FEM electromagnetics
+    The notebooks fall into six groups: S-parameter circuit models, FEM and transport simulations
     (HFSS, Q2D, COMSOL, Elmer, Palace), Hamiltonian analysis, pulse-level simulation,
     differentiable circuits, and external integration (MATLAB).
 
@@ -205,7 +205,7 @@ Microwave components as linear, frequency-dependent scattering matrices, impleme
 .. _notebooks-fem:
 
 ***************************************
- FEM-based electromagnetic simulations
+ FEM and transport simulations
 ***************************************
 
 Finite-element and full-wave solvers discretize Maxwell's equations over the real
@@ -842,7 +842,7 @@ Every notebook at a glance; the **Extras** column links back to :ref:`notebook-e
       - Elmer, meshwell
       - ``models`` (+ ``gplugins[elmer]`` from Git until release)
     - - :doc:`notebooks/quasiparticle_diffusion`
-      - FEM quasiparticle transport
+      - FEM-based quasiparticle transport
       - Elmer, meshio
       - ``models`` (+ external Elmer)
     - - :doc:`notebooks/comsol_cpw_resonator`

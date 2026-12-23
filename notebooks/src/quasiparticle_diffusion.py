@@ -43,16 +43,25 @@
 # - r x_{\text{qp}}^2 + g,
 # $$
 #
-# with a Robin trapping condition at the pad perimeter. The linearized problem
-# has exact rectangular eigenmodes, and the uniform nonlinear problem has an
-# exact logistic solution. Both are used below to check the Elmer solution.
-# The transport coefficients are representative aluminium values from
+# with a Robin trapping condition at the pad perimeter. Here $x_{\text{qp}}$ is
+# the dimensionless quasiparticle density normalized by the Cooper-pair density,
+# and $r$ is the recombination rate coefficient in $dx_{\text{qp}}/dt = -r
+# x_{\text{qp}}^2$; it is the solver's `Quasiparticle Recombination Coefficient`
+# $\gamma$ in normalized units. The linearized problem has exact rectangular
+# eigenmodes, and the uniform nonlinear problem has an exact logistic solution.
+# Both are used below to check the Elmer solution.
+# The transport coefficients are representative aluminium values:
 # [Wang et al., Nature Communications 5, 5836 (2014)](https://doi.org/10.1038/ncomms6836)
-# ($D = 18\ \text{cm}^2/\text{s}$, recombination time $80$–$170$ ns) and
+# measured $D = 18 \pm 2\ \text{cm}^2/\text{s}$ and a normalized-density
+# recombination rate coefficient $r = 1/(80\text{–}170\ \text{ns})$, while
+# [Zgirski et al. (2020)](https://doi.org/10.1103/PhysRevApplied.14.044024)
+# measured $D = 100 \pm 5\ \text{cm}^2/\text{s}$ in an aluminium nanowire.
 # [Yelton et al., arXiv:2402.15471 (2024)](https://arxiv.org/abs/2402.15471)
-# (trapping rate $s = 5\times10^{-2}\ \mu\text{s}^{-1}$). The QPDK default metal
-# is Nb; the geometry is taken from QPDK and the transport parameters are
-# illustrative aluminium values rather than calibrated QPDK process data.
+# measured a trapping rate $s = 5\times10^{-2}\ \mu\text{s}^{-1}$ and a peak
+# $x_{\text{qp}} \simeq 7.5\times10^{-6}$. The QPDK default metal is Nb; the
+# geometry is taken from QPDK and the transport parameters are illustrative
+# aluminium values rather than calibrated QPDK process data. The perimeter sink
+# $\kappa=sA/P$ is an illustrative mapping of the measured trapping rate.
 
 # %% [markdown]
 # :::{admonition} Required extras
@@ -93,6 +102,7 @@ if "google.colab" in sys.modules:
 
 # %%
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -112,7 +122,7 @@ from qpdk import PDK
 from qpdk.cells.transmon import double_pad_transmon
 from qpdk.colormaps import QPDK
 from qpdk.config import PATH
-from qpdk.tech import LAYER, get_layer_stack
+from qpdk.tech import LAYER
 
 PDK.activate()
 
@@ -149,7 +159,9 @@ SIF_TEMPLATE_PATH = QP_DATA / "base.sif.j2"
 
 # Representative Al parameters from the literature.
 DIFFUSION = 18e-4  # m^2/s, Wang et al. (2014)
-RECOMBINATION = 1.0 / (100e-9)  # s^-1, Wang et al. (2014) range 1/(80-170 ns)
+RECOMBINATION_COEFFICIENT = 1.0 / (
+    100e-9
+)  # s^-1 for normalized x_qp; Wang et al. (2014) 1/(80-170 ns)
 TRAPPING_RATE = 5e-2 / 1e-6  # s^-1, Yelton et al. (2024)
 XQP_PEAK = 7.5e-6  # Yelton et al. (2024) peak excess density
 GAUSS_SIGMA = 50e-6  # m, injected cloud width
@@ -160,6 +172,9 @@ LINEAR_OUTPUT_INTERVALS = 250  # time steps
 NONLINEAR_DT = 2e-8  # s
 NONLINEAR_DURATION = 40e-6  # s
 NONLINEAR_OUTPUT_INTERVALS = 100  # time steps
+REFINE_DURATION = 20e-6  # s
+REFINE_MESH = (40, 64)
+REFINE_TIME_DT = 1e-8  # s
 
 # %% [markdown]
 # ## QPDK transmon layout
@@ -185,12 +200,10 @@ PAD_WIDTH = pad_bbox.height() * dbu_um * 1e-6  # m, y
 PAD_AREA = PAD_LENGTH * PAD_WIDTH
 PAD_PERIMETER = 2.0 * (PAD_LENGTH + PAD_WIDTH)
 TRAP_COEFFICIENT = TRAPPING_RATE * PAD_AREA / PAD_PERIMETER
-METAL_THICKNESS = get_layer_stack()["M1"].thickness
 
 print(f"Transmon footprint: {transmon.dxsize:.1f} x {transmon.dysize:.1f} um")
 print(f"Modelled pad: {PAD_LENGTH * 1e6:.0f} um x {PAD_WIDTH * 1e6:.0f} um")
 print(f"Pad area: {PAD_AREA * 1e12:.0f} um^2; perimeter: {PAD_PERIMETER * 1e6:.0f} um")
-print(f"QPDK M1 metal thickness: {METAL_THICKNESS * 1e3:.0f} nm")
 print(f"Effective boundary trapping velocity kappa: {TRAP_COEFFICIENT:.2f} m/s")
 
 fig, axis = plt.subplots(figsize=(6.8, 4.4), layout="constrained")
@@ -402,6 +415,8 @@ def run_case(
             or "unknown keyword" in lower_log
         ):
             raise RuntimeError(f"Elmer solve failed:\n{log[-3000:]}")
+        version_match = re.search(r"Version:\s*([^\r\n]+)", log)
+        elmer_version = version_match.group(1).strip() if version_match else "unknown"
         files = sorted(
             (root / "pad").glob("case_t*.vtu"),
             key=lambda path: int(path.stem.rsplit("_t", 1)[1]),
@@ -427,6 +442,18 @@ def run_case(
             )
         if x_nodes is None or y_nodes is None:
             raise RuntimeError("No VTU output files were written")
+        grid_x = x_nodes.reshape(ny + 1, nx + 1)
+        grid_y = y_nodes.reshape(ny + 1, nx + 1)
+        expected_x = np.broadcast_to(
+            np.linspace(0.0, PAD_LENGTH, nx + 1), (ny + 1, nx + 1)
+        )
+        expected_y = np.broadcast_to(
+            np.linspace(0.0, PAD_WIDTH, ny + 1)[:, None], (ny + 1, nx + 1)
+        )
+        if not (np.allclose(grid_x, expected_x) and np.allclose(grid_y, expected_y)):
+            raise RuntimeError(
+                "Elmer output node order does not match the structured mesh"
+            )
         return {
             "x": x_nodes,
             "y": y_nodes,
@@ -434,17 +461,25 @@ def run_case(
             "density": np.asarray(fields),
             "nx": np.array(nx),
             "ny": np.array(ny),
+            "elmer_version": elmer_version,
         }
 
 
-def simulate_all() -> dict[str, np.ndarray]:
-    """Run both quasiparticle transient cases and return stored arrays."""
-    linear = run_case(
-        nx=26,
-        ny=40,
-        dt=LINEAR_DT,
-        duration=LINEAR_DURATION,
-        output_interval=LINEAR_OUTPUT_INTERVALS,
+def _linear_case(
+    *,
+    nx: int,
+    ny: int,
+    dt: float,
+    duration: float,
+    output_interval: int,
+) -> dict[str, np.ndarray]:
+    """Run the Gaussian-injection linear diffusion/trapping case."""
+    return run_case(
+        nx=nx,
+        ny=ny,
+        dt=dt,
+        duration=duration,
+        output_interval=output_interval,
         diffusion=DIFFUSION,
         lifetime=None,
         recombination=None,
@@ -452,6 +487,17 @@ def simulate_all() -> dict[str, np.ndarray]:
         initial_density=XQP_PEAK,
         kappa=TRAP_COEFFICIENT,
         nonlinear_iterations=1,
+    )
+
+
+def simulate_all() -> dict[str, np.ndarray]:
+    """Run both quasiparticle transient cases and return stored arrays."""
+    linear = _linear_case(
+        nx=26,
+        ny=40,
+        dt=LINEAR_DT,
+        duration=LINEAR_DURATION,
+        output_interval=LINEAR_OUTPUT_INTERVALS,
     )
     nonlinear = run_case(
         nx=10,
@@ -461,24 +507,100 @@ def simulate_all() -> dict[str, np.ndarray]:
         output_interval=NONLINEAR_OUTPUT_INTERVALS,
         diffusion=0.0,
         lifetime=1.0 / TRAPPING_RATE,
-        recombination=RECOMBINATION,
+        recombination=RECOMBINATION_COEFFICIENT,
         gaussian=False,
         initial_density=NONLINEAR_X0,
         kappa=0.0,
         nonlinear_iterations=50,
     )
+    refine_mesh = _linear_case(
+        nx=REFINE_MESH[0],
+        ny=REFINE_MESH[1],
+        dt=LINEAR_DT,
+        duration=REFINE_DURATION,
+        output_interval=LINEAR_OUTPUT_INTERVALS,
+    )
+    refine_time = _linear_case(
+        nx=26,
+        ny=40,
+        dt=REFINE_TIME_DT,
+        duration=REFINE_DURATION,
+        output_interval=2 * LINEAR_OUTPUT_INTERVALS,
+    )
+
+    def center(field: dict[str, np.ndarray], nx: int, ny: int) -> np.ndarray:
+        return field["density"].reshape(len(field["t"]), -1)[
+            :, (ny // 2) * (nx + 1) + nx // 2
+        ]
+
     return {
         "t_linear_ns": linear["t"] * 1e9,
         "linear_density": linear["density"].reshape(
             -1, int(linear["ny"]) + 1, int(linear["nx"]) + 1
         ),
+        "linear_center": center(linear, 26, 40),
         "linear_nx": linear["nx"],
         "linear_ny": linear["ny"],
         "t_nonlinear_ns": nonlinear["t"] * 1e9,
         "nonlinear_density": nonlinear["density"].mean(axis=1),
         "nonlinear_nx": nonlinear["nx"],
         "nonlinear_ny": nonlinear["ny"],
+        "t_refine_mesh_ns": refine_mesh["t"] * 1e9,
+        "refine_mesh_center": center(refine_mesh, *REFINE_MESH),
+        "t_refine_time_ns": refine_time["t"] * 1e9,
+        "refine_time_center": center(refine_time, 26, 40),
+        "pad_length": np.array(PAD_LENGTH),
+        "pad_width": np.array(PAD_WIDTH),
+        "diffusion": np.array(DIFFUSION),
+        "trapping_rate": np.array(TRAPPING_RATE),
+        "trapping_velocity": np.array(TRAP_COEFFICIENT),
+        "gauss_sigma": np.array(GAUSS_SIGMA),
+        "xqp_peak": np.array(XQP_PEAK),
+        "linear_dt": np.array(LINEAR_DT),
+        "nonlinear_dt": np.array(NONLINEAR_DT),
+        "nonlinear_x0": np.array(NONLINEAR_X0),
+        "recombination_coefficient": np.array(RECOMBINATION_COEFFICIENT),
+        "elmer_version": np.array(linear["elmer_version"]),
     }
+
+
+def validate_saved_results(saved: dict[str, np.ndarray]) -> None:
+    """Check that the stored archive matches the current geometry and parameters."""
+    expected = {
+        "pad_length": PAD_LENGTH,
+        "pad_width": PAD_WIDTH,
+        "diffusion": DIFFUSION,
+        "trapping_rate": TRAPPING_RATE,
+        "trapping_velocity": TRAP_COEFFICIENT,
+        "gauss_sigma": GAUSS_SIGMA,
+        "xqp_peak": XQP_PEAK,
+        "linear_dt": LINEAR_DT,
+        "nonlinear_dt": NONLINEAR_DT,
+        "nonlinear_x0": NONLINEAR_X0,
+        "recombination_coefficient": RECOMBINATION_COEFFICIENT,
+        "linear_nx": 26,
+        "linear_ny": 40,
+        "nonlinear_nx": 10,
+        "nonlinear_ny": 10,
+    }
+    missing = [key for key in expected if key not in saved]
+    if missing:
+        raise RuntimeError(
+            "Saved results are missing metadata: "
+            + ", ".join(missing)
+            + ". Rerun with QPDK_RUN_QPDIFF_SOLVE=1."
+        )
+    mismatched = [
+        key
+        for key, value in expected.items()
+        if not np.isclose(float(saved[key]), float(value), rtol=1e-12, atol=0.0)
+    ]
+    if mismatched:
+        raise RuntimeError(
+            "Saved results do not match the current notebook parameters: "
+            + ", ".join(mismatched)
+            + ". Rerun with QPDK_RUN_QPDIFF_SOLVE=1."
+        )
 
 
 if RUN_SOLVE:
@@ -488,8 +610,10 @@ if RUN_SOLVE:
     np.savez(RESULTS_PATH, **results)
     print(f"Saved Elmer results to {RESULTS_PATH.relative_to(REPO_ROOT)}")
 else:
-    results = dict(np.load(RESULTS_PATH, allow_pickle=True))
+    results = dict(np.load(RESULTS_PATH))
+    validate_saved_results(results)
     print(f"Loaded saved Elmer results from {RESULTS_PATH.relative_to(REPO_ROOT)}")
+    print(f"Stored Elmer version: {results['elmer_version']}")
 
 
 # %% [markdown]
@@ -565,9 +689,7 @@ t_linear = results["t_linear_ns"] * 1e-9
 linear_density = results["linear_density"]
 nx = int(results["linear_nx"])
 ny = int(results["linear_ny"])
-linear_center = linear_density.reshape(len(t_linear), -1)[
-    :, (ny // 2) * (nx + 1) + nx // 2
-]
+linear_center = np.asarray(results["linear_center"])
 linear_analytic = analytic_center(
     t_linear,
     length=PAD_LENGTH,
@@ -588,10 +710,48 @@ print(
     f"Maximum relative error after t = 5 us: {np.max(np.abs(relative_error[t_linear > 5e-6])):.2%}"
 )
 
+refine_mesh_t = results["t_refine_mesh_ns"] * 1e-9
+refine_mesh_center = np.asarray(results["refine_mesh_center"])
+refine_mesh_analytic = analytic_center(
+    refine_mesh_t,
+    length=PAD_LENGTH,
+    width=PAD_WIDTH,
+    sigma=GAUSS_SIGMA,
+    diffusion=DIFFUSION,
+    kappa=TRAP_COEFFICIENT,
+    peak=XQP_PEAK,
+)
+refine_time_t = results["t_refine_time_ns"] * 1e-9
+refine_time_center = np.asarray(results["refine_time_center"])
+refine_time_analytic = analytic_center(
+    refine_time_t,
+    length=PAD_LENGTH,
+    width=PAD_WIDTH,
+    sigma=GAUSS_SIGMA,
+    diffusion=DIFFUSION,
+    kappa=TRAP_COEFFICIENT,
+    peak=XQP_PEAK,
+)
+print("Refinement checks at the pad centre:")
+print(
+    f"  mesh 26 x 40, dt = {LINEAR_DT * 1e9:.0f} ns: max error after 5 us = "
+    f"{np.max(np.abs(relative_error[t_linear > 5e-6])):.3%}"
+)
+print(
+    f"  mesh {REFINE_MESH[0]} x {REFINE_MESH[1]}, dt = {LINEAR_DT * 1e9:.0f} ns: max error after 5 us = "
+    f"{np.max(np.abs(refine_mesh_center / refine_mesh_analytic - 1.0)[refine_mesh_t > 5e-6]):.3%}"
+)
+print(
+    f"  mesh 26 x 40, dt = {REFINE_TIME_DT * 1e9:.0f} ns: max error after 5 us = "
+    f"{np.max(np.abs(refine_time_center / refine_time_analytic - 1.0)[refine_time_t > 5e-6]):.3%}"
+)
+
 # %% [markdown]
 # The centre density decays from the initial peak to about 1 % of its value after
-# 60 µs. It matches the analytic Robin eigenmode series to better than 0.1 % once
-# the initial narrow Gaussian has relaxed. The spatial maps below show the
+# 60 µs. The pointwise centre value matches the analytic Robin eigenmode series to
+# better than 0.1 % once the initial narrow Gaussian has relaxed. Refining the
+# mesh to 40 x 64 elements changes the pointwise error to about 0.13 %, while
+# halving the time step reduces it to 0.02 %. The spatial maps below show the
 # broadening and boundary loss of the injected cloud.
 # %% tags=["hide-input"]
 x_um = (np.arange(nx + 1) * (PAD_LENGTH / nx)) * 1e6
@@ -603,7 +763,8 @@ for axis, index in zip(axes.flat, snapshot_indices, strict=True):
         x_um,
         y_um,
         linear_density[index],
-        shading="nearest",
+        shading="gouraud",
+        rasterized=True,
         norm=matplotlib.colors.LogNorm(
             vmin=max(1e-9, linear_density[index].max() * 1e-3),
             vmax=linear_density[index].max(),
@@ -642,6 +803,7 @@ axis.set_xlim(0, LINEAR_DURATION * 1e6)
 axis.legend()
 plt.show()
 
+
 # %% [markdown]
 # ## Uniform nonlinear recombination
 #
@@ -655,28 +817,55 @@ plt.show()
 #
 # The high initial density $x_0=10^{-2}$ is chosen to make recombination
 # comparable to trapping; the default peak in the diffusion case above is much
-# smaller and in the linear regime.
+# smaller and in the linear regime. The error against the continuous logistic
+# curve is dominated by BDF1 time discretization; the comparison against the
+# discrete BDF1 recurrence isolates the nonlinear solver.
 # %% tags=["hide-input"]
+def logistic_bdf1(
+    times: np.ndarray, x0: float, s: float, r: float, dt: float
+) -> np.ndarray:
+    """Return the BDF1 discrete solution of dx/dt = -s x - r x^2."""
+    targets = np.rint(times / dt).astype(int)
+    values = []
+    n_val = x0
+    target_index = 0
+    for step in range(1, int(targets[-1]) + 1):
+        b = 1.0 + s * dt
+        n_val = (-b + np.sqrt(b * b + 4.0 * r * dt * n_val)) / (2.0 * r * dt)
+        if step == targets[target_index]:
+            values.append(n_val)
+            target_index += 1
+            if target_index == len(targets):
+                break
+    return np.asarray(values)
+
+
 t_nonlinear = results["t_nonlinear_ns"] * 1e-9
 nonlinear_density = results["nonlinear_density"]
 s_trap = TRAPPING_RATE
-r_rec = RECOMBINATION
+r_rec = RECOMBINATION_COEFFICIENT
 x0 = NONLINEAR_X0
 nonlinear_analytic = (
     x0
     * np.exp(-s_trap * t_nonlinear)
     / (1.0 + (r_rec * x0 / s_trap) * (1.0 - np.exp(-s_trap * t_nonlinear)))
 )
+nonlinear_bdf1 = logistic_bdf1(t_nonlinear, x0, s_trap, r_rec, NONLINEAR_DT)
 linear_reference = x0 * np.exp(-s_trap * t_nonlinear)
-print(f"{'t (us)':>8} {'Elmer x_qp':>14} {'logistic':>14} {'linear':>14}")
+print(f"{'t (us)':>8} {'Elmer x_qp':>14} {'logistic':>14} {'BDF1':>14} {'linear':>14}")
 for idx in range(0, len(t_nonlinear), max(1, len(t_nonlinear) // 6)):
     print(
         f"{t_nonlinear[idx] * 1e6:8.2f} {nonlinear_density[idx]:14.6e} "
-        f"{nonlinear_analytic[idx]:14.6e} {linear_reference[idx]:14.6e}"
+        f"{nonlinear_analytic[idx]:14.6e} {nonlinear_bdf1[idx]:14.6e} "
+        f"{linear_reference[idx]:14.6e}"
     )
 print(
-    "Maximum nonlinear relative error: "
+    "Maximum nonlinear error against continuous logistic: "
     f"{np.max(np.abs(nonlinear_density / nonlinear_analytic - 1.0)):.2%}"
+)
+print(
+    "Maximum nonlinear error against BDF1 discrete solution: "
+    f"{np.max(np.abs(nonlinear_density / nonlinear_bdf1 - 1.0)):.2e}"
 )
 
 fig, axis = plt.subplots(figsize=(6.6, 4.2), layout="constrained")
@@ -718,13 +907,15 @@ plt.show()
 # does not resolve the energy distribution, phonon coupling, gap suppression, or
 # the Josephson junction tunneling rate. The Robin trapping coefficient is
 # obtained by matching the uniform-mode trapping rate $s$ to a perimeter sink,
-# $\kappa=sA/P$, so it represents a uniformly distributed perimeter trap rather
+# $\kappa=sA/P$, so it represents a uniformly distributed perimeter sink rather
 # than a specific vortex or normal-metal trap geometry. The nonlinear case is a
-# numerical check at a high illustrative density; the diffusion case uses the
-# measured aluminium diffusion constant and phonon-injection scale from
-# [Wang et al. (2014)](https://doi.org/10.1038/ncomms6836),
-# [Zgirski et al. (2020)](https://doi.org/10.1103/PhysRevApplied.14.044024),
-# and [Yelton et al. (2024)](https://arxiv.org/abs/2402.15471).
+# numerical check at a high illustrative density. The diffusion case uses the
+# aluminium film diffusion constant and recombination coefficient from
+# [Wang et al. (2014)](https://doi.org/10.1038/ncomms6836), and the trapping
+# rate and injection peak from
+# [Yelton et al. (2024)](https://arxiv.org/abs/2402.15471). Zgirski et al.
+# (2020) measured a larger $D$ in an aluminium nanowire; this notebook uses the
+# film value, so the diffusion coefficient remains a material-dependent input.
 #
 # ## References
 #
