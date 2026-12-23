@@ -50,16 +50,17 @@ import math
 from pathlib import Path
 
 import gdsfactory as gf
-import klayout.db as kdb
 from _experiment import (
     Geometry,
     Recipe,
     Settings,
     add_region_polygons,
+    box_region,
     component_region,
     run_cli,
 )
 from _readout import select_metal
+from gdsfactory._gdsf import kernel
 
 from qpdk.cells import gatemon, gatemon_coupler
 from qpdk.tech import LAYER, _resolve_cross_section, get_etch_section
@@ -122,7 +123,7 @@ def _inward(port: gf.Port, distance: float) -> tuple[float, float]:
     )
 
 
-def _open_end(port: gf.Port, length: float, span: float) -> kdb.Region:
+def _open_end(port: gf.Port, length: float, span: float) -> kernel.Region:
     """Etch an open-circuit gap of ``length`` just beyond a CPW end."""
     cap = gf.Component()
     ref = cap.add_ref(
@@ -155,7 +156,7 @@ def geometry(point: dict[str, float], settings: Settings, _processes: int) -> Ge
     component = gf.Component()
     dbu = component.kcl.dbu
     bounds = assembly.dbbox()
-    box = kdb.Box(
+    box = (
         round((bounds.left - GROUND_MARGIN) / dbu),
         round((bounds.bottom - GROUND_MARGIN) / dbu),
         round((bounds.right + GROUND_MARGIN) / dbu),
@@ -165,7 +166,7 @@ def geometry(point: dict[str, float], settings: Settings, _processes: int) -> Ge
     for port in (readout.ports["o1"], readout.ports["o2"], device.ports["gate"]):
         etch |= _open_end(port, cpw_gap, span)
     metal = (
-        (kdb.Region(box) - etch) | component_region(assembly, LAYER.M1_DRAW)
+        (box_region(*box) - etch) | component_region(assembly, LAYER.M1_DRAW)
     ).merged()
 
     gate = device.ports["gate"]
@@ -192,9 +193,7 @@ def geometry(point: dict[str, float], settings: Settings, _processes: int) -> Ge
     electrodes = {
         name: select_metal(metal, port, dbu) for name, port in terminal_ports.items()
     }
-    ground = metal.interacting(
-        kdb.Region(kdb.Box(box.left, box.bottom, box.left + 2, box.bottom + 2))
-    )
+    ground = metal.interacting(box_region(box[0], box[1], box[0] + 2, box[1] + 2))
     names = list(electrodes)
     for i, name in enumerate(names):
         if not (electrodes[name] & ground).is_empty():
@@ -210,10 +209,10 @@ def geometry(point: dict[str, float], settings: Settings, _processes: int) -> Ge
     return Geometry(
         component=component,
         bounds=(
-            box.left * dbu - pad,
-            box.bottom * dbu - pad,
-            box.right * dbu + pad,
-            box.top * dbu + pad,
+            box[0] * dbu - pad,
+            box[1] * dbu - pad,
+            box[2] * dbu + pad,
+            box[3] * dbu + pad,
         ),
         terminal_ports={name: name for name in TERMINALS},
     )

@@ -7,8 +7,6 @@ hosted DRC and is stripped before tapeout.
 
 from __future__ import annotations
 
-from typing import Any
-
 import gdsfactory as gf
 from gdsfactory.typings import LayerSpec
 
@@ -49,7 +47,9 @@ def _copy_layer(source: gf.Component, layer: tuple[int, int]) -> gf.Component:
     return result
 
 
-def reference_region(ref: Any, layer: LayerSpec = LAYER.M1_DRAW) -> Any:
+def reference_region(
+    ref: gf.Instance, layer: LayerSpec = LAYER.M1_DRAW
+) -> gf.Component:
     """Return the polygons of a reference on ``layer`` in the parent frame.
 
     Args:
@@ -57,23 +57,10 @@ def reference_region(ref: Any, layer: LayerSpec = LAYER.M1_DRAW) -> Any:
         layer: GDS layer to read.
 
     Returns:
-        A KLayout region holding the reference's shapes on that layer.
+        A flat component holding the reference's merged shapes on that layer.
     """
-    import klayout.db as kdb  # ruff: ignore[import-outside-top-level]
-
     layer_tuple = _resolve_layer(layer)
-    component = ref.to_component()
-    dbu = float(component.kcl.dbu)
-    region = kdb.Region()
-    for polygon in _layer_polygons(component, layer_tuple):
-        points = [
-            kdb.Point(round(float(x) / dbu), round(float(y) / dbu)) for x, y in polygon
-        ]
-        if len(points) > 1 and points[0] == points[-1]:
-            points.pop()
-        if len(points) >= 3:
-            region.insert(kdb.Polygon(points))
-    return region.merged()
+    return gf.merge(_copy_layer(ref.to_component(), layer_tuple), layer=layer_tuple)
 
 
 def mark_coupling_regions(

@@ -81,17 +81,18 @@ from itertools import pairwise
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
-import klayout.db as kdb
 import typer
 from _experiment import (
     Geometry,
     Recipe,
     Settings,
+    box_region,
     component_region,
     generate,
     run_cli,
     stack_geometry,
 )
+from gdsfactory._gdsf import kernel
 
 from qpdk import PDK, logger
 from qpdk.cells import drum_lc_resonator, meander_inductor
@@ -159,27 +160,25 @@ def terminal_weights(n_turns: int = N_TURNS, segments: int = SEGMENTS) -> list[f
     return [1.0, 0.0, 0.0, *segment_weights(n_turns, segments)]
 
 
-def _box(x0: float, y0: float, x1: float, y1: float, dbu: float) -> kdb.Region:
+def _box(x0: float, y0: float, x1: float, y1: float, dbu: float) -> kernel.Region:
     """Return a box region from µm coordinates."""
-    return kdb.Region(
-        kdb.Box(
-            round(min(x0, x1) / dbu),
-            round(min(y0, y1) / dbu),
-            round(max(x0, x1) / dbu),
-            round(max(y0, y1) / dbu),
-        )
+    return box_region(
+        round(min(x0, x1) / dbu),
+        round(min(y0, y1) / dbu),
+        round(max(x0, x1) / dbu),
+        round(max(y0, y1) / dbu),
     )
 
 
-def _pick(metal: kdb.Region, x: float, y: float, dbu: float, name: str) -> kdb.Region:
+def _pick(
+    metal: kernel.Region, x: float, y: float, dbu: float, name: str
+) -> kernel.Region:
     """Select the single polygon under a point."""
-    probe = kdb.Region(
-        kdb.Box(
-            round(x / dbu) - 2,
-            round(y / dbu) - 2,
-            round(x / dbu) + 2,
-            round(y / dbu) + 2,
-        )
+    probe = box_region(
+        round(x / dbu) - 2,
+        round(y / dbu) - 2,
+        round(x / dbu) + 2,
+        round(y / dbu) + 2,
     )
     selected = metal.interacting(probe)
     if selected.count() != 1:
@@ -234,7 +233,7 @@ def layout(point: dict[str, float]) -> dict[str, Any]:
 
     # Slits: ground lead, node end of the last run, and block boundaries
     reach = (pitch - w) / 2  # half the space between runs
-    cuts = kdb.Region()
+    cuts = kernel.Region()
     cuts += _box(
         left - 5.0 - CUT / 2,
         run_y[0] - reach,
@@ -293,16 +292,11 @@ def layout(point: dict[str, float]) -> dict[str, Any]:
     membrane = component_region(cell, LAYER.VG_TOP)
     if membrane.count() != 1:
         raise ValueError("Expected one drum membrane")
-    disc = membrane.bbox().to_dtype(dbu)
+    disc = membrane.bbox()
     # The membrane must cover the bottom electrode, which belongs to node
-    centre = kdb.Region(
-        kdb.Box(
-            round(disc.center().x / dbu),
-            round(disc.center().y / dbu),
-            round(disc.center().x / dbu) + 1,
-            round(disc.center().y / dbu) + 1,
-        )
-    )
+    centre_x = round((disc.left + disc.right) / 2)
+    centre_y = round((disc.bottom + disc.top) / 2)
+    centre = box_region(centre_x, centre_y, centre_x + 1, centre_y + 1)
     if electrodes["node"].interacting(centre).is_empty():
         raise ValueError("The drum electrode is not part of node")
     return {
@@ -313,7 +307,12 @@ def layout(point: dict[str, float]) -> dict[str, Any]:
             **{n: electrodes[n] for n in names if n.startswith("meander_")},
             "ground": ground,
         },
-        "membrane_box": (disc.left, disc.bottom, disc.right, disc.top),
+        "membrane_box": (
+            disc.left * dbu,
+            disc.bottom * dbu,
+            disc.right * dbu,
+            disc.top * dbu,
+        ),
         "cuts": cuts,
         "dbu": dbu,
     }

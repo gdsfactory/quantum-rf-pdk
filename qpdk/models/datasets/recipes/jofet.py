@@ -62,17 +62,18 @@ from typing import Annotated, Any
 
 import gdsfactory as gf
 import jax.numpy as jnp
-import klayout.db as kdb
 import typer
 from _experiment import (
     Geometry,
     Recipe,
     Settings,
+    box_region,
     component_region,
     generate,
     run_cli,
     stack_geometry,
 )
+from gdsfactory._gdsf import kernel
 
 from qpdk import PDK, logger
 from qpdk.cells import jofet, jofet_gate_access
@@ -107,7 +108,13 @@ def _levels() -> dict[str, tuple[float, float]]:
     }
 
 
-def layout(point: dict[str, float | str]) -> dict[str, kdb.Region]:
+def _x_center(polygon: kernel.Polygon) -> int:
+    """Return twice the x centre of a polygon in database units."""
+    box = polygon.bounding_box()
+    return box.left + box.right
+
+
+def layout(point: dict[str, float | str]) -> dict[str, kernel.Region]:
     """Build the cell and return its contact, gate, stem and channel regions.
 
     Returns:
@@ -132,8 +139,8 @@ def layout(point: dict[str, float | str]) -> dict[str, kdb.Region]:
     if contacts.count() != 2:
         raise ValueError("Expected separate source and drain contacts")
     d, s = (
-        kdb.Region(polygon)
-        for polygon in sorted(contacts.each(), key=lambda p: -p.bbox().center().x)
+        kernel.Region([polygon])
+        for polygon in sorted(contacts.each(), key=lambda p: -_x_center(p))
     )
     gate = component_region(cell, LAYER.TOP_GATE)
     levels = _levels()
@@ -146,12 +153,19 @@ def layout(point: dict[str, float | str]) -> dict[str, kdb.Region]:
     return {"d": d, "s": s, "gate": gate, "stem": stem, "sheet": sheet}
 
 
-def _plate(regions: dict[str, kdb.Region], dbu: float) -> kdb.Region:
+def _plate(regions: dict[str, kernel.Region], dbu: float) -> kernel.Region:
     """Return the back-gate plate covering every region plus PLATE_MARGIN."""
-    box = kdb.Region()
+    box = kernel.Region()
     for region in regions.values():
         box += region
-    return kdb.Region(box.bbox().enlarged(round(PLATE_MARGIN / dbu)))
+    bounds = box.bbox()
+    margin = round(PLATE_MARGIN / dbu)
+    return box_region(
+        bounds.left - margin,
+        bounds.bottom - margin,
+        bounds.right + margin,
+        bounds.top + margin,
+    )
 
 
 def _with_joined(

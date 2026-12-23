@@ -949,10 +949,10 @@ def _add_transformed_ports(
 def transform_component(component: gf.Component, transform: object) -> gf.Component:
     """Return a transformed copy of a component, preserving ports and hierarchy.
 
-    KLayout applies magnification, then reflection about the x axis, then
-    counter-clockwise rotation, then displacement. Accepts a v10 transform with
-    ``angle`` and ``disp`` such as :func:`gf.kdb.DTrans`, or a ``(dx, dy)`` or
-    ``(magnification, angle, mirror, dx, dy)`` tuple.
+    The transform applies magnification, then reflection about the x axis,
+    then counter-clockwise rotation, then displacement. Accepts a transform
+    with ``angle`` and ``disp`` such as an instance's ``dtrans``, or a
+    ``(dx, dy)`` or ``(magnification, angle, mirror, dx, dy)`` tuple.
 
     Args:
         component: The component to transform.

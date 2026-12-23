@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Any
 
 import gdsfactory as gf
-import klayout.db as kdb
+from gdsfactory._gdsf import kernel
 
 from qpdk.cells import (
     double_pad_transmon_with_bbox,
@@ -55,20 +55,25 @@ def _layer(layer: gf.typings.LayerSpec) -> tuple[int, int]:
     return LAYER.get_layer_tuple(layer)
 
 
-def _layer_region(component: gf.Component, layer: tuple[int, int]) -> kdb.Region:
-    """Return a flattened component layer as a merged KLayout region."""
+def _box_region(x0: int, y0: int, x1: int, y1: int) -> kernel.Region:
+    """Return a box region from database-unit bounds."""
+    x0, x1 = sorted((x0, x1))
+    y0, y1 = sorted((y0, y1))
+    return kernel.Region([kernel.Polygon([(x0, y0), (x1, y0), (x1, y1), (x0, y1)])])
+
+
+def _layer_region(component: gf.Component, layer: tuple[int, int]) -> kernel.Region:
+    """Return a flattened component layer as a merged kernel region."""
     dbu = float(component.kcl.dbu)
-    region = kdb.Region()
+    region = kernel.Region()
     polygons = component.get_polygons(merge=False, by="tuple", layers=[layer]).get(
         layer, []
     )
     for polygon in polygons:
-        points = [
-            kdb.Point(round(float(x) / dbu), round(float(y) / dbu)) for x, y in polygon
-        ]
+        points = [(round(float(x) / dbu), round(float(y) / dbu)) for x, y in polygon]
         if len(points) > 1 and points[0] == points[-1]:
             points.pop()
-        region.insert(kdb.Polygon(points))
+        region.insert(kernel.Polygon(points))
     return region.merged()
 
 
@@ -183,20 +188,22 @@ def build_sim() -> tuple[Any, float]:
     metal = _layer_region(etched, FEM_LAYERS["SUPERCONDUCTOR"])
     assert len(metal) == 4, "expected grounded readout, feed, and two qubit pads"
     (xmin, _), (_, ymax) = layout.dbbox_bounds(None)
-    ground = kdb.Point(
-        round((xmin + 5.0) / etched.kcl.dbu),
-        round((ymax - 5.0) / etched.kcl.dbu),
+    dbu = etched.kcl.dbu
+    ground = (
+        round((xmin + 5.0) / dbu),
+        round((ymax - 5.0) / dbu),
     )
-    readout = kdb.Point(*(round(v / etched.kcl.dbu) for v in layout.ports["o1"].center))
-    assert any(polygon.inside(ground) and polygon.inside(readout) for polygon in metal)
+    readout = tuple(round(v / dbu) for v in layout.ports["o1"].center)
+    assert any(
+        polygon.contains(ground) and polygon.contains(readout)
+        for polygon in metal.each()
+    )
     _rotate_port(etched, "junction", 90.0)
-    junction_sheet = kdb.Region(
-        kdb.DBox(
-            -JUNCTION_PORT_WIDTH / 2,
-            -JUNCTION_PORT_LENGTH / 2,
-            JUNCTION_PORT_WIDTH / 2,
-            JUNCTION_PORT_LENGTH / 2,
-        ).to_itype(etched.kcl.dbu)
+    junction_sheet = _box_region(
+        round((-JUNCTION_PORT_WIDTH / 2) / dbu),
+        round((-JUNCTION_PORT_LENGTH / 2) / dbu),
+        round((JUNCTION_PORT_WIDTH / 2) / dbu),
+        round((JUNCTION_PORT_LENGTH / 2) / dbu),
     )
     assert (junction_sheet & metal).is_empty(), "junction sheet overlaps pad metal"
     assert len(metal.interacting(junction_sheet.sized(1))) == 2, (

@@ -19,7 +19,6 @@ from qpdk.tech import (
 )
 
 if TYPE_CHECKING:
-    from gdsfactory.kdb import DPoint
     from gdsfactory.typings import Position
 
 
@@ -27,7 +26,7 @@ class PortConfig(TypedDict, total=False):
     """Keyword arguments for :meth:`gdsfactory.Component.add_port`."""
 
     name: str
-    center: Position | DPoint
+    center: Position
     width: float
     orientation: float
     layer: LayerSpec
@@ -174,8 +173,8 @@ def _add_transformed_ports(
 def transform_component(component: Component, transform: object) -> Component:
     """Return a transformed copy of a component, preserving ports and hierarchy.
 
-    Accepts a v10 transform with ``angle`` and ``disp`` such as
-    :func:`gf.kdb.DTrans`, or a ``(dx, dy)`` or
+    Accepts a transform with ``angle`` and ``disp`` such as an instance's
+    ``dtrans``, or a ``(dx, dy)`` or
     ``(magnification, angle, mirror, dx, dy)`` tuple.
 
     Args:
@@ -474,7 +473,7 @@ def apply_additive_metals(component: Component) -> Component:
     Removes additive metal layers from etch layers, leading to a negative mask.
     This is applied to every metal level in :data:`METAL_LAYER_PAIRS`.
 
-    TODO: Implement without flattening. Maybe with a KLayout dataprep script?
+    TODO: Implement without flattening via gdsfactory boolean operations.
 
     Args:
         component: The component to apply additive metals to.

@@ -10,12 +10,19 @@ installed.
 from __future__ import annotations
 
 import importlib
+import math
 from collections.abc import Collection
 from typing import Any, Literal
 
 import gdsfactory as gf
+from gdsfactory._gdsf import kernel
 
-from qpdk.tech import LAYER, _resolve_layer, material_properties
+from qpdk.tech import (
+    LAYER,
+    NON_METADATA_LAYER_NAMES,
+    _resolve_layer,
+    material_properties,
+)
 
 __all__ = [
     "FEM_LAYERS",
@@ -32,37 +39,6 @@ __all__ = [
 ]
 
 FEM_LAYERS = {"SUBSTRATE": (91, 0), "SUPERCONDUCTOR": (92, 0), "VACUUM": (93, 0)}
-
-
-_NON_METADATA_LAYER_NAMES = (
-    "M1_DRAW",
-    "M1_ETCH",
-    "M2_DRAW",
-    "M2_ETCH",
-    "MB_DRAW",
-    "MB_ETCH",
-    "MB2_DRAW",
-    "MB2_ETCH",
-    "AB_DRAW",
-    "AB_VIA",
-    "VG_TOP",
-    "VG_SAC",
-    "JJ_AREA",
-    "JJ_PATCH",
-    "CNT_CONTACT",
-    "TOP_GATE",
-    "HBN",
-    "CNT",
-    "GRAPHENE",
-    "GRAPHENE_CONTACT",
-    "IND",
-    "TSV",
-    "TSV2",
-    "DICE",
-    "ALN_TOP",
-    "ALN_BOT",
-    "NbTiN",
-)
 
 
 def _layer_tuple(layer: Any) -> tuple[int, int]:
@@ -90,17 +66,38 @@ def _layer_polygons(
 def _layer_component(component: gf.Component, layer: tuple[int, int]) -> gf.Component:
     """Return a flat component holding one layer's polygons."""
     result = gf.Component()
-    for polygon in _layer_polygons(component, layer):
-        result.add_polygon(_open_ring(polygon), layer=layer)
+    _add_polygons(result, layer, _layer_polygons(component, layer))
     return result
+
+
+def _walks_region(polygons: list[Any], dbu: float) -> kernel.Region:
+    """Return a kernel region from gdsfactory polygon walks, preserving holes."""
+    contours = []
+    for polygon in polygons:
+        points = [
+            (round(float(x) / dbu), round(float(y) / dbu))
+            for x, y in _open_ring(polygon)
+        ]
+        if len(points) >= 3:
+            contours.append(kernel.Contour(points))
+    if not contours:
+        return kernel.Region()
+    return kernel.Region.from_walks(contours, kernel.FillRule.NonZero).merged()
 
 
 def _add_polygons(
     target: gf.Component, layer: tuple[int, int], polygons: list[Any]
 ) -> None:
-    """Add open-ring copies of polygons to one layer of a component."""
-    for polygon in polygons:
-        target.add_polygon(_open_ring(polygon), layer=layer)
+    """Add polygon walks to one layer of a component, preserving holes."""
+    dbu = _dbu(target)
+    for polygon in _walks_region(polygons, dbu).each():
+        target.add_polygon(
+            [(x * dbu, y * dbu) for x, y in polygon.outer.points()],
+            layer=layer,
+            holes=[
+                [(x * dbu, y * dbu) for x, y in hole.points()] for hole in polygon.holes
+            ],
+        )
 
 
 def _subtractive_conductor(
@@ -142,7 +139,7 @@ def _reject_unsupported_layers(
     """
     unsupported = {
         _layer_tuple(getattr(LAYER, name)): name
-        for name in _NON_METADATA_LAYER_NAMES
+        for name in NON_METADATA_LAYER_NAMES
         if _layer_tuple(getattr(LAYER, name)) not in supported
     }
     polygons = component.get_polygons(merge=False, by="tuple")
@@ -224,21 +221,22 @@ def _dbu(regions: gf.Component) -> float:
     return float(regions.kcl.dbu)
 
 
-def _conductor_region(regions: gf.Component) -> Any:
-    """Return the merged positive conductor as a KLayout region."""
-    import klayout.db as kdb
+def _to_dbu(value: float, dbu: float) -> int:
+    """Round a micron length to database units, ties away from zero."""
+    return math.floor(abs(value) / dbu + 0.5) * (1 if value >= 0 else -1)
 
+
+def _box_region(x0: int, y0: int, x1: int, y1: int) -> kernel.Region:
+    """Return a box region from database-unit bounds."""
+    x0, x1 = sorted((x0, x1))
+    y0, y1 = sorted((y0, y1))
+    return kernel.Region([kernel.Polygon([(x0, y0), (x1, y0), (x1, y1), (x0, y1)])])
+
+
+def _conductor_region(regions: gf.Component) -> kernel.Region:
+    """Return the merged positive conductor as a gdsfactory kernel region."""
     layer = _layer_tuple(FEM_LAYERS["SUPERCONDUCTOR"])
-    dbu = _dbu(regions)
-    region = kdb.Region()
-    for polygon in _layer_polygons(regions, layer):
-        points = [
-            kdb.Point(round(float(x) / dbu), round(float(y) / dbu))
-            for x, y in _open_ring(polygon)
-        ]
-        if len(points) >= 3:
-            region.insert(kdb.Polygon(points))
-    return region.merged()
+    return _walks_region(_layer_polygons(regions, layer), _dbu(regions))
 
 
 def _along_x(orientation: float) -> bool:
@@ -266,8 +264,6 @@ def _check_sheet(
     length: float,
 ) -> str | None:
     """Return why a lumped port sheet given explicitly is invalid, if it is."""
-    import klayout.db as kdb
-
     if reason := _off_axis(port, orientation):
         return reason
     half_length, half_width = length / 2, width / 2
@@ -276,29 +272,34 @@ def _check_sheet(
         half_length, half_width = half_width, half_length
     x, y = center
     dbu = _dbu(regions)
-    box = kdb.DBox(
-        x - half_length, y - half_width, x + half_length, y + half_width
-    ).to_itype(dbu)
+    left = _to_dbu(x - half_length, dbu)
+    bottom = _to_dbu(y - half_width, dbu)
+    right = _to_dbu(x + half_length, dbu)
+    top = _to_dbu(y + half_width, dbu)
     metal = _conductor_region(regions)
     # An odd-dbu gap leaves one end of the sheet one dbu onto a pad.
-    core = box.enlarged(kdb.Vector(-1, 0) if along_x else kdb.Vector(0, -1))
-    if not (kdb.Region(core) & metal).is_empty():
+    core = (
+        _box_region(left + 1, bottom, right - 1, top)
+        if along_x
+        else _box_region(left, bottom + 1, right, top - 1)
+    )
+    if not (core & metal).is_empty():
         return (
             f"lumped port {port!r} sheet ({length} µm long) overlaps conductor, "
             "so the mesh loses PEC coverage under it"
         )
     if along_x:
         ends = (
-            kdb.Box(box.left, box.bottom, box.left + 1, box.top),
-            kdb.Box(box.right - 1, box.bottom, box.right, box.top),
+            _box_region(left, bottom, left + 1, top),
+            _box_region(right - 1, bottom, right, top),
         )
     else:
         ends = (
-            kdb.Box(box.left, box.bottom, box.right, box.bottom + 1),
-            kdb.Box(box.left, box.top - 1, box.right, box.top),
+            _box_region(left, bottom, right, bottom + 1),
+            _box_region(left, top - 1, right, top),
         )
     # Touching counts as contact; metal a dbu beyond an end does not.
-    first, second = (metal.interacting(kdb.Region(end)) for end in ends)
+    first, second = (metal.interacting(end) for end in ends)
     if first.count() != 1 or second.count() != 1 or not (first & second).is_empty():
         return (
             f"lumped port {port!r} sheet ({length} µm long) does not run "
@@ -379,8 +380,6 @@ def align_junction_port(
             a different width, or the resulting sheet fails
             :func:`verify_lumped_port_sheet`.
     """
-    import klayout.db as kdb
-
     p = regions.ports[port]
     width = p.width if width is None else width
     if "lumped_port_length" in p.info:
@@ -404,11 +403,11 @@ def align_junction_port(
     metal = _conductor_region(regions)
     bounds = metal.bbox()
 
-    def _strip(lo: int, hi: int) -> Any:
+    def _strip(lo: int, hi: int) -> kernel.Region:
         """Return the conductor under a sheet-wide strip from ``lo`` to ``hi``."""
         if along_x:
-            return metal & kdb.Region(kdb.Box(lo, y - half_width, hi, y + half_width))
-        return metal & kdb.Region(kdb.Box(x - half_width, lo, x + half_width, hi))
+            return metal & _box_region(lo, y - half_width, hi, y + half_width)
+        return metal & _box_region(x - half_width, lo, x + half_width, hi)
 
     if along_x:
         below, above = _strip(bounds.left, x), _strip(x, bounds.right)

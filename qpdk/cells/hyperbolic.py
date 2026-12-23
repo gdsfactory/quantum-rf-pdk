@@ -257,10 +257,10 @@ def _unmerged_etch_polygons(
 ) -> list[list[tuple[float, float]]]:
     """Insert boolean intersection vertices from an unmerged clearance.
 
-    KLayout's subtraction keeps grid-rounded crossings between the metal
-    boundary and each clearance polygon even when those edges are interior
-    to the clearance union. The planar boolean merges the operands first and
-    drops them, which shifts the mask by a few square nanometres.
+    A planar boolean merges the operands first and drops grid-rounded
+    crossings between the metal boundary and each clearance polygon even when
+    those edges are interior to the clearance union, which shifts the mask by
+    a few square nanometres.
 
     Returns:
         Etch polygons as vertices with intersection points inserted.
@@ -621,7 +621,7 @@ def _reach(region: np.ndarray, origin: np.ndarray, direction: np.ndarray) -> flo
     exit_point = origin_s + best * ray
     exit_snapped = _snap_points(exit_point)
     length = float(np.linalg.norm(exit_snapped - origin_s))
-    # KLayout Edge.length() reports whole database units.
+    # Report whole database units.
     return round(length / _GRID) * _GRID
 
 

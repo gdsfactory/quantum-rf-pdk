@@ -8,14 +8,15 @@ capacitance twice. The flip-chip variant leaves its top electrode unbonded.
 from functools import partial
 
 import gdsfactory as gf
-import klayout.db as kdb
 from _experiment import (
     Geometry,
     Settings,
     add_region_polygons,
+    box_region,
     component_region,
     stack_geometry,
 )
+from gdsfactory._gdsf import kernel
 
 from qpdk.cells import (
     flipmon_with_bbox,
@@ -27,10 +28,10 @@ from qpdk.tech import LAYER
 TERMINALS = ("island_a", "island_b", "readout", "feedline")
 
 
-def select_metal(metal: kdb.Region, port: gf.Port, dbu: float) -> kdb.Region:
+def select_metal(metal: kernel.Region, port: gf.Port, dbu: float) -> kernel.Region:
     """Reject shorts and missing electrode mappings before spending solver time."""
     x, y = (round(value / dbu) for value in port.center)
-    selected = metal.interacting(kdb.Region(kdb.Box(x - 2, y - 2, x + 2, y + 2)))
+    selected = metal.interacting(box_region(x - 2, y - 2, x + 2, y + 2))
     if selected.count() != 1:
         raise ValueError(f"Port {port.name} does not select exactly one electrode")
     return selected
@@ -66,13 +67,13 @@ def geometry(
     component = gf.Component()
     dbu = component.kcl.dbu
     bounds = device.dbbox()
-    box = kdb.Box(
+    box = (
         round((bounds.left - 100) / dbu),
         round((bounds.bottom - 100) / dbu),
         round((bounds.right + 100) / dbu),
         round((bounds.top + 100) / dbu),
     )
-    footprint = kdb.Region(box)
+    footprint = box_region(*box)
     etch = component_region(device, LAYER.M1_ETCH)
     for name in ("coupling_o1", "coupling_o2"):
         port = device.ports[name]
@@ -104,9 +105,7 @@ def geometry(
         name: select_metal(metal, port, dbu)
         for name, port in zip(TERMINALS, ports, strict=True)
     }
-    ground = metal.interacting(
-        kdb.Region(kdb.Box(box.left, box.bottom, box.left + 2, box.bottom + 2))
-    )
+    ground = metal.interacting(box_region(box[0], box[1], box[0] + 2, box[1] + 2))
     names = list(electrodes)
     for i, name in enumerate(names):
         if not (electrodes[name] & ground).is_empty():
@@ -116,7 +115,7 @@ def geometry(
         for other in names[:i]:
             if not (electrodes[name] & electrodes[other]).is_empty():
                 raise ValueError(f"Electrodes {name} and {other} are shorted")
-    selected = kdb.Region()
+    selected = kernel.Region()
     for region in electrodes.values():
         selected |= region
     ground = metal - selected
@@ -163,10 +162,10 @@ def geometry(
     return Geometry(
         component=component,
         bounds=(
-            box.left * dbu - pad,
-            box.bottom * dbu - pad,
-            box.right * dbu + pad,
-            box.top * dbu + pad,
+            box[0] * dbu - pad,
+            box[1] * dbu - pad,
+            box[2] * dbu + pad,
+            box[3] * dbu + pad,
         ),
         terminal_ports={name: name for name in TERMINALS},
     )

@@ -31,7 +31,6 @@ An ideal-bond circuit uses ``junction_model(path, junction=("inner_pad",
 from pathlib import Path
 
 import gdsfactory as gf
-import klayout.db as kdb
 from _experiment import (
     Geometry,
     Recipe,
@@ -40,6 +39,7 @@ from _experiment import (
     run_cli,
     stack_geometry,
 )
+from gdsfactory._gdsf import kernel
 
 from qpdk.cells import flipmon_with_bbox
 from qpdk.tech import LAYER
@@ -73,8 +73,8 @@ def geometry(point: dict[str, float], settings: Settings, processes: int) -> Geo
     top = gf.Component()
     top.add_ref(device.extract([LAYER.M2_DRAW])).dmovex(point["alignment"])
     electrodes = {
-        "inner_pad": (kdb.Region(polygons[0]), 0.0, 0.2),
-        "outer_ring": (kdb.Region(polygons[1]), 0.0, 0.2),
+        "inner_pad": (kernel.Region([polygons[0]]), 0.0, 0.2),
+        "outer_ring": (kernel.Region([polygons[1]]), 0.0, 0.2),
         "top_pad": (component_region(top, LAYER.M2_DRAW), top_z, top_z + 0.2),
     }
     for name, z in [("bottom_ground", 0.0), ("top_ground", top_z)]:
