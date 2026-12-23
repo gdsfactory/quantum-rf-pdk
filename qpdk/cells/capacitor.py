@@ -17,11 +17,11 @@ from qpdk.cells._coupling import (
 from qpdk.cells.waveguides import (
     _add_etch_gap,
     _etch_bands,
-    _merge_layers_with_etch,
     bend_circular,
     straight,
 )
 from qpdk.tech import LAYER, _resolve_cross_section, _resolve_layer
+from qpdk.utils import merge_layers_with_etch
 
 
 def _shift_points(
@@ -178,7 +178,7 @@ def _interdigital_capacitor(
         ))
 
     component.flatten()
-    result = _merge_layers_with_etch(
+    result = merge_layers_with_etch(
         component=component,
         draw_layer=metal_layer,
         wg_layer=core_layer,
@@ -447,7 +447,7 @@ def plate_capacitor_single(
     port_orientation = port.orientation
 
     component.flatten()
-    result = _merge_layers_with_etch(
+    result = merge_layers_with_etch(
         component=component,
         draw_layer=metal,
         wg_layer=core_layer,

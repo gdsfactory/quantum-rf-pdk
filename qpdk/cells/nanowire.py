@@ -15,27 +15,9 @@ from qpdk.tech import (
     get_etch_section,
     validate_nanowire_layout,
 )
+from qpdk.utils import add_rect as _add_rect
 
 __all__ = ["nanowire_resonator"]
-
-
-def _add_rect(
-    component: gf.Component,
-    layer: LayerSpec,
-    *,
-    x_center: float,
-    width: float,
-    y0: float,
-    y1: float,
-) -> None:
-    """Add a rectangle centred at x_center spanning y0 to y1."""
-    x_lo = x_center - width / 2
-    x_hi = x_center + width / 2
-    y_lo, y_hi = sorted((y0, y1))
-    component.add_polygon(
-        [(x_lo, y_lo), (x_hi, y_lo), (x_hi, y_hi), (x_lo, y_hi)],
-        layer=_resolve_layer(layer),
-    )
 
 
 @gf.cell(

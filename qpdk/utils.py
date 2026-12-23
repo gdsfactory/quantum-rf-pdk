@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Iterable, Mapping, Sequence
 from typing import TYPE_CHECKING, TypedDict
 
@@ -30,6 +31,124 @@ class PortConfig(TypedDict, total=False):
     orientation: float
     layer: LayerSpec
     port_type: str
+
+
+type AffineTransform = tuple[float, float, bool, float, float]
+type JunctionDisplacement = (
+    float | tuple[float, float] | tuple[float, float, bool, float, float] | None
+)
+
+
+def _layer_tuple(layer: LayerSpec) -> tuple[int, int]:
+    """Resolve a layer specification to a GDS layer and datatype pair."""
+    return _resolve_layer(layer)
+
+
+def _open_ring(points: Sequence[Sequence[float]]) -> list[tuple[float, float]]:
+    """Return polygon vertices without a repeated closing point."""
+    vertices = [(float(point[0]), float(point[1])) for point in points]
+    if len(vertices) > 1 and vertices[0] == vertices[-1]:
+        vertices.pop()
+    return vertices
+
+
+def _parse_displacement(displacement: JunctionDisplacement) -> AffineTransform | None:
+    """Return an affine transform for a tuple displacement, else None."""
+    if not isinstance(displacement, (tuple, list)):
+        return None
+    if len(displacement) == 2:
+        return (1.0, 0.0, False, float(displacement[0]), float(displacement[1]))
+    if len(displacement) == 5:
+        return (
+            float(displacement[0]),
+            float(displacement[1]),
+            displacement[2],
+            float(displacement[3]),
+            float(displacement[4]),
+        )
+    raise ValueError("junction_displacement tuple must have 2 or 5 entries")
+
+
+def _apply_affine(
+    point: tuple[float, float],
+    transform: AffineTransform,
+) -> tuple[float, float]:
+    """Apply magnification, x reflection, rotation, and translation to a point."""
+    magnification, angle, mirror_x, dx, dy = transform
+    x, y = point
+    if mirror_x:
+        y = -y
+    radians = math.radians(angle)
+    cos, sin = math.cos(radians), math.sin(radians)
+    return (
+        magnification * (x * cos - y * sin) + dx,
+        magnification * (x * sin + y * cos) + dy,
+    )
+
+
+def _compose_affine(
+    outer: AffineTransform,
+    inner: AffineTransform,
+) -> AffineTransform:
+    """Compose two affine transforms, applying inner before outer."""
+    outer_mag, outer_angle, outer_mirror, _outer_dx, _outer_dy = outer
+    inner_mag, inner_angle, inner_mirror, inner_dx, inner_dy = inner
+    angle = outer_angle - inner_angle if outer_mirror else outer_angle + inner_angle
+    final_dx, final_dy = _apply_affine((inner_dx, inner_dy), outer)
+    return (
+        outer_mag * inner_mag,
+        angle,
+        outer_mirror ^ inner_mirror,
+        final_dx,
+        final_dy,
+    )
+
+
+def _apply_profile_overrides(
+    xs: gf.CrossSection,
+    layer: LayerSpec | None,
+    width: float | None,
+) -> gf.CrossSection:
+    """Return a cross-section with core layer and width overrides.
+
+    A width override moves adjacent side bands with the core edge so their
+    widths, and the gaps beside the core, stay unchanged.
+    """
+    if layer is None and width is None:
+        return xs
+    bands = list(xs.bands())
+    if not bands:
+        return xs
+    band_layer, old_low, old_high = bands[0]
+    old_width = old_high - old_low
+    mid = (old_low + old_high) / 2
+    new_width = width if width is not None else old_width
+    new_layer = _resolve_layer(layer) if layer is not None else band_layer
+    new_low = mid - new_width / 2
+    new_high = mid + new_width / 2
+    bands[0] = (new_layer, new_low, new_high)
+    new_radius_min = xs.radius_min
+    if width is not None:
+        eps = 1e-9
+        for index, (side_layer, low, high) in enumerate(bands[1:], start=1):
+            side_width = high - low
+            if abs(low - old_low) <= eps and abs(high - old_high) <= eps:
+                bands[index] = (side_layer, new_low, new_high)
+            elif abs(low - old_high) <= eps:
+                bands[index] = (side_layer, new_high, new_high + side_width)
+            elif abs(high - old_low) <= eps:
+                bands[index] = (side_layer, new_low - side_width, new_low)
+        if old_width > 0:
+            gap = xs.radius_min - old_width / 2
+            new_radius_min = max(0.0, new_width / 2 + gap)
+    return gf.CrossSection(
+        xs.name,
+        bands,
+        core_bands=list(xs.core_bands) or [0],
+        radius_min=new_radius_min,
+        domain=xs.domain,
+        simplify=list(xs.simplify) or None,
+    )
 
 
 def add_rect(
@@ -240,24 +359,27 @@ def merge_layers_with_etch(
     Returns:
         A new component with merged draw and (optionally) etch layers.
     """
+    draw = _resolve_layer(draw_layer)
+    wg = _resolve_layer(wg_layer)
     c_additive = gf.boolean(
         component,
         component,
         operation="or",
-        layer=draw_layer,
-        layer1=draw_layer,
-        layer2=wg_layer,
+        layer=draw,
+        layer1=draw,
+        layer2=wg,
     )
     result = _component_from_polygons(_layer_polygons(c_additive))
 
     if etch_layer is not None:
+        etch = _resolve_layer(etch_layer)
         c_negative = gf.boolean(
             component,
             c_additive,
             operation="not",
-            layer=etch_layer,
-            layer1=etch_layer,
-            layer2=draw_layer,
+            layer=etch,
+            layer1=etch,
+            layer2=draw,
         )
         _add_polygons(result, _layer_polygons(c_negative))
 
@@ -283,13 +405,15 @@ def subtract_draw_from_etch(
         etch_layer: The etch layer for the result.
         draw_layer: The draw layer to subtract from the etch shape.
     """
+    etch = _resolve_layer(etch_layer)
+    draw = _resolve_layer(draw_layer)
     result = gf.boolean(
         etch_shape,
         component,
         operation="not",
-        layer=etch_layer,
-        layer1=etch_layer,
-        layer2=draw_layer,
+        layer=etch,
+        layer1=etch,
+        layer2=draw,
     )
     _add_polygons(component, _layer_polygons(result))
 

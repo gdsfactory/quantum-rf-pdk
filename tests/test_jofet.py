@@ -17,6 +17,7 @@ from gdsfactory.typings import LayerSpec
 from hypothesis import given, settings, strategies as st
 
 from qpdk import PDK
+from qpdk._geometry import box_region as _box_region
 from qpdk.cells.jofet import jofet, jofet_dc_witness, jofet_gate_access
 from qpdk.samples.jofet_switch_branch import TERMINALS, jofet_switch_branch
 from qpdk.tech import (
@@ -41,11 +42,6 @@ CELLS = {
     "jofet_gate_access": jofet_gate_access,
     "jofet_dc_witness": jofet_dc_witness,
 }
-
-
-def _box_region(x0: int, y0: int, x1: int, y1: int) -> kernel.Region:
-    """Return a box region from database-unit bounds."""
-    return kernel.Region([kernel.Polygon([(x0, y0), (x1, y0), (x1, y1), (x0, y1)])])
 
 
 def _region(c: Component, layer: LayerSpec) -> kernel.Region:

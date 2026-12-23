@@ -86,7 +86,6 @@ from _experiment import (
     Geometry,
     Recipe,
     Settings,
-    box_region,
     component_region,
     generate,
     run_cli,
@@ -95,6 +94,7 @@ from _experiment import (
 from gdsfactory._gdsf import kernel
 
 from qpdk import PDK, logger
+from qpdk._geometry import box_region
 from qpdk.cells import drum_lc_resonator, meander_inductor
 from qpdk.models.drum import DRUM_INDUCTOR_TURNS
 from qpdk.tech import (

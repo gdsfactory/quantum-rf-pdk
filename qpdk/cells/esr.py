@@ -5,11 +5,12 @@ from __future__ import annotations
 import math
 
 import gdsfactory as gf
-from gdsfactory.typings import CrossSectionSpec, LayerSpec
+from gdsfactory.typings import CrossSectionSpec
 
 from qpdk.cells.capacitor import interdigital_capacitor
 from qpdk.cells.waveguides import straight
 from qpdk.tech import _resolve_cross_section, _resolve_layer, get_etch_section
+from qpdk.utils import add_rect as _add_rect
 
 __all__ = ["esr_lc_resonator"]
 
@@ -24,40 +25,6 @@ Both design references pattern the resonator from a 50 nm aluminium film.
 
 _MU_0 = 4e-7 * math.pi
 """Vacuum permeability in H/m, to the precision of the strip formula."""
-
-
-def _add_rect(
-    component: gf.Component,
-    layer: LayerSpec,
-    *,
-    x0: float | None = None,
-    x1: float | None = None,
-    y0: float | None = None,
-    y1: float | None = None,
-    x_center: float | None = None,
-    y_center: float | None = None,
-    width: float | None = None,
-    height: float | None = None,
-) -> None:
-    """Add a rectangle to a component using edge or centre coordinates."""
-    if x0 is not None and x1 is not None:
-        x_lo, x_hi = min(x0, x1), max(x0, x1)
-    elif x_center is not None and width is not None:
-        x_lo, x_hi = x_center - width / 2, x_center + width / 2
-    else:
-        raise ValueError("Provide (x0, x1) or (x_center, width)")
-
-    if y0 is not None and y1 is not None:
-        y_lo, y_hi = min(y0, y1), max(y0, y1)
-    elif y_center is not None and height is not None:
-        y_lo, y_hi = y_center - height / 2, y_center + height / 2
-    else:
-        raise ValueError("Provide (y0, y1) or (y_center, height)")
-
-    component.add_polygon(
-        [(x_lo, y_lo), (x_hi, y_lo), (x_hi, y_hi), (x_lo, y_hi)],
-        layer=_resolve_layer(layer),
-    )
 
 
 def _wire_mode_volume(wire_width: float, wire_length: float) -> float:

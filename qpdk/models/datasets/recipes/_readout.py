@@ -12,12 +12,12 @@ from _experiment import (
     Geometry,
     Settings,
     add_region_polygons,
-    box_region,
     component_region,
     stack_geometry,
 )
 from gdsfactory._gdsf import kernel
 
+from qpdk._geometry import box_region
 from qpdk.cells import (
     flipmon_with_bbox,
     plate_capacitor_single,

@@ -35,8 +35,8 @@ import math
 import gdsfactory as gf
 from gdsfactory.typings import LayerSpec
 
-from qpdk.cells.transmon import _open_ring
 from qpdk.tech import LAYER, _resolve_layer
+from qpdk.utils import _open_ring, add_rect as _add_rect
 
 __all__ = ["jofet", "jofet_dc_witness", "jofet_gate_access"]
 
@@ -66,38 +66,6 @@ def _check_grid(**values: float) -> None:
             raise ValueError(f"{name} must be positive, got {value}")
         if abs(value / _GRID - round(value / _GRID)) > 1e-6:
             raise ValueError(f"{name}={value} µm must be a multiple of 2 nm")
-
-
-def _add_rect(
-    component: gf.Component,
-    layer: LayerSpec,
-    *,
-    x0: float | None = None,
-    x1: float | None = None,
-    y0: float | None = None,
-    y1: float | None = None,
-    x_center: float | None = None,
-    y_center: float | None = None,
-    width: float | None = None,
-    height: float | None = None,
-) -> None:
-    """Add a rectangle using edge or centre coordinates."""
-    if x0 is not None and x1 is not None:
-        x_lo, x_hi = min(x0, x1), max(x0, x1)
-    elif x_center is not None and width is not None:
-        x_lo, x_hi = x_center - width / 2, x_center + width / 2
-    else:
-        raise ValueError("Provide (x0, x1) or (x_center, width)")
-    if y0 is not None and y1 is not None:
-        y_lo, y_hi = min(y0, y1), max(y0, y1)
-    elif y_center is not None and height is not None:
-        y_lo, y_hi = y_center - height / 2, y_center + height / 2
-    else:
-        raise ValueError("Provide (y0, y1) or (y_center, height)")
-    component.add_polygon(
-        [(x_lo, y_lo), (x_hi, y_lo), (x_hi, y_hi), (x_lo, y_hi)],
-        layer=_resolve_layer(layer),
-    )
 
 
 def _layer_region(component: gf.Component, layer: LayerSpec) -> gf.Component:

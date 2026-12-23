@@ -16,6 +16,7 @@ from typing import Any, Literal
 import gdsfactory as gf
 from gdsfactory._gdsf import kernel
 
+from qpdk._geometry import box_region, region_from_component, region_from_polygons
 from qpdk.tech import (
     LAYER,
     NON_METADATA_LAYER_NAMES,
@@ -69,27 +70,12 @@ def _layer_component(component: gf.Component, layer: tuple[int, int]) -> gf.Comp
     return result
 
 
-def _walks_region(polygons: list[Any], dbu: float) -> kernel.Region:
-    """Return a kernel region from gdsfactory polygon walks, preserving holes."""
-    contours = []
-    for polygon in polygons:
-        points = [
-            (round(float(x) / dbu), round(float(y) / dbu))
-            for x, y in _open_ring(polygon)
-        ]
-        if len(points) >= 3:
-            contours.append(kernel.Contour(points))
-    if not contours:
-        return kernel.Region()
-    return kernel.Region.from_walks(contours, kernel.FillRule.NonZero).merged()
-
-
 def _add_polygons(
     target: gf.Component, layer: tuple[int, int], polygons: list[Any]
 ) -> None:
     """Add polygon walks to one layer of a component, preserving holes."""
     dbu = _dbu(target)
-    for polygon in _walks_region(polygons, dbu).each():
+    for polygon in region_from_polygons(polygons, dbu).each():
         target.add_polygon(
             [(x * dbu, y * dbu) for x, y in polygon.outer.points()],
             layer=layer,
@@ -225,17 +211,9 @@ def _to_dbu(value: float, dbu: float) -> int:
     return math.floor(abs(value) / dbu + 0.5) * (1 if value >= 0 else -1)
 
 
-def _box_region(x0: int, y0: int, x1: int, y1: int) -> kernel.Region:
-    """Return a box region from database-unit bounds."""
-    x0, x1 = sorted((x0, x1))
-    y0, y1 = sorted((y0, y1))
-    return kernel.Region([kernel.Polygon([(x0, y0), (x1, y0), (x1, y1), (x0, y1)])])
-
-
 def _conductor_region(regions: gf.Component) -> kernel.Region:
     """Return the merged positive conductor as a gdsfactory kernel region."""
-    layer = _layer_tuple(FEM_LAYERS["SUPERCONDUCTOR"])
-    return _walks_region(_layer_polygons(regions, layer), _dbu(regions))
+    return region_from_component(regions, FEM_LAYERS["SUPERCONDUCTOR"])
 
 
 def _along_x(orientation: float) -> bool:
@@ -278,9 +256,9 @@ def _check_sheet(
     metal = _conductor_region(regions)
     # An odd-dbu gap leaves one end of the sheet one dbu onto a pad.
     core = (
-        _box_region(left + 1, bottom, right - 1, top)
+        box_region(left + 1, bottom, right - 1, top)
         if along_x
-        else _box_region(left, bottom + 1, right, top - 1)
+        else box_region(left, bottom + 1, right, top - 1)
     )
     if not (core & metal).is_empty():
         return (
@@ -289,13 +267,13 @@ def _check_sheet(
         )
     if along_x:
         ends = (
-            _box_region(left, bottom, left + 1, top),
-            _box_region(right - 1, bottom, right, top),
+            box_region(left, bottom, left + 1, top),
+            box_region(right - 1, bottom, right, top),
         )
     else:
         ends = (
-            _box_region(left, bottom, right, bottom + 1),
-            _box_region(left, top - 1, right, top),
+            box_region(left, bottom, right, bottom + 1),
+            box_region(left, top - 1, right, top),
         )
     # Touching counts as contact; metal a dbu beyond an end does not.
     first, second = (metal.interacting(end) for end in ends)
@@ -405,8 +383,8 @@ def align_junction_port(
     def _strip(lo: int, hi: int) -> kernel.Region:
         """Return the conductor under a sheet-wide strip from ``lo`` to ``hi``."""
         if along_x:
-            return metal & _box_region(lo, y - half_width, hi, y + half_width)
-        return metal & _box_region(x - half_width, lo, x + half_width, hi)
+            return metal & box_region(lo, y - half_width, hi, y + half_width)
+        return metal & box_region(x - half_width, lo, x + half_width, hi)
 
     if along_x:
         below, above = _strip(bounds.left, x), _strip(x, bounds.right)

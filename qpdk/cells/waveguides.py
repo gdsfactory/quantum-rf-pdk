@@ -31,6 +31,7 @@ from qpdk.tech import (
     _resolve_layer,
     cpw,
 )
+from qpdk.utils import _apply_profile_overrides
 
 bend_circular_all_angle = _bend_circular_all_angle
 bend_euler_all_angle = _bend_euler_all_angle
@@ -131,53 +132,6 @@ def straight_open(
     )
     etch_ref.movex(length + etch_width / 2)
     return c
-
-
-def _apply_profile_overrides(
-    xs: gf.CrossSection,
-    layer: LayerSpec | None,
-    width: float | None,
-) -> gf.CrossSection:
-    """Return a cross-section with core layer and width overrides.
-
-    A width override moves adjacent side bands with the core edge so their
-    widths, and the gaps beside the core, stay unchanged.
-    """
-    if layer is None and width is None:
-        return xs
-    bands = list(xs.bands())
-    if not bands:
-        return xs
-    band_layer, old_low, old_high = bands[0]
-    old_width = old_high - old_low
-    mid = (old_low + old_high) / 2
-    new_width = width if width is not None else old_width
-    new_layer = _resolve_layer(layer) if layer is not None else band_layer
-    new_low = mid - new_width / 2
-    new_high = mid + new_width / 2
-    bands[0] = (new_layer, new_low, new_high)
-    new_radius_min = xs.radius_min
-    if width is not None:
-        eps = 1e-9
-        for index, (side_layer, low, high) in enumerate(bands[1:], start=1):
-            side_width = high - low
-            if abs(low - old_low) <= eps and abs(high - old_high) <= eps:
-                bands[index] = (side_layer, new_low, new_high)
-            elif abs(low - old_high) <= eps:
-                bands[index] = (side_layer, new_high, new_high + side_width)
-            elif abs(high - old_low) <= eps:
-                bands[index] = (side_layer, new_low - side_width, new_low)
-        if old_width > 0:
-            gap = xs.radius_min - old_width / 2
-            new_radius_min = max(0.0, new_width / 2 + gap)
-    return gf.CrossSection(
-        xs.name,
-        bands,
-        core_bands=list(xs.core_bands) or [0],
-        radius_min=new_radius_min,
-        domain=xs.domain,
-        simplify=list(xs.simplify) or None,
-    )
 
 
 @gf.cell(tags=["waveguides", "bend", "euler"])
@@ -504,46 +458,6 @@ def tee(cross_section: CrossSectionSpec = "cpw") -> gf.Component:
         south_port.center[1] + etch_width / 2 * math.sin(angle),
     ))
     return c
-
-
-def _merge_layers_with_etch(
-    component: gf.Component,
-    draw_layer: LayerSpec,
-    wg_layer: LayerSpec,
-    etch_layer: LayerSpec | None,
-) -> gf.Component:
-    """Union the draw and waveguide layers, then subtract them from etch."""
-    draw = _resolve_layer(draw_layer)
-    wg = _resolve_layer(wg_layer)
-    etch = _resolve_layer(etch_layer) if etch_layer is not None else None
-
-    additive_input = gf.Component()
-    shapes = [draw] if wg == draw else [draw, wg]
-    for layer in shapes:
-        for polygon in component.polygons(layer):
-            additive_input.add_polygon(polygon, draw)
-    additive = gf.merge(additive_input, layer=draw)
-
-    result = gf.Component()
-    for polygon in additive.polygons(draw):
-        result.add_polygon(polygon, draw)
-
-    if etch is not None:
-        etch_input = gf.Component()
-        for polygon in component.polygons(etch):
-            etch_input.add_polygon(polygon, etch)
-        subtraction = gf.Component()
-        for polygon in additive.polygons(draw):
-            subtraction.add_polygon(polygon, etch)
-        negative = gf.boolean(
-            etch_input,
-            subtraction,
-            operation="not",
-            layer=etch,
-        )
-        for polygon in negative.polygons(etch):
-            result.add_polygon(polygon, etch)
-    return result
 
 
 @gf.cell(

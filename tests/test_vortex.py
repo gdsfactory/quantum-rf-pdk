@@ -6,6 +6,7 @@ import gdsfactory as gf
 import pytest
 from gdsfactory._gdsf import kernel
 
+from qpdk._geometry import box_region as _box_region
 from qpdk.cells import vortex as vortex_cells
 from qpdk.cells.vortex import (
     cpw_bulge,
@@ -18,11 +19,6 @@ from qpdk.models import vortex as vortex_models
 from qpdk.tech import LAYER, coplanar_waveguide
 
 _FLUX_QUANTUM = 2.067833848e-15
-
-
-def _box_region(x0: int, y0: int, x1: int, y1: int) -> kernel.Region:
-    """Return a box region from database-unit bounds."""
-    return kernel.Region([kernel.Polygon([(x0, y0), (x1, y0), (x1, y1), (x0, y1)])])
 
 
 def _region(component: gf.Component, layer: tuple[int, int]) -> kernel.Region:

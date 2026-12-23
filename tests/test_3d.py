@@ -14,6 +14,7 @@ from gdsfactory.technology import LayerStack, LayerView, LayerViews, LogicalLaye
 from gdsfactory.typings import ComponentFactory, LayerSpec
 
 from qpdk import PDK, cells
+from qpdk._geometry import box_region as _box_region
 from qpdk.samples.sample_to_3d import sample_to_3d
 from qpdk.simulation.layout import prepare_metal_layout
 from qpdk.tech import (
@@ -27,11 +28,6 @@ from qpdk.tech import (
     Chip,
     get_level_geometry,
 )
-
-
-def _box_region(x0: int, y0: int, x1: int, y1: int) -> kernel.Region:
-    """Return a box region from database-unit bounds."""
-    return kernel.Region([kernel.Polygon([(x0, y0), (x1, y0), (x1, y1), (x0, y1)])])
 
 
 def _add_region(

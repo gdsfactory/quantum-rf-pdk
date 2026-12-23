@@ -8,16 +8,12 @@ from gdsfactory.typings import LayerSpec
 from hypothesis import given, settings
 
 from qpdk import PDK
+from qpdk._geometry import box_region as _box_region
 from qpdk.cells.gatemon import gatemon, gatemon_coupler
 from qpdk.cells.waveguides import straight
 from qpdk.tech import LAYER
 
 PDK.activate()
-
-
-def _box_region(x0: int, y0: int, x1: int, y1: int) -> kernel.Region:
-    """Return a box region from database-unit bounds."""
-    return kernel.Region([kernel.Polygon([(x0, y0), (x1, y0), (x1, y1), (x0, y1)])])
 
 
 def _region(component: gf.Component, layer: LayerSpec) -> kernel.Region:

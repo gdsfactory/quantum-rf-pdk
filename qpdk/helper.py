@@ -527,6 +527,8 @@ def _retarget_recursive_netlists(
                 instances[instance_name]["component"] = target
 
 
+# TODO(upstream): remove the netlist post-processing helpers once gdsfactory can
+# omit placement ports and sanitize instance names during get_netlist.
 def get_circuit_netlist(
     component: Component | ComponentAllAngle,
     *,

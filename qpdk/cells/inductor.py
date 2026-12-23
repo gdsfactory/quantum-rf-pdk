@@ -8,7 +8,7 @@ import gdsfactory as gf
 import numpy as np
 from gdsfactory.typings import CrossSectionSpec, LayerSpec
 
-from qpdk.cells.waveguides import _merge_layers_with_etch, straight
+from qpdk.cells.waveguides import straight
 from qpdk.tech import (
     MEANDER_SQUARES_CONVENTIONS,
     MeanderCornerStyle,
@@ -21,6 +21,7 @@ from qpdk.tech import (
     meander_round_radius,
     optimal_hairpin_arm_length,
 )
+from qpdk.utils import merge_layers_with_etch
 
 
 def _draw_sharp_meander(
@@ -412,7 +413,7 @@ def meander_inductor(
             layer=etch_layer,
         )
         c.flatten()
-        c = _merge_layers_with_etch(
+        c = merge_layers_with_etch(
             component=c,
             draw_layer=layer,
             wg_layer=layer,
@@ -744,7 +745,7 @@ def lumped_element_resonator(
     right_orientation = right_port.orientation
 
     c.flatten()
-    c = _merge_layers_with_etch(
+    c = merge_layers_with_etch(
         component=c,
         draw_layer=layer,
         wg_layer=layer,

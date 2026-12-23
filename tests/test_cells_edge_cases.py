@@ -6,7 +6,7 @@ from functools import partial
 import gdsfactory as gf
 import pytest
 
-from qpdk import cells as qpdk_cells
+from qpdk import tech
 from qpdk.cells.resonator import resonator
 from qpdk.cells.snspd import snspd
 from qpdk.cells.unimon import unimon, unimon_arm, unimon_coupled
@@ -88,7 +88,7 @@ class TestTee:
         The junction must not be built with the default CPW width (10 µm) or
         layer (M1_DRAW) when ``tee`` is given a different cross-section.
         """
-        cross_section = getattr(qpdk_cells, cross_section_name)()
+        cross_section = getattr(tech, cross_section_name)()
         c = tee(cross_section=cross_section_name)
         junction = next(inst for inst in c.insts if inst.cell.name.startswith("nxn"))
         expected_layer = cross_section.layer
@@ -270,7 +270,7 @@ class TestUnimonMeanderRadius:
             bend_spec=partial(bend_circular, radius=radius), coupling_gap=coupling_gap
         )
         assert c.info["meander_radius"] == radius
-        xs = qpdk_cells.cpw()
+        xs = tech.cpw()
         assert c.info["coupling_radius"] == radius + coupling_gap + xs.width
 
     @staticmethod

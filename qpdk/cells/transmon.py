@@ -9,7 +9,17 @@ from gdsfactory.typings import ComponentSpec, LayerSpec
 
 from qpdk.cells.bump import indium_bump
 from qpdk.cells.junction import squid_junction, squid_junction_long
-from qpdk.tech import LAYER, _resolve_layer
+from qpdk.tech import LAYER
+from qpdk.utils import (
+    AffineTransform,
+    JunctionDisplacement,
+    _apply_affine,
+    _compose_affine,
+    _layer_tuple,
+    _open_ring,
+    _parse_displacement,
+    subtract_draw_from_etch,
+)
 
 __all__ = [
     "double_pad_transmon",
@@ -19,29 +29,12 @@ __all__ = [
     "xmon_transmon",
 ]
 
-type JunctionAffine = tuple[float, float, bool, float, float]
-type JunctionDisplacement = (
-    float | tuple[float, float] | tuple[float, float, bool, float, float] | None
-)
-
-
-def _layer_tuple(layer: LayerSpec) -> tuple[int, int]:
-    """Resolve a layer specification to a GDS layer and datatype pair."""
-    return _resolve_layer(layer)
-
 
 def _rotate_xy(x: float, y: float, angle: float) -> tuple[float, float]:
     """Rotate a vector counterclockwise by an angle in degrees."""
     radians = math.radians(angle)
     cos, sin = math.cos(radians), math.sin(radians)
     return x * cos - y * sin, x * sin + y * cos
-
-
-def _open_ring(points: list[tuple[float, float]]) -> list[tuple[float, float]]:
-    """Drop the repeated closing point of a closed polygon."""
-    if len(points) > 1 and points[0] == points[-1]:
-        return points[:-1]
-    return points
 
 
 def _snap_center(center: tuple[float, float]) -> tuple[float, float]:
@@ -52,69 +45,9 @@ def _snap_center(center: tuple[float, float]) -> tuple[float, float]:
     )
 
 
-def _parse_displacement(
-    displacement: JunctionDisplacement,
-) -> JunctionAffine | None:
-    """Return an affine transform for a tuple displacement, else None."""
-    if not isinstance(displacement, (tuple, list)):
-        return None
-    if len(displacement) == 2:
-        return (
-            1.0,
-            0.0,
-            False,
-            float(displacement[0]),
-            float(displacement[1]),
-        )
-    if len(displacement) == 5:
-        return (
-            float(displacement[0]),
-            float(displacement[1]),
-            displacement[2],
-            float(displacement[3]),
-            float(displacement[4]),
-        )
-    raise ValueError("junction_displacement tuple must have 2 or 5 entries")
-
-
-def _apply_affine(
-    point: tuple[float, float],
-    transform: JunctionAffine,
-) -> tuple[float, float]:
-    """Apply magnification, x reflection, rotation, and translation to a point."""
-    magnification, angle, mirror_x, dx, dy = transform
-    x, y = point
-    if mirror_x:
-        y = -y
-    radians = math.radians(angle)
-    cos, sin = math.cos(radians), math.sin(radians)
-    return (
-        magnification * (x * cos - y * sin) + dx,
-        magnification * (x * sin + y * cos) + dy,
-    )
-
-
-def _compose_affine(
-    outer: JunctionAffine,
-    inner: JunctionAffine,
-) -> JunctionAffine:
-    """Compose two affine transforms, applying inner before outer."""
-    outer_mag, outer_angle, outer_mirror, _outer_dx, _outer_dy = outer
-    inner_mag, inner_angle, inner_mirror, inner_dx, inner_dy = inner
-    angle = outer_angle - inner_angle if outer_mirror else outer_angle + inner_angle
-    final_dx, final_dy = _apply_affine((inner_dx, inner_dy), outer)
-    return (
-        outer_mag * inner_mag,
-        angle,
-        outer_mirror ^ inner_mirror,
-        final_dx,
-        final_dy,
-    )
-
-
 def _transformed_width(
     junction_cell: gf.Component,
-    transform: JunctionAffine,
+    transform: AffineTransform,
 ) -> float:
     """Return the snapped port width of a transformed junction bbox."""
     (xmin, ymin), (xmax, ymax) = junction_cell.bounds()
@@ -145,7 +78,7 @@ def _place_junction(
             orientation = float((port_orientation + displacement) % 360)
         center = junction_ref.dcenter
         width = gf.snap.snap_to_grid(junction_ref.size_info.height, grid_factor=2)
-        final_transform: JunctionAffine = (
+        final_transform: AffineTransform = (
             1.0,
             junction_ref.angle,
             False,
@@ -159,7 +92,7 @@ def _place_junction(
         )
         orientation = math.degrees(math.atan2(direction_y, direction_x)) % 360
         center = _apply_affine(junction_ref.dcenter, affine)
-        base_transform: JunctionAffine = (
+        base_transform: AffineTransform = (
             1.0,
             junction_ref.angle,
             False,
@@ -178,27 +111,6 @@ def _place_junction(
         mag=final_transform[0],
     )
     return orientation, _snap_center(center), width
-
-
-def _subtract_draw_from_etch(
-    component: gf.Component,
-    etch_shape: gf.Component,
-    etch_layer: LayerSpec,
-    draw_layer: LayerSpec,
-) -> None:
-    """Subtract draw-layer geometry from an etch shape and add the result."""
-    etch = _layer_tuple(etch_layer)
-    draw = _layer_tuple(draw_layer)
-    result = gf.boolean(
-        etch_shape,
-        component,
-        operation="not",
-        layer=etch,
-        layer1=etch,
-        layer2=draw,
-    )
-    for polygon in result.polygons(etch):
-        component.add_polygon(_open_ring(polygon), layer=etch)
 
 
 @gf.cell(symbol="symbols/double_pad_transmon.svg", tags=["qubits", "transmons"])
@@ -339,7 +251,7 @@ def double_pad_transmon_with_bbox(
         double_pad_size[1] + 2 * bbox_extension,
     )
     bbox = gf.components.rectangle(size=bbox_size, layer=etch, centered=True)
-    _subtract_draw_from_etch(
+    subtract_draw_from_etch(
         component=c,
         etch_shape=bbox,
         etch_layer=layer_etch,
@@ -523,7 +435,7 @@ def flipmon_with_bbox(
         (layer_etch, layer_metal, m1_bbox_radius),
         (layer_etch_top, layer_metal_top, m2_bbox_radius),
     ]:
-        _subtract_draw_from_etch(
+        subtract_draw_from_etch(
             component=c,
             etch_shape=gf.components.circle(
                 radius=bbox_radius,
@@ -600,7 +512,7 @@ def xmon_transmon(
     for polygon in c.get_polygons(layer=metal, merge=True):
         etch_shape.add_polygon(_open_ring(polygon), layer=etch)
     etch_shape.offset(etch, gap_width)
-    _subtract_draw_from_etch(
+    subtract_draw_from_etch(
         component=c,
         etch_shape=etch_shape,
         etch_layer=layer_etch,

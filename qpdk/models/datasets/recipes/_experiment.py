@@ -19,6 +19,7 @@ import typer
 from gdsfactory._gdsf import kernel
 
 from qpdk import PDK, logger
+from qpdk._geometry import region_from_component
 from qpdk.models.datasets import Axis, Dataset, DatasetMetadata, Quantity, QuantityKind
 from qpdk.models.datasets.capacitance import maxwell_to_mutual
 from qpdk.models.datasets.generate import merge, partition_grid, sweep, write
@@ -312,33 +313,9 @@ def ground_frame(
     )
 
 
-def box_region(x0: int, y0: int, x1: int, y1: int) -> kernel.Region:
-    """Return a box region from database-unit bounds."""
-    x0, x1 = sorted((x0, x1))
-    y0, y1 = sorted((y0, y1))
-    return kernel.Region([kernel.Polygon([(x0, y0), (x1, y0), (x1, y1), (x0, y1)])])
-
-
 def component_region(component: gf.Component, layer: Any) -> kernel.Region:
     """Return a merged geometry-kernel region of one component layer."""
-    layer_tuple = gf.get_layer_tuple(layer)
-    dbu = float(component.kcl.dbu)
-    contours = []
-    for polygon in component.get_polygons(
-        by="tuple", layers=[layer_tuple], merge=True
-    ).get(layer_tuple, []):
-        vertices: list[tuple[int, int]] = []
-        for x, y in polygon:
-            vertex = (round(float(x) / dbu), round(float(y) / dbu))
-            if not vertices or vertices[-1] != vertex:
-                vertices.append(vertex)
-        if len(vertices) > 1 and vertices[0] == vertices[-1]:
-            vertices.pop()
-        if len(vertices) >= 3:
-            contours.append(kernel.Contour(vertices))
-    if not contours:
-        return kernel.Region()
-    return kernel.Region.from_walks(contours, kernel.FillRule.NonZero).merged()
+    return region_from_component(component, layer, merge=True)
 
 
 def add_region_polygons(

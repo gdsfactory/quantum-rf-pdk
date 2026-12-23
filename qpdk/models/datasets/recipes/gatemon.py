@@ -55,13 +55,13 @@ from _experiment import (
     Recipe,
     Settings,
     add_region_polygons,
-    box_region,
     component_region,
     run_cli,
 )
 from _readout import select_metal
 from gdsfactory._gdsf import kernel
 
+from qpdk._geometry import box_region
 from qpdk.cells import gatemon, gatemon_coupler
 from qpdk.tech import LAYER, _resolve_cross_section, get_etch_section
 

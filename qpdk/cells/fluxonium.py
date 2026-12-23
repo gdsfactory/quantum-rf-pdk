@@ -12,60 +12,23 @@ from gdsfactory.typings import ComponentSpec, CrossSectionSpec, LayerSpec
 from qpdk.cells.inductor import meander_inductor
 from qpdk.cells.junction import josephson_junction
 from qpdk.cells.junction_array import josephson_junction_array
-from qpdk.cells.transmon import (
-    JunctionDisplacement,
-    _apply_affine,
-    _compose_affine,
-    _layer_tuple,
-    _parse_displacement,
-    _subtract_draw_from_etch,
-)
 from qpdk.tech import (
     LAYER,
     _etch_band,
     _resolve_cross_section,
     superinductor_cross_section,
 )
+from qpdk.utils import (
+    JunctionDisplacement,
+    _apply_affine,
+    _compose_affine,
+    _layer_tuple,
+    _parse_displacement,
+    add_rect as _add_rect,
+    subtract_draw_from_etch,
+)
 
 __all__ = ["fluxonium", "fluxonium_with_bbox"]
-
-
-def _add_rect(
-    c: gf.Component,
-    layer: LayerSpec,
-    *,
-    x0: float | None = None,
-    x1: float | None = None,
-    y0: float | None = None,
-    y1: float | None = None,
-    x_center: float | None = None,
-    y_center: float | None = None,
-    width: float | None = None,
-    height: float | None = None,
-) -> None:
-    """Add a rectangle to component *c* using flexible coordinates.
-
-    Raises:
-        ValueError: If the horizontal or vertical coordinates are incomplete.
-    """
-    if x0 is not None and x1 is not None:
-        x_lo, x_hi = min(x0, x1), max(x0, x1)
-    elif x_center is not None and width is not None:
-        x_lo, x_hi = x_center - width / 2, x_center + width / 2
-    else:
-        raise ValueError("Provide (x0, x1) or (x_center, width)")
-
-    if y0 is not None and y1 is not None:
-        y_lo, y_hi = min(y0, y1), max(y0, y1)
-    elif y_center is not None and height is not None:
-        y_lo, y_hi = y_center - height / 2, y_center + height / 2
-    else:
-        raise ValueError("Provide (y0, y1) or (y_center, height)")
-
-    c.add_polygon(
-        [(x_lo, y_lo), (x_hi, y_lo), (x_hi, y_hi), (x_lo, y_hi)],
-        layer=_layer_tuple(layer),
-    )
 
 
 def _snap_to_grid(value: float, grid: float = 0.002) -> float:
@@ -732,7 +695,7 @@ def fluxonium_with_bbox(
         ],
         layer=_layer_tuple(LAYER.M1_ETCH),
     )
-    _subtract_draw_from_etch(
+    subtract_draw_from_etch(
         component=c,
         etch_shape=bbox,
         etch_layer=LAYER.M1_ETCH,

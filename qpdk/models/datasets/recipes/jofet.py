@@ -67,7 +67,6 @@ from _experiment import (
     Geometry,
     Recipe,
     Settings,
-    box_region,
     component_region,
     generate,
     run_cli,
@@ -76,6 +75,7 @@ from _experiment import (
 from gdsfactory._gdsf import kernel
 
 from qpdk import PDK, logger
+from qpdk._geometry import box_region
 from qpdk.cells import jofet, jofet_gate_access
 from qpdk.models.datasets import Dataset
 from qpdk.models.datasets.generate import write

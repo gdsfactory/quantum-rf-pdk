@@ -16,6 +16,7 @@ import pytest
 from gdsfactory._gdsf import kernel
 from gdsfactory.component import Component
 
+from qpdk._geometry import box_region as _box_region
 from qpdk.cells.jofet import jofet, jofet_dc_witness, jofet_gate_access
 from qpdk.tech import LAYER
 
@@ -40,13 +41,6 @@ AT_LIMIT = {
 def _dbu(value: float) -> int:
     """Return ``value`` in micrometres as an integer count of 1 nm database units."""
     return round(value * 1000)
-
-
-def _box_region(x0: int, y0: int, x1: int, y1: int) -> kernel.Region:
-    """Return a box region from database-unit bounds."""
-    x0, x1 = sorted((x0, x1))
-    y0, y1 = sorted((y0, y1))
-    return kernel.Region([kernel.Polygon([(x0, y0), (x1, y0), (x1, y1), (x0, y1)])])
 
 
 def _region(c: Component, layer: tuple[int, int]) -> kernel.Region:

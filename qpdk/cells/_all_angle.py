@@ -5,60 +5,14 @@ from __future__ import annotations
 import gdsfactory as gf
 from gdsfactory.typings import CrossSectionSpec, LayerSpec
 
-from qpdk.tech import DEFAULT_BEND_RADIUS, _resolve_cross_section, _resolve_layer, cpw
+from qpdk.tech import DEFAULT_BEND_RADIUS, _resolve_cross_section, cpw
+from qpdk.utils import _apply_profile_overrides
 
 __all__ = [
     "bend_circular_all_angle",
     "bend_euler_all_angle",
     "straight_all_angle",
 ]
-
-
-def _apply_profile_overrides(
-    xs: gf.CrossSection,
-    layer: LayerSpec | None,
-    width: float | None,
-) -> gf.CrossSection:
-    """Return a cross-section with core layer and width overrides.
-
-    A width override moves adjacent side bands with the core edge so their
-    widths, and the gaps beside the core, stay unchanged.
-    """
-    if layer is None and width is None:
-        return xs
-    bands = list(xs.bands())
-    if not bands:
-        return xs
-    band_layer, old_low, old_high = bands[0]
-    old_width = old_high - old_low
-    mid = (old_low + old_high) / 2
-    new_width = width if width is not None else old_width
-    new_layer = _resolve_layer(layer) if layer is not None else band_layer
-    new_low = mid - new_width / 2
-    new_high = mid + new_width / 2
-    bands[0] = (new_layer, new_low, new_high)
-    new_radius_min = xs.radius_min
-    if width is not None:
-        eps = 1e-9
-        for index, (side_layer, low, high) in enumerate(bands[1:], start=1):
-            side_width = high - low
-            if abs(low - old_low) <= eps and abs(high - old_high) <= eps:
-                bands[index] = (side_layer, new_low, new_high)
-            elif abs(low - old_high) <= eps:
-                bands[index] = (side_layer, new_high, new_high + side_width)
-            elif abs(high - old_low) <= eps:
-                bands[index] = (side_layer, new_low - side_width, new_low)
-        if old_width > 0:
-            gap = xs.radius_min - old_width / 2
-            new_radius_min = max(0.0, new_width / 2 + gap)
-    return gf.CrossSection(
-        xs.name,
-        bands,
-        core_bands=list(xs.core_bands) or [0],
-        radius_min=new_radius_min,
-        domain=xs.domain,
-        simplify=list(xs.simplify) or None,
-    )
 
 
 def _prepare_cross_section(

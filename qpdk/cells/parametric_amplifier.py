@@ -26,9 +26,9 @@ from gdsfactory.typings import ComponentSpec, CrossSectionSpec
 from qpdk.cells.capacitor import interdigital_capacitor
 from qpdk.cells.junction import josephson_junction, squid_junction
 from qpdk.cells.resonator import resonator
-from qpdk.cells.transmon import _apply_affine, _open_ring
 from qpdk.cells.waveguides import bend_circular, straight, straight_shorted
 from qpdk.tech import LAYER, _resolve_cross_section, _resolve_layer, get_etch_section
+from qpdk.utils import _apply_affine, _open_ring
 
 __all__ = ["cpw_jpa", "squid_termination"]
 

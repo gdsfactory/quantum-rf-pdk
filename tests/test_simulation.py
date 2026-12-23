@@ -20,6 +20,7 @@ import gdsfactory as gf
 import pytest
 from gdsfactory._gdsf import kernel
 
+from qpdk._geometry import box_region as _box_region
 from qpdk.cells import (
     coupler_straight,
     double_pad_transmon_with_bbox,
@@ -69,13 +70,6 @@ class _LayerMapItems(Protocol):
 def _layer(layer: gf.typings.LayerSpec) -> tuple[int, int]:
     """Resolve a QPDK layer specification to a GDS layer and datatype tuple."""
     return gf.get_layer_tuple(layer)
-
-
-def _box_region(x0: int, y0: int, x1: int, y1: int) -> kernel.Region:
-    """Return a box region from database-unit bounds."""
-    x0, x1 = sorted((x0, x1))
-    y0, y1 = sorted((y0, y1))
-    return kernel.Region([kernel.Polygon([(x0, y0), (x1, y0), (x1, y1), (x0, y1)])])
 
 
 def _region(
