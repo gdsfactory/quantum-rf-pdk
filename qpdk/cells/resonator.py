@@ -1,4 +1,4 @@
-"""Resonator cells for gdsfactory 10."""
+"""Resonator cells."""
 
 from __future__ import annotations
 
@@ -90,23 +90,10 @@ def resonator(
 
     Changing `open_start` and `open_end` appropriately allows creating
     a shorted quarter-wave resonator or an open half-wave resonator.
-
-    .. svgbob::
-
-        o1 ─────┐
-                │
-        ┌───────┘
-        │
-        └───────┐
-                │
-        ┌───────┘
-        │
-        └────── o2
-
     See :cite:`m.pozarMicrowaveEngineering2012` for details
 
     Args:
-        length: Length of the resonator in um.
+        length: Length of the resonator in μm.
         meanders: Number of meander sections to fit the resonator in a compact area.
         bend_spec: Specification for the bend component used in meanders.
         cross_section: Cross-section specification for the resonator.
@@ -239,10 +226,10 @@ def resonator_quarter_wave(
     open_start: bool = False,
     open_end: bool = True,
 ) -> Component:
-    """Return a quarter-wave resonator with its electrical model boundary.
+    """Return a quarter-wave resonator with its schematic and model boundary.
 
     Args:
-        length: Total resonator length in um.
+        length: Total resonator length in µm.
         meanders: Number of meander bends.
         bend_spec: Component used for each bend.
         cross_section: Resonator cross section.
@@ -275,10 +262,10 @@ def resonator_half_wave(
     open_start: bool = True,
     open_end: bool = True,
 ) -> Component:
-    """Return a half-wave resonator with its electrical model boundary.
+    """Return a half-wave resonator with its schematic and model boundary.
 
     Args:
-        length: Total resonator length in um.
+        length: Total resonator length in µm.
         meanders: Number of meander bends.
         bend_spec: Component used for each bend.
         cross_section: Resonator cross section.
@@ -539,27 +526,8 @@ def resonator_coupled(
     at a specified gap for proximity coupling. Similar to the design described in
     :cite:`besedinQualityFactorTransmission2018a`.
 
-    The coupling waveguide centre sits the non-resonator trace width plus
-    ``coupling_gap`` above the resonator centre, matching the v9 displacement.
-    The edge-to-edge gap is therefore ``coupling_gap`` only when both
-    cross-sections have the same width.
-
-    .. svgbob::
-
-        coupling_o1 ─────────────── coupling_o2
-                     coupling_gap
-        resonator_o1 ───────┐
-                            │
-        ┌───────────────────┘
-        │
-        └───────────────────┐
-                            │
-        ┌───────────────────┘
-        │
-        └──── resonator_o2
-
     Args:
-        length: Length of the resonator in um.
+        length: Length of the resonator in μm.
         meanders: Number of meander sections to fit the resonator in a compact area.
         bend_spec: Specification for the bend component used in meanders.
         cross_section: Cross-section specification for the resonator.
@@ -568,9 +536,9 @@ def resonator_coupled(
         open_start: If True, adds an etch section at the start of the resonator.
         open_end: If True, adds an etch section at the end of the resonator.
         cross_section_non_resonator: Cross-section specification for the coupling waveguide.
-        coupling_straight_length: Length of the coupling waveguide section in um.
-        coupling_gap: Nominal edge-to-edge gap between the resonator and
-            coupling waveguide in um for equal trace widths.
+        coupling_straight_length: Length of the coupling waveguide section in μm.
+        coupling_gap: Gap between the resonator and coupling waveguide in μm.
+            Measured from edges of the center conductors.
 
     Returns:
         Component: A gdsfactory component with meandering resonator and coupling waveguide.
@@ -636,40 +604,20 @@ def quarter_wave_resonator_coupled(
     leaves the coupling gap at ``coupling_straight_length``. Layouts with no
     usable first straight section retain the unsplit coupled-resonator cell.
 
-    The coupling waveguide centre sits its own width plus ``coupling_gap``
-    above the resonator centre, matching the v9 displacement. The edge-to-edge
-    gap is therefore ``coupling_gap`` only when both cross-sections have the
-    same width.
-
     The terminations are fixed: the coupled end is open and the far end is
     shorted. Use :func:`~qpdk.cells.resonator.resonator_coupled` if other
     terminations are needed.
 
-    .. svgbob::
-
-        coupling_o1 ─────────────── coupling_o2
-                     coupling_gap
-        resonator_o1 ───────┐
-                            │
-        ┌───────────────────┘
-        │
-        └───────────────────┐
-                            │
-        ┌───────────────────┘
-        │
-        └──── (shorted, no port)
-
     Args:
-        length: Length of the resonator in um.
+        length: Length of the resonator in μm.
         meanders: Number of meander sections to fit the resonator in a compact area.
         bend_spec: Specification for the bend component used in meanders.
         cross_section: Cross-section specification for the resonator.
         start_with_bend: If True, starts the resonator with a bend.
         end_with_bend: If True, ends the resonator with a bend.
         cross_section_non_resonator: Cross-section specification for the coupling waveguide.
-        coupling_straight_length: Length of the coupling waveguide section in um.
-        coupling_gap: Nominal edge-to-edge gap between the resonator and
-            coupling waveguide in um for equal trace widths.
+        coupling_straight_length: Length of the coupling waveguide section in μm.
+        coupling_gap: Gap between the resonator and coupling waveguide in μm.
 
     Returns:
         The coupled quarter-wave resonator component.

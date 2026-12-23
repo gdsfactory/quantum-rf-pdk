@@ -1,4 +1,9 @@
-"""Positive metal geometry preparation for gdsfactory 10."""
+"""Neutral geometry preparation shared by the AEDT and COMSOL exporters.
+
+This module is pure gdsfactory geometry: it turns a QPDK mask into the physical
+metal a field solver actually sees. It has no PyAEDT, MPh, or COMSOL imports so
+both exporters can depend on it.
+"""
 
 from __future__ import annotations
 
@@ -231,7 +236,7 @@ def prepare_metal_layout(
         margin_draw: Margin in µm added to the M1/M2 draw layers.
         margin_etch: Margin in µm added to the M1/M2 etch layers before
             inversion.
-        name: Name for the prepared component. Defaults to
+        name: Name for the initial preparation cell. Defaults to
             ``f"{component.name}_metal"``.
 
     Returns:

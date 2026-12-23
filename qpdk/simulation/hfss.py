@@ -1,6 +1,6 @@
 """Compatibility boundary between QPDK layer stacks and gplugins.ansys.
 
-gdsfactory 10's native ``LayerStack.layers`` exposes ``items()`` but does not
+gdsfactory's native ``LayerStack.layers`` exposes ``items()`` but does not
 implement mapping iteration, while gplugins.ansys iterates and sorts
 ``layer_stack.layers``. The helper here wraps a stack with a plain named
 mapping of the same levels for callers passing QPDK stacks to gplugins.ansys.

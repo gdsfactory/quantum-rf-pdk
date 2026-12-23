@@ -37,7 +37,7 @@ type AffineTransform = tuple[float, float, bool, float, float]
 
 
 def _parse_transform(transform: object) -> AffineTransform:
-    """Return (magnification, angle, mirror_x, dx, dy) from a v10 transform."""
+    """Return (magnification, angle, mirror_x, dx, dy) from a transform."""
     match transform:
         case tuple() | list() if len(transform) == 2:
             return (1.0, 0.0, False, float(transform[0]), float(transform[1]))

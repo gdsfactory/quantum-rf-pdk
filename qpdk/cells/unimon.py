@@ -259,25 +259,6 @@ def unimon(
     a two grounded :math:`\lambda/4` CPW resonators, providing
     a large geometric inductance that, together with the Josephson
     nonlinearity, yields high anharmonicity and resilience to charge noise.
-
-    .. svgbob::
-
-        o1 (shorted to ground)
-        ┌──
-        │     :math:`\lambda/4`
-        └─┐    resonator arm
-          │    (meandered)
-        ┌─┘
-        │
-        └X┐  junction (SQUID)
-          │
-        ┌─┘
-        │     :math:`\lambda/4`
-        └─┐   resonator arm
-          │   (meandered)
-        ──┘
-        o2 (shorted to ground)
-
     See :cite:`hyyppaUnimonQubit2022,tuohinoMultimodePhysicsUnimon2024` for details.
 
     Args:
@@ -416,24 +397,6 @@ def unimon_coupled(
     This component combines a :func:`unimon` qubit with a half-circle coupler
     placed at a specified gap for proximity coupling to a readout resonator.
 
-    .. svgbob::
-
-        o1 (shorted to ground)
-        ┌──
-        │
-        └─┐
-          │
-        ┌─┘
-        │ ─┐
-        └X┐│
-          │+-- coupling_o3
-        ┌─┘│
-        │ ─┘
-        └─┐
-          │
-        ──┘
-        o2 (shorted to ground)
-
     Args:
         arm_length: Length of each :math:`\lambda/4` resonator arm in µm.
         arm_meanders: Number of meander sections in each arm.
@@ -443,7 +406,7 @@ def unimon_coupled(
         junction_gap: Length of the etched gap on which the junction sits in µm.
         junction_etch_width: Width of the etched region where the junction sits in µm.
         coupling_gap: Edge-to-edge gap between M1_DRAW centre conductors of the
-            unimon resonator and the coupling waveguide in µm. The coupling
+            unimon resonator and the coupling waveguide in µm.  The coupling
             radius is automatically computed as
             ``meander_radius + coupling_gap + width_resonator/2 + width_coupler/2``
             to ensure a uniform gap across the bend.

@@ -71,7 +71,7 @@ def _instance_parts(instance: Any) -> tuple[str, dict[str, Any]]:
 
 
 def _array_settings(array: Any) -> dict[str, Any] | None:
-    """Return a non-scalar v10 array block, or None when absent or scalar."""
+    """Return a non-scalar array block, or None when absent or scalar."""
     if array is None:
         return None
     if not isinstance(array, Mapping):

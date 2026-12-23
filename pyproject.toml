@@ -33,7 +33,7 @@ classifiers = [
   "Topic :: Software Development :: Libraries :: Python Modules",
   "Typing :: Typed",
 ]
-# The gdsfactory 10 prerelease comes from the git revision in [tool.uv.sources].
+# The gdsfactory prerelease comes from the git revision in [tool.uv.sources].
 dependencies = [
   "gdsfactory==10.0.0rc3",
   "loguru",
@@ -525,7 +525,7 @@ template = ".changelog.d/changelog_template.jinja"
 default-groups = ["dev", "lint", "stubs", "test"]
 
 [tool.uv.sources]
-# gdsfactory 10 is not on PyPI yet; track upstream main.
+# gdsfactory is not on PyPI yet; track upstream main.
 gdsfactory = { git = "https://github.com/gdsfactory/gdsfactory.git", rev = "4d52e64065b7549d10f5957e814b0053c24b7d30" }
 # Temporary: gplugins.ansys and gplugins.comsol are not released yet.
 # Drop this source once a gplugins release ships both plugins.

@@ -59,7 +59,7 @@ from qpdk.tech import LAYER, Chip
 
 
 class _LayerMapItems(Protocol):
-    """Runtime interface of the gdsfactory 10 layer map used by these tests."""
+    """Runtime interface of the layer map used by these tests."""
 
     def items(self) -> list[tuple[str, tuple[int, int]]]:
         """Return each layer name with its (layer, datatype) tuple."""

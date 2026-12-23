@@ -1,4 +1,17 @@
-"""Suspended membrane cells: vacuum-gap capacitors and drum resonators."""
+r"""Suspended vacuum-gap (drum) capacitor and drum LC resonator cells.
+
+The drum is a parallel-plate capacitor whose top electrode is an aluminium
+membrane suspended a vacuum gap above a circular bottom electrode in ``M1``
+:cite:`cicakLowlossSuperconductingResonant2010,mercierdelepinayRealizationDirectionalAmplification2019`.
+The default 15 µm drum and the resonator layout follow the Aalto University
+device of :cite:`pirkkalainenSqueezingQuantumNoise2015`.
+The membrane is drawn on ``VG_TOP`` and the sacrificial layer that holds it up
+during fabrication on ``VG_SAC``. Wherever ``VG_TOP`` lies outside ``VG_SAC``
+the membrane lands on ``M1`` and is clamped there.
+
+The gap is not a cell parameter. It is set by the layer stack, see
+:func:`qpdk.tech.get_vacuum_gap`.
+"""
 
 from __future__ import annotations
 
@@ -26,7 +39,7 @@ _CIRCLE_POINTS = 128
 
 
 def _disc(radius: float, center: tuple[float, float] = (0.0, 0.0)) -> gf.Component:
-    """Return a polygonal disc of radius centred on center on the working layer."""
+    """Return a polygonal disc of ``radius`` centred on ``center``."""
     cx, cy = center
     points = [
         (
@@ -41,7 +54,7 @@ def _disc(radius: float, center: tuple[float, float] = (0.0, 0.0)) -> gf.Compone
 
 
 def _box(x0: float, y0: float, x1: float, y1: float) -> gf.Component:
-    """Return an axis-aligned box on the working layer."""
+    """Return the axis-aligned box spanned by two corners."""
     component = gf.Component()
     component.add_polygon(
         [(x0, y0), (x1, y0), (x1, y1), (x0, y1)],
@@ -99,11 +112,11 @@ def _intersect(a: gf.Component, b: gf.Component) -> gf.Component:
 
 
 def _subtract_pieces(metal: gf.Component, *pieces: gf.Component) -> gf.Component:
-    """Subtract metal from pieces added in v9 order, keeping each piece's cuts.
+    """Subtract metal from pieces in input order, keeping each piece's cuts.
 
-    v9 adds overlapping Region pieces without merging before subtracting metal,
-    so metal boundaries keep cuts from every piece edge. gdsfactory 10 merges
-    overlapping boolean operands, so subtract each piece separately and recombine.
+    Overlapping pieces are subtracted without merging first, so metal boundaries
+    keep cuts from every piece edge. gdsfactory merges overlapping boolean
+    operands, so subtract each piece separately and recombine.
 
     Returns:
         Work-layer component containing the pieces minus metal.
@@ -159,17 +172,23 @@ def vacuum_gap_capacitor(
     (``support="legs"``). ``VG_SAC`` marks the sacrificial layer under the
     suspended part.
 
+    In the Aalto process the membrane is evaporated on a sacrificial
+    amorphous-silicon layer that is etched away to release it
+    :cite:`mercierdelepinayRealizationDirectionalAmplification2019`. Here the
+    membrane lands on ``M1``, since the layer stack measures the gap from the
+    top of ``M1``.
+
     The suspended part spans the electrode plus the etched gap to the ring,
     a diameter of :math:`2(a + \text{etch\_gap})`. With the defaults that is
     19 µm over a 15 µm electrode, so the mechanics of the drawn membrane are
     not those of the 15 µm drum of
     :cite:`pirkkalainenSqueezingQuantumNoise2015`.
-
     Port ``o1`` connects to the bottom electrode through a lead that passes
     under the membrane in a slot of the ring. Port ``o2`` connects to the ring
     and through it to the membrane. The plate overlap is set by the bottom
     electrode, so the parallel-plate capacitance is
-    :math:`C = \varepsilon_0 \pi a^2 / d`.
+    :math:`C = \varepsilon_0 \pi a^2 / d`, see
+    :func:`qpdk.models.drum.vacuum_gap_capacitance_analytical`.
 
     Args:
         radius: Bottom-electrode radius :math:`a` in µm.
@@ -187,8 +206,7 @@ def vacuum_gap_capacitor(
 
     Raises:
         ValueError: If a dimension is not positive, ``support`` is unknown,
-            ``n_legs`` < 1, a leg would land on the lead slot, or the
-            cross-section has no core layer.
+            ``n_legs`` < 1, or a leg would land on the lead slot.
     """
     for name, value in (
         ("radius", radius),
@@ -299,17 +317,17 @@ def drum_lc_resonator(
     drum cavities of :cite:`ockeloenkorppiLowNoiseAmplificationFrequency2016`.
     The bottom electrode is the hot node and the membrane is grounded through
     the drum ring.
-
     The etched window sits below the feedline's lower ground plane, which is
     kept intact except for a notch around the pad. The notch leaves
     ``coupling_gap`` of clearance to the ground on the sides of the pad.
 
-    The resonance is
-    :math:`\omega_\text{r} = 1/\sqrt{L (C_\text{d} + C_\text{p} + C_\text{c})}`
-    in the lumped model. The default meander is about 23 mm of wire, a
-    substantial fraction of a guided wavelength near 7 GHz on silicon, so this
-    layout is not a lumped inductor there and its real resonances differ from
-    the lumped model. Simulate the layout before relying on its frequency.
+    The resonance is :math:`\omega_\text{r} = 1/\sqrt{L (C_\text{d} + C_\text{p} + C_\text{c})}`
+    in the lumped model, see :func:`qpdk.models.drum.drum_lc_resonator`, which
+    also lists what that model leaves out. The default meander is about 23 mm
+    of wire, a substantial fraction of a guided wavelength near 7 GHz on
+    silicon, so this layout is not a lumped inductor there and its real
+    resonances differ from that model. Simulate the layout before relying on
+    its frequency.
 
     Args:
         radius: Drum bottom-electrode radius in µm.
@@ -319,23 +337,19 @@ def drum_lc_resonator(
             :cite:`pirkkalainenSqueezingQuantumNoise2015`.
         turn_length: Length of each meander run in µm.
         inductor_cross_section: Cross-section of the meander wire, the drum
-            leads and the internal wiring. Must use the same conductor layer
-            as ``cross_section``.
+            leads and the internal wiring.
         coupling_gap: Gap between the coupling pad and the feedline centre
             conductor in µm.
         coupling_pad_size: Side length of the square coupling pad in µm.
         margin: Spacing in µm between the pad, inductor, drum and the edge of
             the etched window.
-        cross_section: Cross-section of the feedline. Must use the same
-            conductor layer as ``inductor_cross_section``.
+        cross_section: Cross-section of the feedline.
 
     Returns:
         Component: The resonator with feedline ports ``o1`` and ``o2``.
 
     Raises:
-        ValueError: If ``n_turns`` is even, a spacing is not positive, the two
-            cross-sections use different conductor layers, or a cross-section
-            has no core layer.
+        ValueError: If ``n_turns`` is even or a spacing is not positive.
     """
     if n_turns % 2 == 0:
         raise ValueError(

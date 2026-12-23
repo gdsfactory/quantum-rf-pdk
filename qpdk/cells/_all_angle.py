@@ -1,4 +1,4 @@
-"""All-angle waveguide cells for gdsfactory 10."""
+"""All-angle waveguide cells."""
 
 from __future__ import annotations
 

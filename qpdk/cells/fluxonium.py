@@ -1,4 +1,4 @@
-"""Fluxonium qubit components for gdsfactory 10."""
+"""Fluxonium qubit components."""
 
 from __future__ import annotations
 
@@ -290,31 +290,13 @@ def fluxonium(
 ) -> gf.Component:
     r"""Creates a fluxonium qubit with capacitor pads, Josephson junction, and superinductor.
 
-    .. svgbob::
-
-        +---------+           +---------+
-        |         |           |         |
-        |         |           |         |
-        |  pad1   |           |  pad2   |
-        |         |           |         |
-        |         |           |         |
-        +----+----+           +----+----+
-             |                     |
-             |      JJ             |
-             +======XX=============+
-             |                     |
-             |      inductor       |
-             +---------------------+
-
     See :cite:`manucharyan_fluxonium_2009` and :cite:`nguyen_blueprint_2019`.
 
     Args:
         pad_size: (width, height) of each capacitor pad in µm.
         pad_gap: Gap between the two capacitor pads in µm.
         junction_spec: Component specification for the Josephson junction.
-        junction_displacement: Optional in-place rotation in degrees, (dx, dy)
-            translation, or (magnification, angle_degrees, mirror_x, dx, dy)
-            affine transform applied to the junction.
+        junction_displacement: Optional transformation applied to the junction.
         junction_margin: Vertical margin between the junction and capacitor pads in µm.
         inductor_n_turns: Number of horizontal meander runs. Must be odd.
         inductor_margin_x: Horizontal margin for the inductor in µm.
@@ -700,9 +682,7 @@ def fluxonium_with_bbox(
         pad_size: (width, height) of each capacitor pad in µm.
         pad_gap: Gap between the two capacitor pads in µm.
         junction_spec: Component specification for the Josephson junction.
-        junction_displacement: Optional in-place rotation in degrees, (dx, dy)
-            translation, or (magnification, angle_degrees, mirror_x, dx, dy)
-            affine transform applied to the junction.
+        junction_displacement: Optional transformation applied to the junction.
         junction_margin: Vertical margin between the junction and capacitor pads in µm.
         inductor_n_turns: Number of horizontal meander runs. Must be odd.
         inductor_margin_x: Horizontal margin for the inductor in µm.

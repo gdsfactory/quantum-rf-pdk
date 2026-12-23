@@ -1,4 +1,4 @@
-r"""Flux-driven Josephson parametric amplifier (JPA) components for gdsfactory 10.
+r"""Flux-driven Josephson parametric amplifier (JPA) components.
 
 A flux-driven JPA is a :math:`\lambda/4` CPW resonator used in reflection:
 its open end is capacitively coupled to a single feed line and its far end is
@@ -112,15 +112,6 @@ def squid_termination(
     ``JJ_PATCH`` contact patches, so the lead-side patches land half on the
     lead and the ground-side patches half on the ground plane.
 
-    .. svgbob::
-
-         ──────────┬──────┐
-                   │      │
-        o1 ────────│  X   │  ground
-                   │ SQUID│
-         ──────────┴──────┘
-          CPW lead   pocket
-
     Args:
         length: Length of the CPW lead in µm.
         cross_section: Cross-section of the CPW lead. The pocket spans the
@@ -216,7 +207,7 @@ def squid_termination(
 
     final_tx = centered_tx + shift
     final_ty = centered_ty
-    # Keep the SQUID as an exact reference so the v10 hierarchy and netlist
+    # Keep the SQUID as an exact reference so the hierarchy and netlist
     # survive the non-Manhattan placement.
     c.add_ref_off_grid(
         junction,
@@ -309,18 +300,6 @@ def cpw_jpa(
     :math:`5.93\,\text{GHz}` at :math:`0.3\,\Phi_0`, with
     :math:`Q_\text{ext} \approx 290`.
 
-    .. svgbob::
-
-                     ┌──────────────┐
-                     │  meander     │
-        o1 ──║║──────┘  λ/4 line    │
-            Cc                      │
-                     ┌──────────────┐   ┬ pump short
-                     └──────── X  ║ │
-                                  ║ │
-                                  ║ │
-                                    o2
-
     Args:
         length: Realized :math:`\lambda/4` line length in µm, from the
             coupling capacitor to the SQUID pocket. Includes the
@@ -334,8 +313,6 @@ def cpw_jpa(
         termination_spec: One-port SQUID termination, see
             :func:`squid_termination`. It must provide a ``squid`` port and
             the ``length``, ``pocket_width`` and ``loop_area`` info entries.
-            The optional ``squid_bbox_xmax`` info entry gives the rotated SQUID
-            bounding-box right edge used to place the pump.
         pump_length: Length of the pump CPW line in µm.
         pump_gap: Width in µm of the ground-plane strip between the
             ground-side SQUID contacts and the pump line slot.

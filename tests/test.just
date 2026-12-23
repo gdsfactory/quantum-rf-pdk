@@ -314,8 +314,8 @@ fetch-gfp $version="latest":
 
 # Run GDSFactory+ tests (pytest-based suite marked `gfp`; replaces the `gfp test` CLI removed in v2).
 # GFP_REQUIRED=1: gdsfactoryplus and its v2 API must be present (no silent skips).
-# The SDK comes from the `gdsfactoryplus` extra once a gdsfactory 10-compatible
-# release can enter the lock; its wheels are cp312-only, hence Python 3.12. The
+# The SDK comes from the `gdsfactoryplus` extra once a compatible release can
+# enter the lock; its wheels are cp312-only, hence Python 3.12. The
 # `gfp` binary still ships only in the VS Code extension: GFP_BIN, else the
 # version matching the installed SDK.
 # `--python 3.12` recreates .venv if it was on another interpreter.
@@ -329,12 +329,12 @@ test-gfp *args:
     #!/usr/bin/env bash
     set -euo pipefail
     uv sync --locked --python 3.12 --extra gdsfactoryplus --group dev
-    # Phase gate: gdsfactoryplus still requires gdsfactory<10, so the root
-    # gdsfactory 10 lock cannot install the SDK yet. Fail loudly until a
-    # compatible lock adds it to the gdsfactoryplus extra.
+    # Phase gate: gdsfactoryplus still requires an older gdsfactory release, so
+    # the root lock cannot install the SDK yet. Fail loudly until a compatible
+    # lock adds it to the gdsfactoryplus extra.
     if ! sdk_version=$(uv run --no-sync python -c 'from importlib.metadata import version; print(version("gdsfactoryplus"))' 2>/dev/null); then
-        echo "Error: gdsfactoryplus is not available in the root gdsfactory 10 lock." >&2
-        echo "Add a gdsfactory 10-compatible gdsfactoryplus to the extra and uv.lock first." >&2
+        echo "Error: gdsfactoryplus is not available in the root lock." >&2
+        echo "Add a compatible gdsfactoryplus to the extra and uv.lock first." >&2
         exit 1
     fi
     if [[ -z "${GFP_BIN:-}" || ! -x "${GFP_BIN}" ]]; then

@@ -1,4 +1,4 @@
-"""Josephson junction array (junction chain) components for gdsfactory 10."""
+"""Josephson junction array (junction chain) components."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ LayoutStyle = Literal["dolan", "manhattan"]
 
 _DBU = gf.kcl.dbu
 """Database unit in µm."""
-# CODATA magnetic flux quantum in Wb; the v10 slice must not require scipy.
+# CODATA magnetic flux quantum in Wb; this module must not require scipy.
 _Φ_0 = 2.067833848e-15
 _WORK_LAYER = (0, 0)
 
@@ -60,7 +60,7 @@ def _manhattan_island(
     first: bool,
     last: bool,
 ) -> list[list[tuple[float, float]]]:
-    """Island polygons of a Manhattan chain, centred at the origin.
+    """Island of a Manhattan chain, centred at the origin, chain along +x.
 
     The island is a bar at +45° (even ``index``) or -45° (odd ``index``) to the
     chain axis. Its wide body has length ``island_length`` and width
@@ -110,7 +110,11 @@ def _manhattan_island(
 def _merged(
     polygons: list[list[tuple[float, float]]],
 ) -> gf.Component:
-    """Merge polygons in µm into a component on the working layer."""
+    """Merge polygons in µm into a database-unit region.
+
+    Returns:
+        The merged region.
+    """
     component = gf.Component()
     for polygon in polygons:
         component.add_polygon(polygon, layer=_WORK_LAYER)
@@ -231,11 +235,9 @@ def _check_island_contacts(
 
     Neighbouring islands must overlap by exactly ``junction_area`` (µm², 0 for
     a Dolan chain, where they must not touch at all), and islands further apart
-    in the chain must not overlap or touch. A row of the chain can only touch
-    the rows next to it, so the non-neighbour overlap check compares the sum of
-    the island areas, less the neighbour overlaps, with the area of their union,
-    and remaining touches are checked after grid rounding with bounding-box
-    pruning.
+    in the chain must not overlap. A row of the chain can only touch the rows
+    next to it, so the non-neighbour check compares the sum of the island areas,
+    less the neighbour overlaps, with the area of their union.
 
     Raises:
         ValueError: If islands short each other or a junction is malformed.
@@ -324,14 +326,6 @@ def josephson_junction_array(
     or as a junction-chain transmission line. Island :math:`i` (:math:`i = 0, \dots, N`)
     sits at :math:`i p` along the unfolded chain and junction :math:`k` sits between
     islands :math:`k` and :math:`k + 1`.
-
-    .. svgbob::
-
-        o1 ┌────┐ ┌─┐ ┌─┐ ┌─┐       ┌─┐ ┌────┐ o2
-        ───┤lead├─┤ ├─┤ ├─┤ ├─ ... ─┤ ├─┤lead├───
-           └────┘ └─┘ └─┘ └─┘       └─┘ └────┘
-                  │<p>│
-                  island_length
 
     Layout styles:
         - ``"dolan"``: collinear islands of ``island_length`` × ``island_width``
@@ -625,15 +619,6 @@ def josephson_junction_array_compact(
 
     Same as :func:`josephson_junction_array` with ``n_folds`` defaulting to 2, so
     the chain zig-zags in three rows and both ports face away from each other.
-
-    .. svgbob::
-
-        o1 ──┤├┤├┤├┤├┤├─┐
-                         │
-             ┌─┤├┤├┤├┤├─┘
-             │
-             └─┤├┤├┤├┤├┤├── o2
-
     See :cite:`manucharyan_fluxonium_2009,maslukMicrowaveCharacterizationJosephson2012`.
 
     Args:

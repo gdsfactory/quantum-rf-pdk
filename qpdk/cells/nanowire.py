@@ -1,4 +1,4 @@
-"""Nanowire resonator cells for gdsfactory 10."""
+"""Lumped resonator made of a high-kinetic-inductance nanowire."""
 
 from __future__ import annotations
 
@@ -65,18 +65,20 @@ def nanowire_resonator(
     ``coupling_gap`` below the centre conductor of a CPW feedline and couples to
     it capacitively. The lower pad is tied to the ground plane along its bottom
     edge, so the resonator is a parallel LC to ground, shunt-coupled to the
-    feedline. The wire is straight for ``n_turns=1``, or a
-    :func:`meander_inductor` with vertical runs of length ``wire_length``
-    otherwise, so ``n_turns`` must be odd for the wire to end on the opposite
-    pad. The meander sits ``lead_length`` away from both pads and joins each pad
-    through one straight lead from its end run, so the wire contacts each pad
-    once and the U-turns stay clear of the metal. ``info["n_squares"]`` is the
-    drawn square count between the pad edges: the meander's
-    ``n_squares_drawn`` plus ``lead_length / wire_width`` for each lead. The
-    ``contact_overlap`` stubs under the pads are not counted.
+    feedline:
+    The wire is straight for ``n_turns=1``, or a :func:`meander_inductor` with
+    vertical runs of length ``wire_length`` otherwise, so ``n_turns`` must be odd
+    for the wire to end on the opposite pad. The meander sits ``lead_length``
+    away from both pads and joins each pad through one straight lead from its
+    end run, so the wire contacts each pad once and the U-turns stay clear of
+    the metal. ``info["n_squares"]`` is the drawn square count between the pad
+    edges: :func:`qpdk.tech.meander_n_squares_drawn` for the meander plus
+    ``lead_length / wire_width`` for each lead. The ``contact_overlap`` stubs
+    under the pads are not counted.
 
     Design references for the nanowire geometry and its kinetic inductance are
     :cite:`joshiStrongKineticinductanceKerr2022,maleevaCircuitQuantumElectrodynamics2018`.
+    The matching SAX model is :func:`qpdk.models.nanowire_resonator`.
 
     Args:
         wire_width: Nanowire width in µm, between 0.05 and 1.

@@ -1,4 +1,4 @@
-"""Waveguide cells, bends, terminations, couplers and shape helpers for gdsfactory 10."""
+"""Waveguide cells, bends, terminations, couplers and shape helpers."""
 
 from __future__ import annotations
 
@@ -45,10 +45,10 @@ def straight(
     cross_section: CrossSectionSpec = _DEFAULT_CROSS_SECTION,
     npoints: int = 2,
 ) -> gf.Component:
-    """Return a straight waveguide.
+    """Returns a straight waveguide.
 
     Args:
-        length: Length of the straight waveguide in µm.
+        length: Length of the straight waveguide in μm.
         cross_section: Cross-section specification.
         npoints: Number of points for the waveguide.
     """
@@ -108,10 +108,10 @@ def straight_open(
     cross_section: CrossSectionSpec = _DEFAULT_CROSS_SECTION,
     npoints: int = 2,
 ) -> gf.Component:
-    """Return a straight waveguide with an etched gap at one end.
+    """Returns a straight waveguide with etched gap at one end.
 
     Args:
-        length: Length of the straight waveguide in µm.
+        length: Length of the straight waveguide in μm.
         cross_section: Cross-section specification.
         npoints: Number of points for the waveguide.
     """
@@ -196,7 +196,7 @@ def bend_euler(
     layer: LayerSpec | None = None,
     width: float | None = None,
 ) -> gf.Component:
-    """Return a regular degree Euler bend.
+    """Regular degree euler bend.
 
     Args:
         angle: Angle of the bend in degrees.
@@ -241,14 +241,14 @@ def bend_circular(
     layer: LayerSpec | None = None,
     width: float | None = None,
 ) -> gf.Component:
-    """Return a circular bend.
+    """Returns circular bend.
 
-    Cross-sections have a minimum allowed bend radius, half their total width.
-    A smaller radius is raised to that minimum.
+    Cross-sections have a minimum value of allowed bend radius, half their total width.
+    If the user-specified radius is smaller than this value, it is adjusted to the minimum acceptable one.
 
     Args:
         angle: Angle of the bend in degrees.
-        radius: Radius of the bend in um.
+        radius: Radius of the bend in μm.
         npoints: Number of points for the bend.
         cross_section: Cross-section specification.
         allow_min_radius_violation: Allow radius smaller than cross-section radius.
@@ -288,11 +288,14 @@ def bend_s(
     allow_min_radius_violation: bool = True,
     width: float | None = None,
 ) -> gf.Component:
-    """Return an S bend with a Bezier curve.
+    """Return S bend with bezier curve.
+
+    stores min_bend_radius property in self.info['min_bend_radius']
+    min_bend_radius depends on height and length
 
     Args:
-        size: Tuple of (length, offset) for the S bend in um.
-        npoints: Number of points used to discretize the Bezier curve.
+        size: Tuple of (length, offset) for the S bend in μm.
+        npoints: Number of points used to discretize the Bézier curve.
         cross_section: Cross-section specification.
         allow_min_radius_violation: Allow radius smaller than cross-section radius.
         width: Optional width override, defaults to the cross-section width.
@@ -329,14 +332,14 @@ def rectangle(
     port_type: str | None = "electrical",
     port_orientations: Ints | None = (180, 90, 0, -90),
 ) -> gf.Component:
-    """Return a rectangle.
+    """Returns a rectangle.
 
     Args:
-        size: Width and height of the rectangle in um.
-        layer: Layer to draw the rectangle on.
-        centered: Center the rectangle on the origin when True.
-        port_type: Port type, or None for no ports.
-        port_orientations: Edge port orientations, or None for no ports.
+        size: (tuple) Width and height of rectangle.
+        layer: Specific layer to put polygon geometry on.
+        centered: True sets center to (0.0, 0.0), False sets south-west to (0.0, 0.0).
+        port_type: optical, electrical.
+        port_orientations: list of port_orientations to add. None adds no ports.
     """
     c = gf.Component()
     ref = c << gf.c.compass(
@@ -394,14 +397,14 @@ def nxn(
     west: int = 1,
     cross_section: CrossSectionSpec = cpw,
 ) -> gf.Component:
-    """Return an NxN junction with ports on each side.
+    """Returns an NxN junction with ports on each side.
 
     Args:
-        xsize: Horizontal size of the junction in um.
-        ysize: Vertical size of the junction in um.
-        wg_width: Width of the waveguides in um.
+        xsize: Horizontal size of the junction in μm.
+        ysize: Vertical size of the junction in μm.
+        wg_width: Width of the waveguides in μm.
         layer: Layer specification.
-        wg_margin: Margin from edge to waveguide in um.
+        wg_margin: Margin from edge to waveguide in μm.
         north: Number of ports on the north side.
         east: Number of ports on the east side.
         south: Number of ports on the south side.
@@ -456,10 +459,10 @@ def nxn(
 
 @gf.cell(tags=["waveguides"])
 def tee(cross_section: CrossSectionSpec = "cpw") -> gf.Component:
-    """Return a three-way tee waveguide.
+    """Returns a three-way tee waveguide.
 
     Args:
-        cross_section: Cross-section specification.
+        cross_section: specification (CrossSection, string or dict).
 
     Raises:
         ValueError: If the cross-section has no core layer.
@@ -560,7 +563,7 @@ def straight_shorted(
     The CPW slots stop at the far end, joining its center trace to ground.
 
     Args:
-        length: Length of the straight waveguide in um.
+        length: Length of the straight waveguide in μm.
         cross_section: Cross-section specification.
         npoints: Number of points for the waveguide.
     """
@@ -581,13 +584,13 @@ def straight_double_open(
     cross_section: CrossSectionSpec = cpw,
     npoints: int = 2,
 ) -> gf.Component:
-    r"""Return a straight waveguide with etched gaps at both ends.
+    r"""Returns a straight waveguide with etched gaps at both ends.
 
     Note:
         This may be treated as a :math:`\lambda/2` straight resonator in some contexts.
 
     Args:
-        length: Length of the straight waveguide in um.
+        length: Length of the straight waveguide in μm.
         cross_section: Cross-section specification.
         npoints: Number of points for the waveguide.
     """
@@ -667,15 +670,15 @@ def coupler_straight(
     """Return two parallel coupled waveguides.
 
     The upper trace centre sits the upper bus width plus ``gap`` above the
-    lower trace, matching the v9 displacement. The edge-to-edge gap is
-    therefore ``gap`` only when both cross-sections have the same width.
+    lower trace. The edge-to-edge gap is therefore ``gap`` only when both
+    cross-sections have the same width.
 
     Args:
-        length: Coupling length in um.
-        gap: Nominal edge-to-edge conductor gap in um for equal widths.
+        length: Coupling length in μm.
+        gap: Edge-to-edge conductor gap in μm.
         cross_section: Cross-section specification.
         cross_section_non_resonator: Optional cross section for the upper bus.
-        resonator_offset: Shift the lower trace to the right, in um.
+        resonator_offset: Shift the lower trace to the right, in µm.
 
     Raises:
         ValueError: If the cross-section has no core layer.
@@ -719,8 +722,8 @@ def coupler_ring(
     """Return a ring coupler fed by a straight bus.
 
     Args:
-        length_x: Straight coupling length in um.
-        gap: Edge-to-edge conductor gap in um.
+        length_x: Straight coupling length in μm.
+        gap: Edge-to-edge conductor gap in μm.
         cross_section: Cross-section specification.
         bend: Component used for the ring bends.
     """
@@ -760,7 +763,7 @@ type AffineTransform = tuple[float, float, bool, float, float]
 
 
 def _parse_transform(transform: object) -> AffineTransform:
-    """Return (magnification, angle, mirror_x, dx, dy) from a v10 transform."""
+    """Return (magnification, angle, mirror_x, dx, dy) from a transform."""
     match transform:
         case tuple() | list() if len(transform) == 2:
             return (1.0, 0.0, False, float(transform[0]), float(transform[1]))

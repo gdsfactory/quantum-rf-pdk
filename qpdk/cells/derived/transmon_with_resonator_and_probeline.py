@@ -1,4 +1,4 @@
-"""Transmon readout assemblies for gdsfactory 10."""
+"""Transmons with resonators coupled."""
 
 from __future__ import annotations
 
@@ -111,7 +111,37 @@ def _transmon_with_resonator_base(
     probeline_coupling_gap: float = _FEEDLINE_GAP,
     probeline_coupling_length: float | None = None,
 ) -> Component:
-    """Build a qubit coupled to a quarter-wave resonator and optional probeline."""
+    """Base function for creating a transmon coupled to a resonator, optionally with a probeline.
+
+    Args:
+        qubit: Qubit component.
+        resonator: Resonator component.
+        resonator_meander_start: (x, y) position of the start of the resonator meander.
+        resonator_length: Length of the resonator in µm.
+        resonator_meanders: Number of meander sections for the resonator.
+        resonator_bend_spec: Specification for the bend component used in meanders.
+        resonator_cross_section: Cross-section specification for the resonator.
+        resonator_open_start: If True, adds an etch section at the start of the resonator.
+        resonator_open_end: If True, adds an etch section at the end of the resonator.
+        coupler: Coupler spec.
+        qubit_rotation: Rotation angle for the qubit in degrees.
+        coupler_port: Name of the qubit port to position the coupler relative to.
+        coupler_offset: (x, y) offset for the coupler position.
+        with_probeline: Whether to include a probeline coupler.
+        probeline_coupler: Component spec for the probeline coupling section.
+        probeline_coupling_gap: Gap between the resonator and probeline
+            waveguides in the coupling section in µm.
+        probeline_coupling_length: Length of the coupling section in µm.
+            If None, it will be calculated based on the distance from the
+            resonator meander start to the coupler position.
+
+    Returns:
+        Component: A gdsfactory component with the transmon, resonator, and optionally a probeline.
+
+    Raises:
+        RuntimeError: If the resonator connection port was not set.
+        ValueError: If probeline_coupling_length is not provided and cannot be calculated.
+    """
     c = Component()
 
     qubit_ref = c << gf.get_component(qubit)
@@ -262,27 +292,31 @@ def transmon_with_resonator_and_probeline(
     probeline_coupling_gap: float = _FEEDLINE_GAP,
     probeline_coupling_length: float | None = None,
 ) -> Component:
-    """Return a transmon coupled to a quarter-wave resonator and probeline.
+    """Returns a transmon qubit coupled to a quarter wave resonator and a probeline.
+
+    Uses a :func:`~qpdk.cells.waveguides.coupler_straight` to couple the
+    resonator to a probeline. The coupling section is inserted at the start
+    of the resonator meander, with one waveguide carrying the resonator signal
+    and the other providing ports for probeline routing.
 
     Args:
-        qubit: Component specification for the qubit, providing the coupler port.
-        resonator: Component specification for the quarter-wave resonator.
-        resonator_meander_start: Position of the resonator meander start in µm.
-        resonator_length: Total resonator length in µm, including the route and probeline
-            coupling section.
-        resonator_meanders: Number of resonator meander bends.
-        resonator_bend_spec: Component specification for the resonator bends.
-        resonator_cross_section: Cross-section specification for the resonator and route.
-        resonator_open_start: Leave the resonator start open instead of shorting it.
-        resonator_open_end: Leave the resonator end open instead of shorting it.
-        coupler: Component specification for the qubit-resonator coupler.
-        qubit_rotation: Qubit rotation in degrees.
-        coupler_port: Name of the qubit port the coupler attaches to.
-        coupler_offset: Coupler offset from the qubit port in µm.
-        probeline_coupler: Component specification for the probeline coupler section.
-        probeline_coupling_gap: Gap between the probeline coupling section and resonator in µm.
-        probeline_coupling_length: Length of the probeline coupling section in µm. Computed
-            from the layout when None.
+        qubit: Qubit component.
+        resonator: Resonator component.
+        resonator_meander_start: (x, y) position of the start of the resonator meander.
+        resonator_length: Length of the resonator in µm.
+        resonator_meanders: Number of meander sections for the resonator.
+        resonator_bend_spec: Specification for the bend component used in meanders.
+        resonator_cross_section: Cross-section specification for the resonator.
+        resonator_open_start: If True, adds an etch section at the start of the resonator.
+        resonator_open_end: If True, adds an etch section at the end of the resonator.
+        coupler: Coupler spec.
+        qubit_rotation: Rotation angle for the qubit in degrees.
+        coupler_port: Name of the qubit port to position the coupler relative to.
+        coupler_offset: (x, y) offset for the coupler position.
+        probeline_coupler: Component spec for the probeline coupling section.
+        probeline_coupling_gap: Gap between the resonator and probeline
+            waveguides in the coupling section in µm.
+        probeline_coupling_length: Length of the coupling section in µm.
     """
     return _transmon_with_resonator_base(
         qubit=qubit,
@@ -321,22 +355,22 @@ def transmon_with_resonator(
     coupler_port: str = "left_pad",
     coupler_offset: tuple[float, float] = (-45, 0),
 ) -> Component:
-    """Return a transmon coupled to a quarter-wave resonator.
+    """Returns a transmon qubit coupled to a quarter wave resonator.
 
     Args:
-        qubit: Component specification for the qubit, providing the coupler port.
-        resonator: Component specification for the quarter-wave resonator.
-        resonator_meander_start: Position of the resonator meander start in µm.
-        resonator_length: Total resonator length in µm, including the route.
-        resonator_meanders: Number of resonator meander bends.
-        resonator_bend_spec: Component specification for the resonator bends.
-        resonator_cross_section: Cross-section specification for the resonator and route.
-        resonator_open_start: Leave the resonator start open instead of shorting it.
-        resonator_open_end: Leave the resonator end open instead of shorting it.
-        coupler: Component specification for the qubit-resonator coupler.
-        qubit_rotation: Qubit rotation in degrees.
-        coupler_port: Name of the qubit port the coupler attaches to.
-        coupler_offset: Coupler offset from the qubit port in µm.
+        qubit: Qubit component.
+        resonator: Resonator component.
+        resonator_meander_start: (x, y) position of the start of the resonator meander.
+        resonator_length: Length of the resonator in µm.
+        resonator_meanders: Number of meander sections for the resonator.
+        resonator_bend_spec: Specification for the bend component used in meanders.
+        resonator_cross_section: Cross-section specification for the resonator.
+        resonator_open_start: If True, adds an etch section at the start of the resonator.
+        resonator_open_end: If True, adds an etch section at the end of the resonator.
+        coupler: Coupler spec.
+        qubit_rotation: Rotation angle for the qubit in degrees.
+        coupler_port: Name of the qubit port to position the coupler relative to.
+        coupler_offset: (x, y) offset for the coupler position.
     """
     return _transmon_with_resonator_base(
         qubit=qubit,

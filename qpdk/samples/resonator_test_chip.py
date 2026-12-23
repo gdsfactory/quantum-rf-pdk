@@ -59,7 +59,7 @@ def _route_bundle_cpw(
     ports2: list[gf.Port],
     cross_section: CrossSectionSpec = _CROSS_SECTION,
 ) -> None:
-    """Route one CPW connection with the v10 bend and straight cells."""
+    """Route one CPW connection with the bend and straight cells."""
     gf.routing.route_bundle(
         component=component,
         ports1=ports1,
@@ -81,7 +81,7 @@ def _route_bundle_sbend(
     ports2: list[gf.Port],
     cross_section: CrossSectionSpec = _CROSS_SECTION,
 ) -> None:
-    """Route one CPW connection with the v10 S-bend cell."""
+    """Route one CPW connection with the S-bend cell."""
     gf.routing.route_bundle_sbend(
         component=component,
         ports1=ports1,

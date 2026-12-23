@@ -1,4 +1,4 @@
-"""Transmon qubit components for gdsfactory 10."""
+"""Transmon qubit components."""
 
 from __future__ import annotations
 
@@ -167,7 +167,7 @@ def _place_junction(
         )
         final_transform = _compose_affine(affine, base_transform)
         width = _transformed_width(junction_cell, final_transform)
-    # Keep the junction as an exact reference so the v10 hierarchy and netlist
+    # Keep the junction as an exact reference so the hierarchy and netlist
     # survive the non-Manhattan placement.
     component.add_ref_off_grid(
         junction_cell,
@@ -209,22 +209,22 @@ def double_pad_transmon(
     junction_displacement: JunctionDisplacement = None,
     layer_metal: LayerSpec = LAYER.M1_DRAW,
 ) -> gf.Component:
-    """Create a double capacitor pad transmon qubit with a Josephson junction.
+    """Creates a double capacitor pad transmon qubit with Josephson junction.
 
-    Two rectangular capacitor pads are joined by a Josephson junction placed
-    in the gap between them.
+    A transmon qubit consists of two capacitor pads connected by a Josephson junction.
+    The junction creates an anharmonic oscillator that can be used as a qubit.
+    See :cite:`kochChargeinsensitiveQubitDesign2007a` for details.
 
     Args:
-        pad_size: Width and height of each capacitor pad in um.
-        pad_gap: Gap between the two capacitor pads in um.
-        junction_spec: Component specification for the Josephson junction.
-        junction_displacement: Optional in-place rotation in degrees, (dx, dy)
-            translation, or (magnification, angle_degrees, mirror_x, dx, dy)
-            affine transform.
+        pad_size: (width, height) of each capacitor pad in μm.
+        pad_gap: Gap between the two capacitor pads in μm.
+        junction_spec: Component specification for the Josephson junction component.
+        junction_displacement: Optional complex transformation, or in-place
+            rotation in degrees, to apply to the junction.
         layer_metal: Layer for the metal pads.
 
     Returns:
-        Component with the transmon geometry and ports.
+        Component: A gdsfactory component with the transmon geometry.
     """
     metal = _layer_tuple(layer_metal)
     c = gf.Component()
@@ -304,21 +304,22 @@ def double_pad_transmon_with_bbox(
     layer_metal: LayerSpec = LAYER.M1_DRAW,
     layer_etch: LayerSpec = LAYER.M1_ETCH,
 ) -> gf.Component:
-    """Create a double capacitor pad transmon with an etched bounding box.
+    """Creates a double capacitor pad transmon qubit with Josephson junction and an etched bounding box.
+
+    See :func:`~double_pad_transmon` for more details.
 
     Args:
-        bbox_extension: Extension of the bounding box beyond the qubit in um.
-        pad_size: Width and height of each capacitor pad in um.
-        pad_gap: Gap between the two capacitor pads in um.
-        junction_spec: Component specification for the Josephson junction.
-        junction_displacement: Optional in-place rotation in degrees, (dx, dy)
-            translation, or (magnification, angle_degrees, mirror_x, dx, dy)
-            affine transform.
+        bbox_extension: Extension size for the bounding box in μm.
+        pad_size: (width, height) of each capacitor pad in μm.
+        pad_gap: Gap between the two capacitor pads in μm.
+        junction_spec: Component specification for the Josephson junction component.
+        junction_displacement: Optional complex transformation, or in-place
+            rotation in degrees, to apply to the junction.
         layer_metal: Layer for the metal pads.
         layer_etch: Layer for the etched bounding box.
 
     Returns:
-        Component with the transmon geometry, etched box, and ports.
+        Component: A gdsfactory component with the transmon geometry and etched box.
     """
     etch = _layer_tuple(layer_etch)
     c = gf.Component()
@@ -361,28 +362,29 @@ def flipmon(
     junction_position_rotation: float = 0.0,
     bump_diameter: float = 15.0,
 ) -> gf.Component:
-    """Create a circular transmon qubit with flip-chip geometry.
+    """Creates a circular transmon qubit with `flipmon` geometry.
 
-    An inner circular pad and an outer ring form the capacitor, with a top
-    circular pad and a central indium bump for flip-chip integration.
+    A circular variant of the transmon qubit with another circle as the inner pad.
+    See :cite:`liVacuumgapTransmonQubits2021,liCosmicrayinducedCorrelatedErrors2025`
+    for details about the `flipmon` design.
 
     Args:
-        inner_circle_radius: Radius of the inner circular pad in um.
-        outer_ring_radius: Central radius of the outer ring in um.
-        outer_ring_width: Width of the outer ring in um.
-        top_circle_radius: Radius of the top circular pad in um.
-        junction_spec: Component specification for the Josephson junction.
-        junction_displacement: Optional in-place rotation in degrees, (dx, dy)
-            translation, or (magnification, angle_degrees, mirror_x, dx, dy)
-            affine transform.
+        inner_circle_radius: Central radius of the inner circular capacitor pad in μm.
+        outer_ring_radius: Central radius of the outer circular capacitor pad in μm.
+        outer_ring_width: Width of the outer circular capacitor pad in μm.
+        top_circle_radius: Central radius of the top circular capacitor pad in μm.
+            There is no separate width as the filled circle is not a ring.
+        bump_diameter: Diameter of the central indium bump in μm.
+        junction_spec: Component specification for the Josephson junction component.
+        junction_displacement: Optional complex transformation, or in-place
+            rotation in degrees, to apply to the junction.
         layer_metal: Layer for the metal pads.
-        layer_metal_top: Layer for the top metal pad.
-        junction_position_rotation: Rotation in degrees of the junction about
-            the ring center.
-        bump_diameter: Diameter of the central indium bump in um.
+        layer_metal_top: Layer for the other metal layer pad for flip-chip.
+        junction_position_rotation: Rotation in degrees about the ring center,
+            relocating the junction around the ring.
 
     Returns:
-        Component with the circular transmon geometry and ports.
+        Component: A gdsfactory component with the circular transmon geometry.
     """
     metal = _layer_tuple(layer_metal)
     metal_top = _layer_tuple(layer_metal_top)
@@ -476,29 +478,30 @@ def flipmon_with_bbox(
     junction_position_rotation: float = 0.0,
     bump_diameter: float = 15.0,
 ) -> gf.Component:
-    """Create a flipmon transmon qubit with circular etched bounding boxes.
+    """Creates a circular transmon qubit with `flipmon` geometry and a circular etched bounding box.
+
+    See :func:`~flipmon` for more details.
 
     Args:
-        inner_circle_radius: Radius of the inner circular pad in um.
-        outer_ring_radius: Central radius of the outer ring in um.
-        outer_ring_width: Width of the outer ring in um.
-        top_circle_radius: Radius of the top circular pad in um.
-        junction_spec: Component specification for the Josephson junction.
-        junction_displacement: Optional in-place rotation in degrees, (dx, dy)
-            translation, or (magnification, angle_degrees, mirror_x, dx, dy)
-            affine transform.
+        inner_circle_radius: Central radius of the inner circular capacitor pad in μm.
+        outer_ring_radius: Central radius of the outer circular capacitor pad in μm.
+        outer_ring_width: Width of the outer circular capacitor pad in μm.
+        top_circle_radius: Central radius of the top circular capacitor pad in μm.
+        bump_diameter: Diameter of the central indium bump in μm.
+        junction_spec: Component specification for the Josephson junction component.
+        junction_displacement: Optional complex transformation, or in-place
+            rotation in degrees, to apply to the junction.
         layer_metal: Layer for the metal pads.
-        layer_metal_top: Layer for the top metal pad.
+        layer_metal_top: Layer for the other metal layer pad for flip-chip.
         layer_etch: Layer for the M1 etched bounding box.
         layer_etch_top: Layer for the M2 etched bounding box.
-        m1_etch_extension_gap: Radius extension of the M1 etch box in um.
-        m2_etch_extension_gap: Radius extension of the M2 etch box in um.
-        junction_position_rotation: Rotation in degrees of the junction about
-            the ring center.
-        bump_diameter: Diameter of the central indium bump in um.
+        m1_etch_extension_gap: Radius extension length for the M1 etch bounding box in μm.
+        m2_etch_extension_gap: Radius extension length for the M2 etch bounding box in μm.
+        junction_position_rotation: Rotation in degrees about the ring center,
+            relocating the junction around the ring.
 
     Returns:
-        Component with the flipmon geometry, etched boxes, and ports.
+        Component: A gdsfactory component with the flipmon geometry and etched box.
     """
     c = gf.Component()
     flipmon_ref = c << flipmon(
@@ -544,22 +547,27 @@ def xmon_transmon(
     layer_metal: LayerSpec = LAYER.M1_DRAW,
     layer_etch: LayerSpec = LAYER.M1_ETCH,
 ) -> gf.Component:
-    """Create an Xmon transmon qubit with cross-shaped capacitor geometry.
+    r"""Creates an Xmon style transmon qubit with cross-shaped geometry.
+
+    An Xmon transmon consists of a cross-shaped capacitor pad with four arms
+    extending from a central region, connected by a Josephson junction at the center.
+    The design provides better control over the coupling to readout resonators
+    and neighboring qubits through the individual arm geometries.
+    See :cite:`barendsCoherentJosephsonQubit2013a` for details about the Xmon design.
 
     Args:
-        arm_width: Arm widths in the order top, right, bottom, left in um.
-        arm_lengths: Arm lengths from the center in the order top, right,
-            bottom, left in um.
-        gap_width: Width of the etched gap around the arms in um.
-        junction_spec: Component specification for the Josephson junction.
-        junction_displacement: Optional in-place rotation in degrees, (dx, dy)
-            translation, or (magnification, angle_degrees, mirror_x, dx, dy)
-            affine transform.
+        arm_width: Tuple of (top, right, bottom, left) arm widths in μm.
+        arm_lengths: Tuple of (top, right, bottom, left) arm lengths in μm.
+            Computed from center to end of each arm.
+        gap_width: Width of the etched gap around arms in μm.
+        junction_spec: Component specification for the Josephson junction component.
+        junction_displacement: Optional complex transformation, or in-place
+            rotation in degrees, to apply to the junction.
         layer_metal: Layer for the metal pads.
         layer_etch: Layer for the etched regions.
 
     Returns:
-        Component with the Xmon geometry and ports.
+        Component: A gdsfactory component with the Xmon transmon geometry.
     """
     metal = _layer_tuple(layer_metal)
     etch = _layer_tuple(layer_etch)

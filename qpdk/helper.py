@@ -149,10 +149,10 @@ def show_components(
 
 
 def layerenum_to_tuple(layerenum: LayerValue | Layer) -> Layer:
-    """Convert a layer value or layer tuple to a (layer, datatype) tuple.
+    """Convert a LayerEnum object to a tuple containing layer and datatype values.
 
     Args:
-        layerenum: The layer value or ``(layer, datatype)`` tuple to convert.
+        layerenum: The LayerEnum object to convert.
 
     Returns:
         The (layer, datatype) tuple.
@@ -535,7 +535,7 @@ def get_circuit_netlist(
     """Return a component netlist without placement ports, ready for ``sax.circuit``.
 
     Placement ports only mark where a neighbour goes, so SAX models do not
-    have them. gdsfactory 10 records them as interface ports and connections;
+    have them. gdsfactory records them as interface ports and connections;
     this drops them from ports, nets, and connections while preserving
     instances, settings, placements, and real electrical connectivity. Invalid
     instance names, such as derived names with negative coordinates, are

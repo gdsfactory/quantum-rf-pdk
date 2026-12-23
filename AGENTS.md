@@ -167,16 +167,15 @@ code or interpret results. Preserve the meaning and strength of technical claims
 
 - **Python versions**: Specified in `pyproject.toml` (currently >=3.12,\<3.15)
 - **Package manager**: `uv` (preferred over pip/conda)
-- **Main dependencies**: gdsfactory (==10.0.0rc3), a 10 prerelease pinned to a git revision in `[tool.uv.sources]` of
+- **Main dependencies**: gdsfactory (==10.0.0rc3), pinned to a git revision in `[tool.uv.sources]` of
   `pyproject.toml`
 - **Testing**: pytest with regression testing using `pytest_regressions`, hypothesis for property-based testing
 - **Linting**: ruff for Python code formatting and linting, pyrefly for type checking
 - **Layout tool**: KLayout for viewing and editing GDS layouts
 - **Documentation**: Sphinx for building documentation, jupytext for notebook management
 - **Simulation tools** (optional): sax, scqubits, jaxellip (install with `uv sync --extra models`). Palace also needs
-  gsim, which still requires gdsfactory 9 and is unavailable in the root gdsfactory 10 environment until it supports
-  gdsfactory 10; the `palace` dependency group stays empty until then. GDSFactory+ similarly remains unavailable until
-  it supports gdsfactory 10.
+  gsim and GDSFactory+, which do not support the current gdsfactory release yet; the `palace` dependency group stays
+  empty until gsim supports it, and GDSFactory+ remains unavailable until it does.
 
 ## Git and Version Control
 
@@ -364,8 +363,7 @@ The `qpdk/models/` directory contains S-parameter and circuit models for quantum
   `qpdk/models/__init__.py` and list it in `__all__`; the `models` catalog defined there collects every exported SAX
   model without constructing layout geometry, and `qpdk.models.models` exposes it. Analytical helpers and classes stay
   out of the catalog. The catalog is not attached to cells: keep model port names aligned with the layout ports, and use
-  the same name for a cell's compact model so netlist extraction finds it. There is no schematic metadata layer in
-  gdsfactory 10.
+  the same name for a cell's compact model so netlist extraction finds it. gdsfactory has no schematic metadata layer.
 - **Integration with components**: `qpdk.helper.get_circuit_netlist` treats a cell whose name matches a model key as a
   compact-model boundary; models without a layout cell are still usable directly.
 - **Circuits from layout**: Build SAX circuits with `qpdk.helper.get_circuit_netlist`, which drops placement ports

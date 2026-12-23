@@ -1,8 +1,13 @@
 """Declare intended near-field coupling in a layout.
 
-Coupled cells mark the corridor where the coupling is intended on
-``LAYER.COUPLING``. The marker is geometry, so it travels with the GDS to the
-hosted DRC and is stripped before tapeout.
+The design-profile DRC rules warn when two signal nets run closer than the
+crosstalk distance. Coupled cells are supposed to be close, so they declare the
+region where the coupling is intended on ``LAYER.COUPLING``. The marker is
+geometry, so it travels with the GDS to the hosted DRC, and
+:func:`qpdk.utils.remove_metadata_layers` strips it before tapeout.
+
+Only mark the corridor between the two parts a cell couples on purpose. Marking
+everything below the threshold would also hide unintended proximity.
 """
 
 from __future__ import annotations
@@ -57,7 +62,7 @@ def reference_region(
         layer: GDS layer to read.
 
     Returns:
-        A flat component holding the reference's merged shapes on that layer.
+        The reference's shapes on that layer, transformed to the parent.
     """
     layer_tuple = _resolve_layer(layer)
     return gf.merge(_copy_layer(ref.to_component(), layer_tuple), layer=layer_tuple)
@@ -71,7 +76,22 @@ def mark_coupling_regions(
     gap: float,
     layer: LayerSpec = LAYER.M1_DRAW,
 ) -> None:
-    """Draw a COUPLING marker in the corridor between two references."""
+    """Draw a ``COUPLING`` marker between two references ``gap`` apart.
+
+    The marker covers every point within ``gap`` of both references, minus the
+    conductors themselves and anything outside their common bounding box. For a
+    pair drawn ``gap`` apart that is the whole space between them.
+
+    Args:
+        component: Parent component that receives the marker.
+        ref_a: First coupled reference.
+        ref_b: Second coupled reference.
+        gap: Edge-to-edge separation of the two references, in µm.
+        layer: Metal layer the two references couple on.
+
+    Raises:
+        ValueError: If ``gap`` is not positive.
+    """
     layer_tuple = _resolve_layer(layer)
     coupling_layer = _resolve_layer(LAYER.COUPLING)
     reach = round(gap / component.kcl.dbu)

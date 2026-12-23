@@ -26,7 +26,7 @@ _WORK_LAYER = (0, 0)
 
 
 class _LegacyLayoutCell(Protocol):
-    """Cell in the gdsfactory 9 layout cache."""
+    """Cell in the legacy layout cache."""
 
     name: str
 
@@ -35,7 +35,7 @@ class _LegacyLayoutCell(Protocol):
 
 
 class _LegacyLayout(Protocol):
-    """Layout cache API exposed by gdsfactory 9."""
+    """Legacy layout cache API."""
 
     def each_cell(self) -> Iterable[_LegacyLayoutCell]:
         """Iterate over every cell in the layout cache."""
@@ -48,17 +48,17 @@ class _LegacyLayout(Protocol):
 
 
 class _LegacyKCLayout(Protocol):
-    """gdsfactory 9 KCLayout attributes used to restore GFP cell names."""
+    """Legacy KCLayout attributes used to restore GFP cell names."""
 
     layout: _LegacyLayout
 
 
 def _require_gfp_sdk(*, allow_module_level: bool = False) -> None:
-    """Skip or fail when no GDSFactory+ SDK can install with gdsfactory 10."""
+    """Skip or fail when no compatible GDSFactory+ SDK is available."""
     if importlib.util.find_spec("gdsfactoryplus") is not None:
         return
     reason = (
-        "GDSFactory+ has no release compatible with gdsfactory 10; "
+        "GDSFactory+ has no release compatible with the installed gdsfactory; "
         "install a compatible SDK build to run these integration tests"
     )
     if os.environ.get(GFP_REQUIRED_ENV) == "1":
@@ -104,7 +104,7 @@ xs_default = import_gfp_module("gdsfactoryplus.xs_default")
 
 @pytest.fixture(autouse=True)
 def _restore_layout_cache() -> Iterator[None]:
-    """GFP renames existing top cells during layout extraction on gdsfactory 9."""
+    """GFP renames existing top cells during legacy layout extraction."""
     if not hasattr(gf.kcl, "each_cell_top_down"):
         yield
         return

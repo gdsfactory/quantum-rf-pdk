@@ -1,4 +1,4 @@
-"""Capacitor and coupler cells for gdsfactory 10."""
+"""Capacitive coupler components."""
 
 from __future__ import annotations
 
@@ -42,7 +42,27 @@ def _interdigital_capacitor(
     cross_section: CrossSectionSpec,
     half: bool,
 ) -> gf.Component:
-    """Build the shared geometry of the interdigital capacitor variants."""
+    """Shared geometry of the interdigital capacitor variants.
+
+    Args:
+        fingers: Total number of fingers of the capacitor (must be >= 1).
+        finger_length: Length of each finger in μm.
+        finger_gap: Gap between adjacent fingers in μm.
+        thickness: Thickness of fingers and the base section in μm.
+        layer_metal: Layer for the metal fingers.
+        etch_layer: Optional layer for etching around the capacitor.
+        etch_bbox_margin: Margin around the capacitor for the etch layer in μm.
+        cross_section: Cross-section for the short straight from the etch box capacitor.
+        half: If True, creates a single-sided capacitor (half of the interdigital capacitor).
+
+    Returns:
+        Component: A gdsfactory component with the interdigital capacitor
+            geometry and one port ('o1'), plus a second one ('o2') on the
+            opposing side unless *half* is True.
+
+    Raises:
+        ValueError: If fingers is less than 1.
+    """
     if fingers < 1:
         raise ValueError("Must have at least 1 finger")
 
@@ -187,25 +207,36 @@ def interdigital_capacitor(
     etch_bbox_margin: float = 2.0,
     cross_section: CrossSectionSpec = "cpw",
 ) -> gf.Component:
-    """Generate an interdigital capacitor with ports on both ends.
+    """Generate an interdigital capacitor component with ports on both ends.
 
     An interdigital capacitor consists of interleaved metal fingers that create
-    a distributed capacitance. The geometry is centered at the origin with
-    electrical ports ``o1`` and ``o2`` on opposing sides.
+    a distributed capacitance. This component creates a planar capacitor with
+    two sets of interleaved fingers extending from opposite ends.
+    See for example :cite:`leizhuAccurateCircuitModel2000`.
+
+    Note:
+        ``finger_length=0`` effectively provides a parallel plate capacitor.
+        The capacitance scales approximately linearly with the number of fingers
+        and finger length.
+
+    The matching SAX model is
+    :func:`~qpdk.models.capacitor.interdigital_capacitor`. The single-sided
+    variant is its own factory, :func:`interdigital_capacitor_half`, with a
+    different port contract.
 
     Args:
         fingers: Total number of fingers of the capacitor (must be >= 1).
-        finger_length: Length of each finger in um.
-        finger_gap: Gap between adjacent fingers in um.
-        thickness: Thickness of fingers and the base section in um.
+        finger_length: Length of each finger in μm.
+        finger_gap: Gap between adjacent fingers in μm.
+        thickness: Thickness of fingers and the base section in μm.
         layer_metal: Layer for the metal fingers.
         etch_layer: Optional layer for etching around the capacitor.
-        etch_bbox_margin: Margin around the capacitor for the etch layer in um.
-        cross_section: Cross-section for the short straights from the etch box.
+        etch_bbox_margin: Margin around the capacitor for the etch layer in μm.
+        cross_section: Cross-section for the short straight from the etch box capacitor.
 
     Returns:
-        A component with the interdigital capacitor geometry and ports ``o1``
-        and ``o2``.
+        Component: A gdsfactory component with the interdigital capacitor geometry
+            and two ports ('o1' and 'o2') on opposing sides.
     """
     return _interdigital_capacitor(
         fingers=fingers,
@@ -231,23 +262,26 @@ def interdigital_capacitor_half(
     etch_bbox_margin: float = 2.0,
     cross_section: CrossSectionSpec = "cpw",
 ) -> gf.Component:
-    """Generate a single-sided interdigital capacitor with one port.
+    """Generate a single-sided interdigital capacitor with a single port.
 
     This is one comb of the interdigital capacitor, for layouts whose second
-    plate is a separate object. It exposes only port ``o1``.
+    plate is a separate object. It exposes only port 'o1', so the two-port
+    :func:`~qpdk.models.capacitor.interdigital_capacitor` model does not
+    describe it and no SAX model is registered for this factory.
 
     Args:
         fingers: Total number of fingers of the capacitor (must be >= 1).
-        finger_length: Length of each finger in um.
-        finger_gap: Gap between adjacent fingers in um.
-        thickness: Thickness of fingers and the base section in um.
+        finger_length: Length of each finger in μm.
+        finger_gap: Gap between adjacent fingers in μm.
+        thickness: Thickness of fingers and the base section in μm.
         layer_metal: Layer for the metal fingers.
         etch_layer: Optional layer for etching around the capacitor.
-        etch_bbox_margin: Margin around the capacitor for the etch layer in um.
-        cross_section: Cross-section for the short straight from the etch box.
+        etch_bbox_margin: Margin around the capacitor for the etch layer in μm.
+        cross_section: Cross-section for the short straight from the etch box capacitor.
 
     Returns:
-        A component with the single-sided geometry and port ``o1``.
+        Component: A gdsfactory component with the single-sided interdigital
+            capacitor geometry and a single port ('o1').
     """
     return _interdigital_capacitor(
         fingers=fingers,
@@ -269,14 +303,18 @@ def plate_capacitor(
     gap: float = 7.0,
     offset: float = 0.0,
 ) -> gf.Component:
-    """Create two facing plate capacitor pads with a grounded frame.
+    """Two facing plate capacitor pads with the dataset's coplanar ground frame.
 
     Reuses two :func:`plate_capacitor_single` cells. The first pad is centered
-    at the origin and the second is shifted by ``width + gap`` horizontally and
-    ``offset`` vertically. Ports ``o1`` and ``o2`` lie at the outer ends of the
-    pads' short CPW necks. A grounded frame, 45 um wide and 10 um from the
-    electrode bounding box, surrounds both port reference planes, and the gap
-    between the pads is marked on the coupling layer.
+    at the origin and the second is shifted vertically by ``offset``. Ports
+    ``o1`` and ``o2`` lie at the outer ends of the pads' short CPW necks.
+    A grounded frame, 45 um wide and 10 um from the electrode bounding box,
+    matches :func:`qpdk.models.plate_capacitor` on silicon. The frame is
+    part of the modeled environment and surrounds both port reference planes.
+
+    The model includes the coupling and both capacitances to ground. Its
+    validated dimensions are length 40 to 120 um, width 5 to 20 um, gap 4 to
+    10 um and offset -12 to 12 um. The lookup returns NaN outside that range.
 
     Args:
         length: Vertical pad length in um.
@@ -285,8 +323,7 @@ def plate_capacitor(
         offset: Vertical displacement of the second pad in um.
 
     Returns:
-        Component with two electrical signal ports and an implicit common
-        ground.
+        Component with two signal ports and an implicit common ground.
 
     Raises:
         ValueError: If length, width or gap is not positive.
@@ -349,24 +386,23 @@ def plate_capacitor_single(
     etch_bbox_margin: float = 2.0,
     cross_section: CrossSectionSpec = "cpw",
 ) -> gf.Component:
-    """Create a single plate capacitor for coupling.
+    """Creates a single plate capacitor for coupling.
 
     This is essentially half of a :func:`~plate_capacitor`.
 
     Args:
-        length: Length (vertical extent) of the capacitor pad in um.
-        width: Width (horizontal extent) of the capacitor pad in um.
+        length: Length (vertical extent) of the capacitor pad in μm.
+        width: Width (horizontal extent) of the capacitor pad in μm.
         layer_metal: Layer for the metal pad.
         etch_layer: Optional layer for etching around the capacitor.
-        etch_bbox_margin: Margin around the capacitor for the etch layer in um.
+        etch_bbox_margin: Margin around the capacitor for the etch layer in μm.
         cross_section: Cross-section for the short straight from the etch box capacitor.
 
     Returns:
         A gdsfactory component with the plate capacitor geometry.
 
     Raises:
-        ValueError: If width or length is not positive, or the cross-section
-            has no core layer.
+        ValueError: If width or length is not positive.
     """
     if width <= 0:
         raise ValueError(f"width must be positive, got {width}")
@@ -437,22 +473,23 @@ def half_circle_coupler(
     extra_straight_length: float = 20.0,
     open_end: bool = True,
 ) -> gf.Component:
-    """Create a half-circle coupler for readout.
+    """Creates a half-circle coupler for readout.
 
-    A circular bend wraps around a resonator arm for capacitive coupling.
+    This coupler consists of a circular bend (typically 180 degrees) that wraps
+    around a resonator arm for capacitive coupling.
 
     Args:
-        radius: Inner radius of the half-circle in um.
+        radius: Inner radius of the half-circle in μm.
         angle: Angle of the circular arc in degrees.
         extension_length: Length of the straight sections extending from the
-            ends of the half-circle in um.
+            ends of the half-circle in μm.
         cross_section: Cross-section specification for the coupler.
         extra_straight_length: Length of the straight section extending from the
-            bottom of the half-circle in um.
+            bottom of the half-circle in μm.
         open_end: If True, adds an etched gap at the ends of the extensions.
 
     Returns:
-        Component with the half-circle coupler geometry and ports.
+        Component: A gdsfactory component with the half-circle coupler geometry.
 
     Raises:
         ValueError: If the cross-section has no core layer or no etch section.

@@ -1,4 +1,4 @@
-"""Inductor and lumped-element resonator components for gdsfactory 10."""
+"""Inductor and lumped-element resonator components."""
 
 from __future__ import annotations
 
@@ -31,7 +31,7 @@ def _draw_sharp_meander(
     pitch: float,
     layer: LayerSpec,
 ) -> None:
-    """Draw Manhattan runs and vertical connectors, run 0 at y = 0."""
+    """Draws Manhattan runs and vertical connectors, run 0 at y = 0."""
     for i in range(n_turns):
         y0 = i * pitch
         c.add_polygon(
@@ -72,7 +72,7 @@ def _draw_chamfer_meander(
     pitch: float,
     layer: LayerSpec,
 ) -> None:
-    r"""Draw the sharp meander with each outer bend corner cut at 45°.
+    r"""Draws the sharp meander with each outer bend corner cut at 45°.
 
     The cut triangle has legs :math:`(2 - \sqrt{2})\,w`, so the wire width
     across the diagonal stays :math:`w`.
@@ -185,7 +185,7 @@ def _draw_round_meander(
     radius: float,
     layer: LayerSpec,
 ) -> None:
-    """Draw the meander as one extruded path with circular U-turns.
+    """Draws the meander as one extruded path with circular U-turns.
 
     The arcs are placed so that the outer wire edges stay on the bounding box of
     the sharp meander.
@@ -236,7 +236,7 @@ def _draw_optimal_meander(
     pitch: float,
     layer: LayerSpec,
 ) -> None:
-    """Draw the meander from chained Clem-Berggren hairpins.
+    """Draws the meander from chained Clem-Berggren hairpins.
 
     Each U-turn is one :func:`gdsfactory.components.optimal_hairpin` spanning
     half a run. Adjacent hairpins meet at the middle of the shared run.
@@ -303,28 +303,56 @@ def meander_inductor(
     vertical segments at alternating ends, forming a serpentine (meander)
     path.  The total inductance is dominated by kinetic inductance for
     superconducting thin films.
+    Similar structures are described in
+    :cite:`kimThinfilmSuperconductingResonator2011,chenCompactInductorcapacitorResonators2023`.
 
     Args:
         n_turns: Number of horizontal meander runs (must be >= 1).
         turn_length: Length of each horizontal run in µm.
         cross_section: Cross-section specification for the meander wire.
+            The center conductor width and etch gap are derived from this
+            specification. The meander's vertical pitch is the wire width
+            plus the run-to-run gap, which defaults to twice the etch gap
+            so that the etched regions of adjacent runs do not overlap,
+            maintaining the characteristic impedance of each run.
         wire_gap: Optional explicit gap between adjacent inductor runs in µm.
-            If None (default), it is inferred from the cross-section etch
-            width or falls back to the wire width.
-        etch_bbox_margin: Extra margin around the inductor for the etch
-            bounding box in µm.
+            If None (default), it's inferred as 2x the etch gap from the
+            cross-section, or the wire width if it has no etch section.
+        etch_bbox_margin: Extra margin around the inductor for the etch bounding box in µm.
+            This margin is added in addition to the etch region defined in the cross-section.
         add_etch: Whether to add the etch bounding box. Defaults to True.
-        corner_style: Shape of the U-turn corners: ``"sharp"``, ``"chamfer"``,
-            ``"round"`` or ``"optimal"``.
-        radius: Centreline radius of ``"round"`` corners in µm. Defaults to
-            half the pitch.
+        corner_style: Shape of the U-turn corners, all within the same bounding box:
+
+            * ``"sharp"``: Manhattan corners (the original geometry).
+            * ``"chamfer"``: the outer corner of each 90° bend is cut at 45° so
+              the wire keeps its width :math:`w` along the diagonal.
+            * ``"round"``: circular arcs of centreline radius ``radius``.
+            * ``"optimal"``: the current-crowding-free hairpin contour of
+              :cite:`clemGeometrydependentCriticalCurrents2011`, drawn with
+              :func:`gdsfactory.components.optimal_hairpin`. Each hairpin spans
+              half a run.
+        radius: Centreline radius of ``"round"`` corners in µm, with
+            :math:`w/2 < R \\le p/2` for pitch :math:`p`. Defaults to :math:`p/2`,
+            which makes each U-turn a semicircle. Ignored for other styles.
 
     Returns:
-        Component with two electrical ports ``o1`` and ``o2``.
+        Component: A gdsfactory component with the meander inductor geometry
+            and two ports ('o1' and 'o2'). ``info`` holds
+
+            * ``total_wire_length``: centreline length of the sharp meander in µm.
+            * ``n_squares``: ``total_wire_length / w``, which counts every corner
+              square as one square. The SAX model uses this value.
+            * ``n_squares_drawn``: squares of the drawn polygon for the chosen
+              ``corner_style``, from :func:`qpdk.tech.meander_n_squares_drawn`.
+              A sharp 90° corner counts 0.559 squares
+              :cite:`hagedornRightAngleBendsThin1963`.
+            * ``n_squares_convention``: the corner rule used for
+              ``n_squares_drawn``.
 
     Raises:
-        ValueError: If parameters are invalid or the runs are too short for
-            the chosen corners.
+        ValueError: If `n_turns` < 1, `turn_length` <= 0, `wire_gap` is
+            not positive, `radius` is out of range, the runs are too short for
+            the chosen corners, or `corner_style` is unknown.
     """
     if n_turns < 1:
         raise ValueError("Must have at least 1 turn")
@@ -503,10 +531,18 @@ def lumped_element_resonator(
     cross_section: CrossSectionSpec = meander_inductor_cross_section,
     etch_bbox_margin: float = 2.0,
 ) -> gf.Component:
-    r"""Create a lumped-element resonator with an interdigital capacitor.
+    r"""Creates a lumped-element resonator combining an interdigital capacitor and a meander inductor.
 
-    The capacitor is connected in parallel with a meander inductor via shared
-    bus bars.
+    The resonator consists of an interdigital capacitor section (providing
+    capacitance) connected in parallel with a meander inductor section
+    (providing inductance) via shared bus bars.  The resonance frequency is:
+
+    .. math::
+
+        f_\text{r} = \frac{1}{2\pi\sqrt{LC}}
+
+    Similar structures are described in
+    :cite:`kimThinfilmSuperconductingResonator2011,chenCompactInductorcapacitorResonators2023`.
 
     Args:
         fingers: Number of interdigital capacitor fingers.
@@ -514,18 +550,17 @@ def lumped_element_resonator(
         finger_gap: Gap between adjacent capacitor fingers in µm.
         finger_thickness: Width of each capacitor finger and bus bar in µm.
         n_turns: Number of horizontal meander inductor runs.
-        bus_bar_spacing: Vertical spacing between the capacitor and inductor
-            sections in µm.
+        bus_bar_spacing: Vertical spacing between the capacitor and inductor sections in µm.
         cross_section: Cross-section specification for the inductor and ports.
         etch_bbox_margin: Margin around the structure for the etch region in µm.
 
     Returns:
-        Component with two electrical ports ``o1`` and ``o2``.
+        Component: A gdsfactory component with the lumped-element resonator
+            geometry and two ports ('o1' and 'o2').
 
     Raises:
-        ValueError: If ``n_turns`` is even, ``bus_bar_spacing`` is not
-            positive, the cross-section has no etch section, or the meander
-            run length is non-positive.
+        ValueError: If `n_turns` is even, `bus_bar_spacing` <= 0, or if the
+            resultant meander run length is non-positive.
     """
     if n_turns % 2 == 0:
         raise ValueError(

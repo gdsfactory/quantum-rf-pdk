@@ -156,7 +156,7 @@ def test_mosaic_wires_reach_all_declared_pins(stem: str, net_count: int) -> None
 
     factories = getattr(gf.kcl, "factories", None)
     if factories is None:
-        pytest.skip("GDSFactory+ Mosaic runtime requires gdsfactory 9")
+        pytest.skip("GDSFactory+ Mosaic runtime requires an older gdsfactory release")
     import_gfp_module("gdsfactoryplus")
     import_gfp_module("kfactory.schematic")
     document = _load_gsch(stem)

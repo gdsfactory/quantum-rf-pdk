@@ -1,4 +1,4 @@
-"""Josephson junction and SQUID cells for gdsfactory 10."""
+"""Josephson junction components."""
 
 import math
 
@@ -36,14 +36,7 @@ def single_josephson_junction_wire(
     layer_patch: LayerSpec = LAYER.JJ_PATCH,
     size_patch: tuple[float, float] = (1.5, 1.0),
 ) -> gf.Component:
-    r"""Create a single wire to use in a Josephson junction.
-
-    .. svgbob::
-
-        ┌───┐
-        │o1 │━━━━────╶╶╶╶╶ o2
-        └───┘
-               wide  narrow
+    r"""Creates a single wire to use in a Josephson junction.
 
     Args:
         wide_straight_length: Length of the wide straight section in µm.
@@ -104,7 +97,7 @@ def josephson_junction(
     layer_patch: LayerSpec = LAYER.JJ_PATCH,
     size_patch: tuple[float, float] = (1.5, 1.0),
 ) -> gf.Component:
-    r"""Create a single Josephson junction component.
+    r"""Creates a single Josephson junction component.
 
     A Josephson junction consists of two superconducting electrodes separated
     by a thin insulating barrier allowing tunnelling.
@@ -216,9 +209,11 @@ def squid_junction(
     junction_spec: ComponentSpec = josephson_junction,
     loop_area: float = 4,
 ) -> gf.Component:
-    """Create a SQUID (Superconducting Quantum Interference Device) junction component.
+    """Creates a SQUID (Superconducting Quantum Interference Device) junction component.
 
     A SQUID consists of two Josephson junctions connected in parallel, forming a loop.
+
+    See :cite:`clarkeSQUIDHandbook2004` for details.
 
     Args:
         junction_spec: Component specification for the Josephson junction component.

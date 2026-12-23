@@ -1,4 +1,4 @@
-"""QPDK technology definitions for gdsfactory 10."""
+"""QPDK technology definitions."""
 
 import functools
 import importlib
@@ -268,7 +268,7 @@ def get_level_geometry(component: gf.Component, level: LayerLevel) -> gf.Compone
     """Return one layer stack level's geometry on its output layer.
 
     Evaluates QPDK logical and derived layer expressions recursively with
-    native gdsfactory 10 booleans. Sized polygons are offset in database units.
+    native gdsfactory booleans. Sized polygons are offset in database units.
     The returned component contains geometry only on the level's output layer.
 
     Args:
@@ -983,7 +983,7 @@ def _layer_view_from_entry(name: str, entry: Mapping[str, Any]) -> LayerView:
 def _load_layer_views() -> LayerViews:
     """Load the layer views from ``layers.yaml`` with groups and visibility intact.
 
-    gdsfactory 10's native ``LayerViews.from_lyp`` only reads top-level group
+    gdsfactory's native ``LayerViews.from_lyp`` only reads top-level group
     entries and drops their members and properties, so the YAML source is
     converted into native view objects here.
 
@@ -1033,9 +1033,14 @@ def coplanar_waveguide(
     waveguide_layer: LayerSpec = LAYER.M1_DRAW,
     etch_layer: LayerSpec = LAYER.M1_ETCH,
 ) -> gf.CrossSection:
-    """Return a coplanar waveguide cross-section.
+    """Return a coplanar waveguide cross_section.
 
-    The cross-section is considered negative (etched) on the physical layer.
+    The cross_section is considered negative (etched) on the physical layer.
+
+    Note:
+        Assuming a silicon substrate thickness of 500 µm and a metal thickness of 100 nm,
+        the default center conductor width and gap dimensions give a characteristic
+        impedance of approximately 50 Ω.
 
     Args:
         width: center conductor width in µm.
@@ -1089,7 +1094,12 @@ etch_only = etch
 
 @gf.xsection
 def coplanar_waveguide_backside() -> gf.CrossSection:
-    """Return the CPW profile on the base chip's backside metal."""
+    """Return a coplanar waveguide cross-section on the backside (side B) metal.
+
+    Same default dimensions as :func:`coplanar_waveguide`, drawn on ``MB_DRAW`` and
+    ``MB_ETCH``. Connects to front-side ``M1`` through TSVs, see
+    :func:`~qpdk.cells.tsv_transition_double_sided`.
+    """
     return coplanar_waveguide(
         width=10.0,
         gap=6.0,
@@ -1103,7 +1113,11 @@ cpw_backside = coplanar_waveguide_backside
 
 @gf.xsection
 def coplanar_waveguide_top() -> gf.CrossSection:
-    """Return the CPW profile on the flip-chip top chip's front metal."""
+    """Return a coplanar waveguide cross-section on the flip-chip top chip metal.
+
+    Same default dimensions as :func:`coplanar_waveguide`, drawn on ``M2_DRAW`` and
+    ``M2_ETCH``.
+    """
     return coplanar_waveguide(
         width=10.0,
         gap=6.0,
@@ -1117,7 +1131,11 @@ cpw_top = coplanar_waveguide_top
 
 @gf.xsection
 def coplanar_waveguide_top_backside() -> gf.CrossSection:
-    """Return the CPW profile on the flip-chip top chip's backside metal."""
+    """Return a coplanar waveguide cross-section on the top chip backside metal.
+
+    Same default dimensions as :func:`coplanar_waveguide`, drawn on ``MB2_DRAW`` and
+    ``MB2_ETCH``. Connects to ``M2`` through ``TSV2``, see :data:`CHIP_LAYERS`.
+    """
     return coplanar_waveguide(
         width=10.0,
         gap=6.0,
@@ -1131,12 +1149,12 @@ cpw_top_backside = coplanar_waveguide_top_backside
 
 @dataclass(frozen=True)
 class ChipLayers:
-    """Layers and named CPW profiles of one double-sided chip.
+    """Layers of one chip that carries metal on both faces.
 
     The front face looks into the flip-chip gap (``M1`` on the bottom chip,
     ``M2`` on the top chip) and the back face is the outer face of the
-    substrate. Backside geometry is drawn in the same top-down frame as the
-    front face.
+    substrate. The TSV layer runs through the substrate between them.
+    Backside geometry is drawn in the same top-down frame as the front face.
     """
 
     front_draw: tuple[int, int]
@@ -1178,13 +1196,13 @@ def _is_etch_layer(layer: LayerSpec) -> bool:
 
 
 def get_etch_sections(cross_section: CrossSectionSpec) -> Iterator[gf.Section]:
-    """Yield the etch bands of a cross-section.
+    """Yields all etch sections of a cross-section.
 
     Args:
-        cross_section: The cross-section to search for etch bands.
+        cross_section: The cross-section to search for etch sections.
 
     Yields:
-        Non-core bands on a layer named as an etch layer.
+        Generator of sections with "etch" in their name.
     """
     xs = _resolve_cross_section(cross_section)
     bands = xs.bands()
@@ -1204,13 +1222,13 @@ def get_etch_sections(cross_section: CrossSectionSpec) -> Iterator[gf.Section]:
 
 
 def get_etch_section(cross_section: CrossSectionSpec) -> gf.Section:
-    """Return the first etch section of a cross-section.
+    """Returns the first etch section of a cross-section.
 
     Args:
         cross_section: The cross-section to search for an etch section.
 
     Returns:
-        The first etch section with its layer, width, and offset.
+        The first section with "etch" in its name.
 
     Raises:
         ValueError: If no etch section is found.
@@ -1235,6 +1253,9 @@ def get_meander_wire_gap(
     An explicit gap wins. Otherwise the gap is twice the etch section width,
     so the etched regions of adjacent runs do not overlap, falling back to
     the wire width for cross-sections without an etch section.
+
+    Shared by the meander inductor cell and its SAX model so the two cannot
+    drift apart.
 
     Args:
         cross_section: Resolved cross-section of the meander wire.
@@ -1277,7 +1298,11 @@ MEANDER_SQUARES_CONVENTIONS: dict[str, str] = {
 
 
 def _math_for(*values: Any) -> Any:
-    """Return ``jax.numpy`` if any value is a JAX array or tracer, else ``math``."""
+    """Return :mod:`jax.numpy` if any value is a JAX array or tracer, else :mod:`math`.
+
+    Keeps the meander helpers importable without JAX, which is optional, while
+    letting the SAX models trace and differentiate them.
+    """
     if any(type(v).__module__.startswith("jax") for v in values):
         import jax.numpy as jnp  # ruff: ignore[import-outside-top-level]
 
@@ -1338,6 +1363,18 @@ def meander_round_radius(
 def optimal_hairpin_tip_x(wire_width: float, pitch: float) -> float:
     r"""Position of the Clem-Berggren hairpin contour on its symmetry axis.
 
+    The optimal contour of :cite:`clemGeometrydependentCriticalCurrents2011`
+    is the streamline of the flow in a strip :math:`|y| < a`,
+    :math:`a = (p + w)/2`, around a slit along the negative real axis with
+    its tip at the origin. The complex potential is
+    :math:`W = \ln\bigl((t - 1)/(t + 1)\bigr)` with
+    :math:`t = \sqrt{1 - \text{e}^{\pi s / a}}`. The streamline that carries the
+    fraction :math:`w/a` of the current crosses the symmetry axis at
+
+    .. math::
+
+        x_\text{tip} = -\frac{2a}{\pi} \ln \sin \frac{\pi w}{2a}.
+
     Args:
         wire_width: Wire width :math:`w` in µm.
         pitch: Centre-to-centre pitch :math:`p` of the hairpin arms in µm.
@@ -1359,6 +1396,26 @@ def meander_n_squares_drawn(
     radius: float | None = None,
 ) -> float:
     r"""Number of squares of the drawn meander inductor polygon.
+
+    With :math:`N` runs of length :math:`\ell`, width :math:`w`, gap :math:`g`,
+    pitch :math:`p = w + g` and centreline length
+    :math:`\ell_\text{c} = N \ell + (N - 1) g`, each U-turn has two 90° corners:
+
+    * ``"sharp"``: :math:`\ell_\text{c}/w - 2(N - 1)(1 - 0.559)`, the corner value of
+      :cite:`hagedornRightAngleBendsThin1963`.
+    * ``"chamfer"``: :math:`\ell_\text{c}/w - 2(N - 1)(1 - 0.577)`, see
+      :data:`CHAMFER_CORNER_SQUARES`.
+    * ``"round"``: straight segments count :math:`\ell/w` and each quarter arc of
+      centreline radius :math:`R` counts the exact annular-sector value
+      :math:`(\pi/2)/\ln\bigl((2R + w)/(2R - w)\bigr)`. Straight-to-arc junction
+      corrections are neglected.
+    * ``"optimal"``: each Clem-Berggren hairpin counts
+      :math:`2d/w + 2(p + w)\ln 2/(\pi w)` from the conformal map of
+      :func:`optimal_hairpin_tip_x`, where :math:`d` is the distance from its ports
+      to the slit tip, and the two half-run leads count :math:`\ell/w`.
+
+    Corners are treated as independent, which holds when the gap is not much
+    smaller than the width.
 
     Args:
         n_turns: Number of horizontal runs :math:`N`.
@@ -1405,6 +1462,10 @@ def optimal_hairpin_arm_length(
 ) -> float:
     r"""Distance from a meander hairpin's ports to the slit tip of its contour.
 
+    The hairpin spans half a run, ``turn_length / 2``, and its outer box extends
+    ``pitch + wire_width`` beyond the contour tip, which leaves a truncation
+    error of order :math:`\text{e}^{-2\pi}` in the square count.
+
     Args:
         turn_length: Length of each meander run in µm.
         wire_width: Wire width in µm.
@@ -1438,7 +1499,11 @@ def meander_inductor_cross_section() -> gf.CrossSection:
 
 @gf.xsection
 def superinductor_cross_section() -> gf.CrossSection:
-    """Return the narrow NbTiN coplanar waveguide cross-section for superinductors."""
+    """Return an ultra-narrow coplanar waveguide cross-section for fluxonium superinductors.
+
+    The default dimensions (width=0.04 µm, gap=0.09 µm) are based on NbTiN superinductor and SNSPD
+    reports :cite:`hazardNanowireSuperinductanceFluxonium2019,yangComparisonSuperconductingNanowire2018`.
+    """
     return coplanar_waveguide(
         width=0.04,
         gap=0.09,
@@ -1451,6 +1516,9 @@ def superinductor_cross_section() -> gf.CrossSection:
 def launcher_cross_section_big() -> gf.CrossSection:
     """Return a large coplanar waveguide cross-section for a launcher.
 
+    This cross-section is designed for the wide end of the launcher,
+    providing a large area for probe pads and wirebonding.
+
     The default dimensions are taken from :cite:`tuokkolaMethodsAchieveNearmillisecond2025`.
     """
     return coplanar_waveguide(width=200.0, gap=110.0, etch_layer=LAYER.M1_ETCH)
@@ -1461,7 +1529,10 @@ LAUNCHER_CROSS_SECTION_BIG = launcher_cross_section_big
 
 @gf.xsection
 def josephson_junction_cross_section_wide() -> gf.CrossSection:
-    """Return the cross-section for the wide end of a Josephson junction wire."""
+    """Return cross-section for the wide end of a Josephson junction wire.
+
+    The default dimensions are taken from :cite:`tuokkolaMethodsAchieveNearmillisecond2025`.
+    """
     return gf.CrossSection(
         "josephson_junction_cross_section_wide",
         [(_LAYER_MAP.get_layer_tuple(LAYER.JJ_AREA), -0.1, 0.1)],
@@ -1471,7 +1542,10 @@ def josephson_junction_cross_section_wide() -> gf.CrossSection:
 
 @gf.xsection
 def josephson_junction_cross_section_narrow() -> gf.CrossSection:
-    """Return the cross-section for the narrow end of a Josephson junction wire."""
+    """Return cross-section for the narrow end of a Josephson junction wire.
+
+    The default dimensions are taken from :cite:`tuokkolaMethodsAchieveNearmillisecond2025`.
+    """
     return gf.CrossSection(
         "josephson_junction_cross_section_narrow",
         [(_LAYER_MAP.get_layer_tuple(LAYER.JJ_AREA), -0.045, 0.045)],
@@ -1484,13 +1558,9 @@ def microstrip(
     width: float = 10,
     layer: LayerSpec = "M1_DRAW",
 ) -> gf.CrossSection:
-    """Return a microstrip cross-section.
+    """Return a microstrip cross_section.
 
-    The cross-section is considered additive (positive) on the layer.
-
-    Args:
-        width: center conductor width in µm.
-        layer: conductor layer.
+    The cross_section is considered additive (positive) on the layer.
     """
     draw = _LAYER_MAP.get_layer_tuple(layer)
     return gf.CrossSection(
@@ -1550,7 +1620,7 @@ def _resolve_cross_section_dict(spec: dict[str, object]) -> gf.CrossSection:
         msg = f"cross_section settings must be a dictionary: {spec!r}"
         raise TypeError(msg)
     settings = dict(raw_settings)
-    # gdsfactory 10 profiles carry radius_min only; the bend-radius key is inert here.
+    # gdsfactory profiles carry radius_min only; the bend-radius key is inert here.
     settings.pop("radius", None)
     factory = _profile_factory(name)
     if factory is not None:
@@ -1637,7 +1707,9 @@ def validate_nanowire_layout(
 ) -> None:
     """Check that a nanowire resonator layout can be drawn.
 
-    Traced values are skipped, as they cannot be compared under JIT.
+    Shared by :func:`qpdk.cells.nanowire_resonator` and its SAX model so both
+    reject the same settings. Traced values are skipped, as they cannot be
+    compared under JIT.
 
     Args:
         wire_width: Nanowire width in µm.

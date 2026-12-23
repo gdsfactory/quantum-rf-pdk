@@ -114,21 +114,6 @@ def esr_lc_resonator(
     of the rail, and the wire spans the remaining ``wire_length`` between the
     two leads. Neither electrode touches the ground plane, so the resonator
     couples to ground only through its stray capacitances:
-
-    .. svgbob::
-
-        o1 ─────────────────────────────────── o2   feedline
-             ┌─────────────────────────┐
-             │ ┌──┐ ┌──┐ ┌──┐ ┌──┐  ┌──┤
-             │ │  │ │  │ │  │ │  │  │  │ lead
-             │ │  │ │  │ │  │ │  │  │  │
-             │ │  │ │  │ │  │ │  │  └┐┌┘
-             │ │  │ │  │ │  │ │  │   ││  wire
-             │ │  │ │  │ │  │ │  │  ┌┘└┐
-             │ │  └─┘  └─┘  └─┘  │  │  │ lead
-             └─┴─────────────────┴──┴──┘
-        ─────────────────────────────────────── ground
-
     As in :cite:`ranjanElectronSpinResonance2020`, the wire sits midway between
     the two electrodes. Both references float the resonator in a 3D cavity and
     drive it with antennas; here it is coupled to an on-chip CPW instead.

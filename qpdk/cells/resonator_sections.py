@@ -1,4 +1,4 @@
-"""Resonator meander section cell."""
+"""Physical sections of a capacitively coupled quarter-wave resonator."""
 
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ def resonator_meander(
     """Return the modeled CPW path from the first bend to the shorted end.
 
     Args:
-        length: Total path length, including bends, in um.
+        length: Total path length, including bends, in µm.
         meanders: Number of meander bends.
         bend_spec: Component used for each bend.
         cross_section: Resonator cross section.

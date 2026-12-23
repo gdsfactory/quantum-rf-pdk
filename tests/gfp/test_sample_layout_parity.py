@@ -34,11 +34,11 @@ _WORK_LAYER = (0, 0)
 
 
 def _require_gfp_sdk(*, allow_module_level: bool = False) -> None:
-    """Skip or fail when no GDSFactory+ SDK can install with gdsfactory 10."""
+    """Skip or fail when no compatible GDSFactory+ SDK is available."""
     if importlib.util.find_spec("gdsfactoryplus") is not None:
         return
     reason = (
-        "GDSFactory+ has no release compatible with gdsfactory 10; "
+        "GDSFactory+ has no release compatible with the installed gdsfactory; "
         "install a compatible SDK build to run these integration tests"
     )
     if os.environ.get(GFP_REQUIRED_ENV) == "1":

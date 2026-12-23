@@ -1,4 +1,4 @@
-"""Load sample test chips from their .pic.yml netlists on gdsfactory 10."""
+"""Load sample test chips from their .pic.yml netlists."""
 
 from __future__ import annotations
 
@@ -32,14 +32,14 @@ _CROSS_SECTION_ALIASES = {
 
 
 def _canonical_cross_section(cross_section: Any) -> Any:
-    """Map sample netlist cross-section aliases to declared v10 names."""
+    """Map sample netlist cross-section aliases to declared cross-section names."""
     if isinstance(cross_section, str):
         return _CROSS_SECTION_ALIASES.get(cross_section, cross_section)
     return cross_section
 
 
 def _route_options(settings: dict[str, Any]) -> tuple[Any, dict[str, Any]]:
-    """Return the route cross-section and the v10-supported route options."""
+    """Return the route cross-section and the supported route options."""
     options = dict(settings)
     cross_section = _canonical_cross_section(
         options.pop("cross_section", "coplanar_waveguide")
@@ -55,7 +55,7 @@ def _route_bundle_cpw(
     ports2: list[gf.Port],
     **settings: Any,
 ) -> list[Any]:
-    """Route CPW port pairs with the v10 bundle router."""
+    """Route CPW port pairs with the bundle router."""
     cross_section, options = _route_options(settings)
     return gf.routing.route_bundle(
         component,
@@ -77,9 +77,9 @@ def _routable_bend_s(
     width: float | None = None,
     **_: Any,
 ) -> gf.Component:
-    """Return an S-bend with a positive run for the v10 bundle router.
+    """Return an S-bend with a positive run for the bundle router.
 
-    The v10 S-bend fixes both end angles at zero, which crosses the polygon
+    The S-bend fixes both end angles at zero, which crosses the polygon
     for a negative x size. Negating both size components lets the router
     rotate the bend to the same endpoints and mask geometry.
     """
@@ -101,7 +101,7 @@ def _route_bundle_sbend_cpw(
     ports2: list[gf.Port],
     **settings: Any,
 ) -> list[Any]:
-    """Route CPW port pairs with the v10 S-bend bundle router."""
+    """Route CPW port pairs with the S-bend bundle router."""
     cross_section, options = _route_options(settings)
     return gf.routing.route_bundle_sbend(
         component,
@@ -119,7 +119,7 @@ def _route_single_cpw(
     ports2: list[gf.Port],
     **settings: Any,
 ) -> list[Any]:
-    """Route explicit CPW paths with the v10 single-port router."""
+    """Route explicit CPW paths with the single-port router."""
     options = dict(settings)
     cross_section = _canonical_cross_section(
         options.pop("cross_section", "coplanar_waveguide")

@@ -1,10 +1,9 @@
 """Volumetric-FEM helpers for qpdk layouts.
 
-Converts the PDK's subtractive etch masks into explicit conductor and
+Converts the PDK's subtractive etch masks into the explicit conductor and
 dielectric regions that full-wave 3-D solvers (Palace through gsim, Meep, ...)
-expect, and provides the matching layer stacks. The layer-stack helpers need
-the optional gsim package and import it lazily, so callers must have gsim
-installed.
+expect, and provides the matching layer stacks. Install gsim with the ``palace``
+dependency group on Python 3.12. Functions that need it import it lazily.
 """
 
 from __future__ import annotations
@@ -689,8 +688,8 @@ def _subtractive_conductor_polygons(
 def to_flip_chip_regions(component: gf.Component) -> gf.Component:
     """Convert a two-metal-layer qpdk layout into explicit flip-chip regions.
 
-    Both metal levels follow the same subtractive convention as the
-    single-chip conversion (conductor is ``SIM_AREA - (ETCH - DRAW)``, per
+    Both metal levels follow the same subtractive convention as
+    :func:`to_fem_regions` (conductor is ``SIM_AREA - (ETCH - DRAW)``, per
     ``LAYER_STACK_FLIP_CHIP``), and the indium bump layer is copied to its
     own region. The regions land on the layer numbering of
     :data:`FLIP_CHIP_FEM_LAYERS`: two substrate slabs, two zero-thickness
@@ -702,8 +701,7 @@ def to_flip_chip_regions(component: gf.Component) -> gf.Component:
             and ``IND`` bump shapes, plus simulation ports.
 
     Returns:
-        Component carrying the flip-chip regions plus the input ports. The
-        result is flat and holds no child references.
+        Component carrying the flip-chip regions plus the input ports.
 
     Raises:
         ValueError: If unsupported fabrication layers are present, the
@@ -795,22 +793,22 @@ def to_tsv_regions(component: gf.Component, chip: Chip = "bottom") -> gf.Compone
     """Convert a double-sided qpdk layout into explicit TSV FEM regions.
 
     The front (M1) and back (MB) metal levels both follow the subtractive
-    convention of the single-chip conversion (conductor is
+    convention of :func:`to_fem_regions` (conductor is
     ``SIM_AREA - (ETCH - DRAW)``, per ``LAYER_STACK_BACKSIDE``), and the
     ``TSV`` layer is copied to its own region. Backside shapes are drawn in
-    the front-side frame, so no mirroring is applied. The regions land on the
-    layer numbering of :data:`TSV_FEM_LAYERS`. With ``chip="top"`` the
-    flip-chip top chip is converted instead, reading M2, MB2 and TSV2 into
-    the same regions.
+    the front-side frame, as in :func:`~qpdk.cells.tsv.tsv_transition_double_sided`,
+    so no mirroring is applied. The regions land on the layer numbering of
+    :data:`TSV_FEM_LAYERS`. With ``chip="top"`` the flip-chip top chip is
+    converted instead, reading M2, MB2 and TSV2 into the same regions.
 
     Args:
         component: Layout with a ``SIM_AREA`` layer, front and back metal and
             TSV shapes of ``chip``, plus simulation ports.
-        chip: Chip to convert, ``"bottom"`` or ``"top"``.
+        chip: Chip to convert, ``"bottom"`` or ``"top"``, see
+            :data:`~qpdk.tech.CHIP_LAYERS`.
 
     Returns:
-        Component carrying the TSV regions plus the input ports. The result is
-        flat and holds no child references.
+        Component carrying the TSV regions plus the input ports.
 
     Raises:
         ValueError: If the component carries no ``SIM_AREA`` shapes, a metal

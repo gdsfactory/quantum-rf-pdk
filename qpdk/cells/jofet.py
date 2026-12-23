@@ -1,4 +1,32 @@
-"""Graphene Josephson field-effect transistor cells for gdsfactory 10."""
+r"""Top-gated graphene Josephson field-effect transistor (JoFET).
+
+The device follows the wafer-scale CVD-graphene JoFETs of
+:cite:`generalovWaferscaleCMOScompatibleGraphene2024`. A graphene mesa runs
+between two Ti/Al contacts, and a Ti/Al top gate on an ALD
+:math:`\text{Al}_2\text{O}_3` film tunes the supercurrent through it. The
+films are extruded by :func:`~qpdk.tech.get_jofet_layer_stack`.
+
+The default channel, :math:`L = 0.35\,\text{µm}` by
+:math:`W = 20\,\text{µm}`, is the example device of the compact model
+:cite:`gamaethigeVeroligACodeJosephson2026`. Here :math:`L` is the
+source-drain spacing, the length of graphene between the contacts. The drawn
+gate is longer, :math:`L + 2\,g_\text{overlap}`, so that it covers the whole
+channel. Contact, gate and lead dimensions are illustrative, not taken from the
+paper.
+
+Transport runs along x with the source at -x and the drain at +x. The channel
+width runs along y and the gate leaves towards +y. All lengths are in µm and
+every dimension must be a positive multiple of 2 nm, so that the
+centred geometry stays on the 1 nm grid.
+
+``GRAPHENE`` marks the channel mesa. The layout keeps the two
+``GRAPHENE_CONTACT`` polygons separate and isolates ``TOP_GATE`` from both.
+The circuit model supplies the bias-dependent weak link.
+
+References:
+    - :cite:`generalovWaferscaleCMOScompatibleGraphene2024`
+    - :cite:`gamaethigeVeroligACodeJosephson2026`
+"""
 
 from __future__ import annotations
 
@@ -115,7 +143,7 @@ def jofet(
     gate_overlap: float = 0.1,
     gate_extension: float = 1.0,
 ) -> gf.Component:
-    r"""Create an intrinsic three-terminal graphene JoFET.
+    r"""Intrinsic three-terminal graphene JoFET.
 
     The graphene mesa runs ``contact_overlap`` under each contact. The top gate
     covers the channel, overlaps each contact by ``gate_overlap`` across the
@@ -215,7 +243,7 @@ def jofet_gate_access(
     gate_overlap: float = 0.1,
     gate_extension: float = 1.0,
 ) -> gf.Component:
-    r"""Create a graphene JoFET with source, drain and gate access leads.
+    """Graphene JoFET with source, drain and gate access leads.
 
     Source and drain leads run ``access_length`` outwards from the contacts in
     the contact metal. The gate keeps its finger width for
@@ -327,7 +355,7 @@ def jofet_dc_witness(
     sense_width: float = 2.0,
     sense_tap_offset: float = 20.0,
 ) -> gf.Component:
-    r"""Create a graphene JoFET with access leads, routed to DC probe pads.
+    r"""Graphene JoFET with access leads, routed to DC probe pads.
 
     Pads ``s``, ``d`` and ``g`` sit ``pad_offset`` from the device centre at
     -x, +x and +y. Source and drain pads are in the contact metal and the gate

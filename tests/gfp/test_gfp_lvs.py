@@ -36,11 +36,11 @@ PIC_YML_PATH = SAMPLE_DIR / f"{SAMPLE_STEM}.pic.yml"
 
 
 def _require_gfp_sdk(*, allow_module_level: bool = False) -> None:
-    """Skip or fail when no GDSFactory+ SDK can install with gdsfactory 10."""
+    """Skip or fail when no compatible GDSFactory+ SDK is available."""
     if importlib.util.find_spec("gdsfactoryplus") is not None:
         return
     reason = (
-        "GDSFactory+ has no release compatible with gdsfactory 10; "
+        "GDSFactory+ has no release compatible with the installed gdsfactory; "
         "install a compatible SDK build to run these integration tests"
     )
     if os.environ.get(GFP_REQUIRED_ENV) == "1":
@@ -89,9 +89,9 @@ def schematic_project(tmp_path_factory: pytest.TempPathFactory) -> SchematicProj
 
 
 def _strip_cross_section_settings(circuit: gf.Component) -> None:
-    """Drop the multisection cross-section info gdsfactory >= 9.51 adds to ports.
+    """Drop the multisection cross-section info gdsfactory adds to ports.
 
-    gdsfactory 9.51 serializes the full cross-section into
+    gdsfactory serializes the full cross-section into
     ``port.info["cross_section_settings"]`` for multisection cross-sections,
     and the nested section dicts carry their own ``name`` keys. elvis-lvs
     (0.2.1) takes the first ``name`` it sees in the GDS port metadata, so every
@@ -251,7 +251,7 @@ def _pin_swap(netlist: dict) -> None:
 def jofet_pdk() -> None:
     """Make the test lead cell resolvable in the JoFET LVS netlists.
 
-    gdsfactory 10 resolves the ``@gf.cell`` declaration through the open store,
+    gdsfactory resolves the ``@gf.cell`` declaration through the open store,
     so no PDK copy is needed to expose ``jofet_lead``.
     """
     return

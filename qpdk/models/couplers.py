@@ -459,8 +459,8 @@ def _ring_access_lengths(
 
     Args:
         cross_section: The cross-section of the CPW.
-        radius: Bend radius in µm. ``None`` uses the cross-section radius when
-            defined, otherwise the layout default of 100 µm.
+        radius: Bend radius in µm. ``None`` uses the cross-section radius, then
+            the model default.
         length_extension: Lower straight length in µm. ``None`` uses
             ``3 + radius``.
 
@@ -515,8 +515,7 @@ def coupler_ring(
         length_x: Physical length of coupling section in µm
         gap: Gap between the coupled waveguides in µm
         cross_section: The cross-section of the CPW.
-        radius: Bend radius in µm. ``None`` uses the cross-section radius when
-            defined, otherwise the layout default of 100 µm.
+        radius: Bend radius in µm. ``None`` uses the cross-section radius.
         length_extension: Straight length on each side of the lower coupled
             section in µm. ``None`` uses ``3 + radius`` as the layout does.
 

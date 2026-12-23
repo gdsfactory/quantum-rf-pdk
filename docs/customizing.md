@@ -93,7 +93,7 @@ then conflict here in a known way, and the diff of this commit is your checklist
 | Repo metadata       | Repository URLs in `.github/` (issue templates, release drafter, lychee), `AGENTS.md`         |
 | Citation metadata   | `CITATION.cff`, `.github/zenodo/metadata.json`: author, ORCIDs, affiliations, URLs and DOI    |
 
-The package targets gdsfactory 10 directly. `qpdk/tech.py` declares the `TECH` technology value and `qpdk/__init__.py`
+The package targets current gdsfactory releases. `qpdk/tech.py` declares the `TECH` technology value and `qpdk/__init__.py`
 exposes it as `TECH`, aliased as `PDK`. The `justfile` reads the package name from `pdk := env('pdk', 'qpdk')`. Set
 `pdk=<your_pdk>` in `.env` or change the default. Only the `install-tech` and `show` recipes read this variable.
 
@@ -154,7 +154,7 @@ substrates set `info["opacity"]` so viewers that support it keep the TSVs visibl
 
 The preview assumes a blanket Nb ground plane even when the component has no M1 etch mask. This can cover lower films
 such as an NbTiN nanowire or a junction, and fills the gaps of additive-only capacitors. The current renderer cannot
-make the background conditional on mask presence. In gdsfactory 10, `component.to_3d()` takes no arguments; use
+make the background conditional on mask presence. `component.to_3d()` takes no arguments; use
 `gdsfactory.export.to_3d(component, layer_stack=LAYER_STACK)` to view the physical stack without the assumed ground
 plane. The shared `JJ_PATCH` layer uses the base junction height in the preview, while `LAYER_STACK_GATEMON` retains its
 physical contact height. The preview has no JoFET films: it shows `TOP_GATE` at the gatemon height and omits
@@ -209,7 +209,7 @@ GDS layers carry explicit metal and dielectric regions rather than fabrication m
 
 ## Cell library
 
-The package targets gdsfactory 10 directly. `qpdk/tech.py` declares `TECH` with `name="qpdk"`, and `qpdk/__init__.py`
+The package targets current gdsfactory releases. `qpdk/tech.py` declares `TECH` with `name="qpdk"`, and `qpdk/__init__.py`
 exposes `TECH`, its `PDK` alias and `get_pdk()`. `qpdk/cells/__init__.py` star-imports every cell module, and the
 cross-sections live in `qpdk/tech.py`. The `qpdk.PDK.cells` and `qpdk.PDK.cross_sections` views read the QPDK
 declarations registered in the process, so a cell is registered under its module-qualified name in `qpdk.cells` and also
@@ -224,7 +224,7 @@ samples with links to both source files, and use a registered QPDK cell when one
   cell.
 
 - **To override a cell**, give your version a new name, such as `acme_straight`, and update the callers, or edit the
-  original module in your fork and remove the old declaration. In gdsfactory 10 every `@gf.cell` is declared under its
+  original module in your fork and remove the old declaration. Every `@gf.cell` is declared under its
   module-qualified name, so a same-named function in another module does not replace the original; the leaf name becomes
   ambiguous in `qpdk.PDK.cells` and `gf.get_component`. QPDK cells that import the original directly still use the
   original. For example, `qpdk/cells/capacitor.py` imports `straight` directly, so it ignores your `straight`.
@@ -240,8 +240,7 @@ Models are plain SAX functions in `qpdk/models/`. Re-export each public model in
 in `__all__`; the `models` catalog defined there collects every exported SAX model without constructing layout geometry,
 and `qpdk.models.models` exposes it. Analytical helpers and classes stay out of the catalog. The catalog is not attached
 to cells: keep model port names aligned with the layout ports; `tests/test_schematic.py` checks that contract for the
-models it lists, and `tests/test_model_registration.py` checks the catalog. There is no schematic metadata layer in
-gdsfactory 10.
+models it lists, and `tests/test_model_registration.py` checks the catalog. There is no schematic metadata layer in gdsfactory.
 
 Symbol artwork lives in `qpdk/symbols/<name>.svg` and is attached directly to a cell with
 `@gf.cell(symbol="symbols/<name>.svg")`. In the SVG, each non-placement port has a

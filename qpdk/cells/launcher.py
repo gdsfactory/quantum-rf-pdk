@@ -38,13 +38,12 @@ def launcher(
     cross_section_big: CrossSectionSpec = LAUNCHER_CROSS_SECTION_BIG,
     cross_section_small: CrossSectionSpec = "cpw",
 ) -> gf.Component:
-    """Generate an RF launcher pad for wirebonding or probe testing.
+    r"""Generate an RF launcher pad for wirebonding or probe testing.
 
-    Creates a launcher component consisting of a straight section with a large
+    Creates a launcher component consisting of a straight section with large
     cross-section connected to a tapered transition down to a smaller cross-section.
-    The large end provides an area for wirebonds or RF probes, and tapers to the
-    small cross-section for circuit integration.
-
+    This design facilitates RF signal access through probes or wirebonds while
+    maintaining good impedance matching.
     The default dimensions are taken from :cite:`tuokkolaMethodsAchieveNearmillisecond2025`.
 
     Args:
@@ -56,9 +55,8 @@ def launcher(
             of the launcher (circuit interface).
 
     Returns:
-        A gdsfactory component containing the complete launcher geometry with two
-        ports: ``o1`` at the small end for circuit connection, and ``waveport`` at
-        the large end for reference and simulation purposes.
+        Component: A gdsfactory component containing the complete launcher
+            geometry with one output port ("o1") at the small end.
     """
     big_xs = _resolve_cross_section(cross_section_big)
     small_xs = _resolve_cross_section(cross_section_small)

@@ -45,7 +45,7 @@ _MODEL_ALIASES = {
 
 
 def _cell_setting(factory: Callable[..., object], **params: float) -> dict[str, object]:
-    """Return a gdsfactory 10 serialized cell reference for a component setting."""
+    """Return a gdsfactory serialized cell reference for a component setting."""
     definition = (
         f"{getattr(factory, '__module__', '')}.{getattr(factory, '__qualname__', '')}"
     )

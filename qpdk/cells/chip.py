@@ -1,4 +1,4 @@
-"""Chip edge cell for gdsfactory 10."""
+"""Chip-related finishing touches."""
 
 from __future__ import annotations
 
@@ -15,14 +15,18 @@ def chip_edge(
     layer: LayerSpec = "M1_ETCH",
     footprint_layer: LayerSpec | None = None,
 ) -> gf.Component:
-    """Return a chip edge component with a hollow rectangle frame.
+    """Returns a chip edge component with hollow rectangle frame.
+
+    Creates a rectangular frame (hollow rectangle) on an etched metal layer,
+    typically used to define chip edge regions for proper fabrication.
 
     Args:
-        size: Width and height of the chip edge area in um.
-        width: Width of the etched frame border in um.
+        size: (tuple) Width and height of the chip edge area.
+        width: Width/thickness of the etched frame border.
         layer: Layer to put the etched frame on.
-        footprint_layer: Optional layer filling the whole chip area, such as
-            ``SUBSTRATE``. The 3D preview builds that chip's substrate and
+        footprint_layer: Optional layer to fill the whole chip area on, such as
+            ``SUBSTRATE`` for the bottom chip or ``SUBSTRATE_TOP`` for the
+            flip-chip top chip. The 3D preview builds that chip's substrate and
             ground planes from it.
     """
     c = gf.Component()

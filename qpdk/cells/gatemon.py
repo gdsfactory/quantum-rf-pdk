@@ -1,4 +1,12 @@
-"""Gatemon qubit and coupler cells for gdsfactory 10."""
+r"""Nanotube gatemon layout following Fig. 1b of Riechert et al. (2025).
+
+A charge island in an etched ground-plane pocket couples to a readout resonator.
+Two Nb/Au contacts connect the island to a transferred nanotube weak link, and an
+Al top gate controls it through a local hBN flake.
+
+References:
+    - :cite:`riechertCarbonNanotubeGatemon2025`
+"""
 
 from __future__ import annotations
 

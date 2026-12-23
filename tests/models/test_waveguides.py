@@ -308,7 +308,7 @@ class TestBendS(TwoPortModelTestSuite):
                 st.floats(min_value=-500, max_value=-1),
                 st.floats(min_value=1, max_value=500),
             ),
-            # Three points sample a straight line; gdsfactory 10 rejects the
+            # Three points sample a straight line; gdsfactory rejects the
             # infinite min_bend_radius that results.
             st.integers(min_value=4, max_value=199),
         ),

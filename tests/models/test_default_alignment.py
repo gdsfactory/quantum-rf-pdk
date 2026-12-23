@@ -110,7 +110,7 @@ def _default[F: Callable[..., Any]](factory: F, parameter: str) -> Any:
 def _component_reference(
     factory: Callable[..., object], params: dict[str, object]
 ) -> dict[str, object]:
-    """Return a gdsfactory 10 serialized reference for a component spec."""
+    """Return a gdsfactory serialized reference for a component spec."""
     definition = (
         f"{getattr(factory, '__module__', '')}.{getattr(factory, '__qualname__', '')}"
     )
@@ -118,7 +118,7 @@ def _component_reference(
 
 
 def _serialized_setting(value: Any) -> Any:
-    """Normalize a component setting to gdsfactory 10 serialized form."""
+    """Normalize a component setting to gdsfactory serialized form."""
     if isinstance(value, partial):
         func = value.func
         keywords = dict(value.keywords or {})

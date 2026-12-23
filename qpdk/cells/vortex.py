@@ -47,7 +47,7 @@ __all__ = [
 
 
 def _cpw_dimensions(cross_section: CrossSectionSpec) -> tuple[gf.CrossSection, float]:
-    """Return the resolved cross-section and its etch gap in µm."""
+    """Return the cross-section and its etch gap in µm."""
     xs = _resolve_cross_section(cross_section)
     return xs, _etch_band(xs)[1]
 
@@ -131,17 +131,6 @@ def neck_termination(
     at much lower fields, and similar frequency jumps have been seen in
     resonators without a neck :cite:`kalashnikovEquidistantResonanceJumps2026`,
     so measure a resonator without a neck on the same chip as a control.
-
-    .. svgbob::
-
-                    ▫ ▫ ▫ ▫ ▫ ▫ ▫ ▫ ▫ ▫ ▫ ▫ ▫ ▫ ▫ ▫
-                    ┌─────────────────────────┐ ▫ ▫
-                    │ ─────┐                  │ ▫ ▫
-        o1 ─────────┤      ├──────────────────┤  (keepout)
-                    │ ─────┘   neck           │ ▫ ▫
-                    │ taper                   │ ▫ ▫
-                    └─────────────────────────┘ ▫ ▫
-                    ▫ ▫ ▫ ▫ ▫ ▫ ▫ ▫ ▫ ▫ ▫ ▫ ▫ ▫ ▫ ▫
 
     Args:
         cross_section: CPW cross-section at port ``o1``.
@@ -321,13 +310,6 @@ def cpw_bulge(
     resonator: in the paper the 6 µm coupler trapped next, at 72 µT. Ground
     planes need flux-trap holes whose web is narrower than the line, for
     example :func:`qpdk.utils.fill_magnetic_vortices`.
-
-    .. svgbob::
-
-                    ┌────────┐
-        o1 ────────/          \──────── o2
-                   \          /
-                    └────────┘
 
     Args:
         cross_section: CPW cross-section at both ports.

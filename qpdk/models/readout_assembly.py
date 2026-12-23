@@ -62,7 +62,7 @@ _QUBIT_FACTORIES: dict[str, Callable[..., object]] = {
 
 
 def _legacy_clean_value(value: object) -> str:
-    """Serialize a value in the gdsfactory 9 serialized-partial string format."""
+    """Serialize a value in the gdsfactory serialized-partial string format."""
     if isinstance(value, bool):
         return str(value)
     if isinstance(value, int | np.integer):

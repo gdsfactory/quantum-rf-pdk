@@ -1,4 +1,17 @@
-"""Through-silicon via and TSV transition cells for gdsfactory 10."""
+r"""Through-silicon via (TSV) component library for gdsfactory.
+
+The geometry follows the superconducting TSVs of
+:cite:`mallekFabricationSuperconductingThroughsilicon2021`: slot-shaped vias
+(:math:`10 \times 20\,\text{µm}`) lined with superconducting TiN, connecting
+the front-side metal (side A, ``M1``) to the backside metal (side B, ``MB``).
+Backside geometry is drawn in the same (front-side, top-down) coordinate frame
+as ``M1``, so the backside mask is the mirror image of the drawn ``MB`` layers.
+
+Every cell takes a ``chip`` argument. ``"bottom"`` (default) is the base chip
+above; ``"top"`` puts the via through the flip-chip top chip instead, joining
+``M2`` to its backside metal ``MB2`` through ``TSV2``. The layers of each chip
+come from :data:`~qpdk.tech.CHIP_LAYERS`.
+"""
 
 from __future__ import annotations
 
@@ -37,7 +50,7 @@ _CHIP_LAYERS: dict[
 
 
 def _stadium_points(width: float, length: float, n: int = 32) -> np.ndarray:
-    """Return sampled stadium points of total length along x, centred at the origin."""
+    """Points of a stadium (slot) of total ``length`` along x, centred at the origin."""
     r = width / 2
     dx = max(length - width, 0.0) / 2
     t = np.linspace(-np.pi / 2, np.pi / 2, n)
@@ -53,20 +66,33 @@ def tsv(
     pad_margin: float = 2.0,
     chip: Chip = "bottom",
 ) -> gf.Component:
-    """Create a slot-shaped superconducting through-silicon via.
+    r"""Creates a slot-shaped superconducting through-silicon via (TSV).
+
+    The default :math:`10 \times 20\,\text{µm}` slot is the TSV of
+    :cite:`mallekFabricationSuperconductingThroughsilicon2021`, see also
+    :cite:`yostSolidstateQubitsIntegrated2020`. Use ``width == length`` for a
+    round via.
+
+    Landing pads on the front- and backside metal enclose the via by
+    ``pad_margin``, so the via stays covered by metal even when placed next to
+    an etched gap.
+
+    With ``chip="top"`` the via runs through the flip-chip top chip, on
+    ``TSV2`` with pads on ``M2`` and ``MB2``, see
+    :data:`~qpdk.tech.LAYER_STACK_FLIP_CHIP_BACKSIDE`.
 
     Args:
-        width: Via width (short axis, along y) in um.
-        length: Via length (long axis, along x) in um.
-        pad_margin: Landing-pad enclosure of the via on each metal layer in um.
-            0 omits the pads.
-        chip: Chip the via goes through, "bottom" or "top".
+        width: Via width (short axis, along y) in µm.
+        length: Via length (long axis, along x) in µm.
+        pad_margin: Landing-pad enclosure of the via on each metal layer in µm.
+            ``0`` omits the pads.
+        chip: Chip the via goes through, ``"bottom"`` or ``"top"``.
 
     Returns:
         A gdsfactory Component representing the TSV.
 
     Raises:
-        ValueError: If length is smaller than width.
+        ValueError: If ``length`` is smaller than ``width``.
     """
     if length < width:
         msg = f"TSV length ({length}) must be at least its width ({width})."
@@ -123,7 +149,17 @@ def _validate_profile_layers(
 def _cpw_pad_cross_section(
     cross_section: CrossSectionSpec, width: float, gap: float
 ) -> dict[str, object]:
-    """Return a named CPW spec on the input profile's layers with a new width and gap."""
+    """CPW cross-section with the layers of ``cross_section`` and a new width and gap.
+
+    Returns:
+        A spec of the registered ``coplanar_waveguide`` rather than a
+        ``CrossSection`` object, so that netlists record it by name and settings
+        and circuit models (e.g. ``taper_cross_section``) can resolve it after
+        serialization.
+
+    Raises:
+        ValueError: If the cross-section has no core layer.
+    """
     xs = _resolve_cross_section(cross_section)
     etch_layer, _ = _etch_layer_and_width(xs)
     if xs.layer is None:
@@ -197,11 +233,11 @@ def _add_tapered_pad(
 ) -> gf.Port:
     """Add a CPW taper into a closed pad centred at the origin.
 
-    The taper enters from ``-x`` or from ``+x`` when ``mirror`` is True. The
-    pad is closed by an etch gap on its far side.
+    The taper enters from ``-x`` (``+x`` when ``mirror``) and the pad is closed by
+    an etch gap on the far side.
 
     Returns:
-        The electrical port at the narrow end of the taper.
+        The CPW port at the narrow end of the taper.
     """
     pad_xs_spec = _cpw_pad_cross_section(cross_section, pad_width, pad_gap)
     pad_xs = _resolve_cross_section(pad_xs_spec)
@@ -326,7 +362,7 @@ def tsv_transition(
     :cite:`mallekFabricationSuperconductingThroughsilicon2021`, Fig. 6: two
     signal TSVs in parallel (a single TSV gives a large impedance mismatch) and
     eight ground TSVs. The pad gap keeps the pad close to the aspect ratio
-    :math:`w / (w + 2s)` of the default :math:`50\,\text{Ω}` CPW; the taper and
+    :math:`w / (w + 2s)` of the default :math:`50\,\Omega` CPW; the taper and
     pad dimensions are the knobs to optimise the transition impedance, see the
     ``palace_tsv_transition`` notebook.
 

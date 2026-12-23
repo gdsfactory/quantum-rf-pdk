@@ -1,4 +1,4 @@
-"""Indium bump and CPW bump transition cells for gdsfactory 10."""
+"""Indium bump components for 3D integration."""
 
 from __future__ import annotations
 
@@ -18,10 +18,12 @@ __all__ = ["bump_transition", "indium_bump", "indium_bump_array"]
     tags=["interconnects", "flip-chip", "3d-integration"],
 )
 def indium_bump(diameter: float = 15.0) -> gf.Component:
-    """Create an indium bump for 3D integration.
+    """Creates an indium bump component for 3D integration.
+
+    See :cite:`rosenberg3DIntegratedSuperconducting2017` for details.
 
     Args:
-        diameter: Diameter of the indium bump in um.
+        diameter: Diameter of the indium bump in µm.
 
     Returns:
         A gdsfactory Component representing the indium bump.
@@ -52,16 +54,19 @@ def indium_bump_array(
     pitch: float = 200.0,
     diameter: float = 15.0,
 ) -> gf.Component:
-    """Create a rectangular field of indium bumps centred at the origin.
+    """Creates a rectangular field of indium bumps centred at the origin.
+
+    Use it to tie the ground planes of the two chips of a flip-chip stack
+    together, away from any CPW gaps.
 
     Args:
         columns: Number of bumps along x.
         rows: Number of bumps along y.
-        pitch: Centre-to-centre pitch of the bumps along both axes in um.
-        diameter: Diameter of each indium bump in um.
+        pitch: Centre-to-centre pitch of the bumps along both axes in µm.
+        diameter: Diameter of each indium bump in µm.
 
     Returns:
-        A gdsfactory Component with columns * rows indium bumps.
+        A gdsfactory Component with ``columns * rows`` indium bumps.
     """
     c = gf.Component()
     c.add_ref(
@@ -132,9 +137,8 @@ def bump_transition(
         Component with the bottom-chip port ``o1`` and the top-chip port ``o2``.
 
     Raises:
-        ValueError: If the bump does not fit in the pad, the ground bumps
-            reach into the CPW gap, a count is invalid, or a cross-section
-            uses the wrong chip face.
+        ValueError: If the bump does not fit in the pad, or the ground bumps
+            reach into the CPW gap.
     """
     n_ground_bumps_per_side = _validate_count(
         "n_ground_bumps_per_side", n_ground_bumps_per_side, minimum=0

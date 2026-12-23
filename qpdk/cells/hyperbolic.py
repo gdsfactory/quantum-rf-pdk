@@ -416,20 +416,6 @@ def hyperbolic_vertex_coupler(
     width ``ground_gap``. Each pin feeds a short CPW lead, so the resonators
     of the ``q`` lattice edges meeting at the vertex couple through the gaps
     :cite:`kollarHyperbolicLatticesCircuit2019`.
-
-    .. svgbob::
-
-              o2
-              │
-           .─────.
-          ( \ 1 / )
-         (   \ /   )
-        ( 2   │   0 )── o1
-         (    │    )
-          `───┴───'
-              │
-              o3
-
     Pin ``k`` points along ``rotation + 360 k / q`` degrees. Its port sits at
     the end of the lead, snapped to the 1 nm grid, and faces away from the
     disk centre along the snapped direction (generally not Manhattan).

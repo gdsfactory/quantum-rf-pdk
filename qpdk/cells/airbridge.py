@@ -1,4 +1,9 @@
-"""Airbridge components for superconducting quantum circuits."""
+"""Airbridge components for superconducting quantum circuits.
+
+This module provides airbridge components for crossing transmission lines
+without electrical contact, essential for complex quantum circuit layouts.
+Airbridges are elevated metal structures that span over underlying circuits.
+"""
 
 import math
 from collections.abc import Callable
@@ -23,20 +28,28 @@ def airbridge(
 ) -> Component:
     """Generate a superconducting airbridge component.
 
-    A suspended bridge span on ``bridge_layer`` lands on two contact pads on
-    ``pad_layer``, letting one line cross another without electrical contact.
-    The component is rotated 90 degrees so it crosses a horizontal line.
+    Creates an airbridge consisting of a suspended bridge span and landing pads
+    on either side. The bridge allows transmission lines to cross over each other
+    without electrical contact, which is essential for complex quantum circuit
+    routing without crosstalk.
+    The bridge_layer (AB_DRAW) represents the elevated metal bridge structure,
+    while the pad_layer (AB_VIA) represents the contact/landing pads that connect
+    to the underlying circuit.
+
+    Note:
+        To be used with :class:`~gdsfactory.cross_section.ComponentAlongPath`
+        the unrotated version should be *oriented for placement on a horizontal line*.
 
     Args:
-        bridge_length: Total length of the airbridge span in um.
-        bridge_width: Width of the suspended bridge in um.
-        pad_width: Width of the landing pads in um.
-        pad_length: Length of each landing pad in um.
-        bridge_layer: Layer for the suspended bridge metal.
-        pad_layer: Layer for the landing pads and contacts.
+        bridge_length: Total length of the airbridge span in µm.
+        bridge_width: Width of the suspended bridge in µm.
+        pad_width: Width of the landing pads in µm.
+        pad_length: Length of each landing pad in µm.
+        bridge_layer: Layer for the suspended bridge metal (default: AB_DRAW).
+        pad_layer: Layer for the landing pads/contacts (default: AB_VIA).
 
     Returns:
-        Component containing the airbridge geometry and its ports.
+        Component containing the airbridge geometry with appropriate ports.
     """
     c = gf.Component()
 
@@ -136,24 +149,24 @@ def cpw_with_airbridges(
     bridge_component: Component | None = None,
     **cpw_kwargs,
 ) -> Callable[[Component, list[Spine]], list[Spine]]:
-    """Create a routing materializer for a coplanar waveguide with airbridges.
+    """Create a coplanar waveguide cross-section with airbridges.
 
-    The returned callable materializes each spine with the configured CPW
-    cross-section and places airbridges at regular intervals along its
-    straight runs.
+    This function creates a CPW cross-section that includes airbridges placed
+    at regular intervals along the transmission line. This is useful for
+    preventing slot mode propagation and reducing crosstalk in quantum circuits.
 
     Args:
-        airbridge_spacing: Distance between airbridge centers in um.
-        airbridge_padding: Minimum distance from path start to first airbridge in um.
+        airbridge_spacing: Distance between airbridge centers in µm.
+        airbridge_padding: Minimum distance from path start to first airbridge in µm.
         bridge_component: Custom airbridge component. If None, uses default airbridge.
-        **cpw_kwargs: Additional arguments passed to :func:`coplanar_waveguide`.
+        **cpw_kwargs: Additional arguments passed to the coplanar_waveguide function.
 
     Returns:
-        Materializer callable ``(component, spines) -> leftovers``.
+        CrossSection with airbridges for use in routing functions.
 
     Raises:
         ValueError: If ``airbridge_spacing`` is not finite and positive, or
-            ``airbridge_padding`` is not finite and non-negative.
+            ``airbridge_padding`` is negative.
     """
     if not math.isfinite(airbridge_spacing) or airbridge_spacing <= 0:
         raise ValueError(
