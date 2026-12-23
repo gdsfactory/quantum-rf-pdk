@@ -1927,7 +1927,8 @@ class QPdkTechnology(Technology):
         """QPDK cross-section factories registered in this process."""
         return _Declarations("xsection")
 
-    def activate(self) -> None:
+    @staticmethod
+    def activate() -> None:
         """Open the project store so script and notebook cells share it."""
         gf.open_store(gf.store_path())
 

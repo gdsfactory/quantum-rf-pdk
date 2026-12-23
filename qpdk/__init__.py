@@ -1,5 +1,7 @@
 """Quantum pdk."""
 
+# ruff: file-ignore[module-import-not-at-top-of-file]
+
 import contextlib
 import importlib
 import inspect
@@ -36,7 +38,7 @@ from qpdk.tech import (
 PDK = TECH
 
 # Imported after PDK so sample modules can resolve qpdk.PDK while declaring cells.
-from qpdk import cells  # ruff: ignore[module-import-not-at-top-of-file]
+from qpdk import cells
 
 
 def get_pdk() -> QPdkTechnology:

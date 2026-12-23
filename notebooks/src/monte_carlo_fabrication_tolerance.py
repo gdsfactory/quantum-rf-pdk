@@ -69,7 +69,6 @@ import warnings
 from collections.abc import Callable, Sequence
 from typing import Any, cast
 
-import gdsfactory as gf
 import jax.numpy as jnp
 import matplotlib.pyplot as plt
 import numpy as np

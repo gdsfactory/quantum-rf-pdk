@@ -33,20 +33,21 @@ class PortConfig(TypedDict, total=False):
     port_type: str
 
 
-AffineTransform = tuple[float, float, bool, float, float]
+type AffineTransform = tuple[float, float, bool, float, float]
 
 
 def _parse_transform(transform: object) -> AffineTransform:
     """Return (magnification, angle, mirror_x, dx, dy) from a v10 transform."""
-    if isinstance(transform, (tuple, list)):
-        if len(transform) == 2:
+    match transform:
+        case tuple() | list() if len(transform) == 2:
             return (1.0, 0.0, False, float(transform[0]), float(transform[1]))
-        if len(transform) == 5:
+        case tuple() | list() if len(transform) == 5:
             mag, angle, mirror, dx, dy = transform
             return (float(mag), float(angle), bool(mirror), float(dx), float(dy))
-        raise ValueError(
-            "transform sequence must be (dx, dy) or (mag, angle, mirror, dx, dy)"
-        )
+        case tuple() | list():
+            raise ValueError(
+                "transform sequence must be (dx, dy) or (mag, angle, mirror, dx, dy)"
+            )
     mag = float(getattr(transform, "mag", 1.0))
     angle = float(getattr(transform, "angle", 0.0))
     if hasattr(transform, "is_mirror") and callable(transform.is_mirror):
@@ -56,13 +57,14 @@ def _parse_transform(transform: object) -> AffineTransform:
             getattr(transform, "mirror", getattr(transform, "reflection", False))
         )
     disp = getattr(transform, "disp", transform)
-    if hasattr(disp, "x") and hasattr(disp, "y"):
-        x = disp.x
-        y = disp.y
-    elif isinstance(disp, (tuple, list)) and len(disp) == 2:
-        x, y = disp
-    else:
-        raise TypeError("transform must provide disp or (x, y)")
+    match disp:
+        case _ if hasattr(disp, "x") and hasattr(disp, "y"):
+            x = disp.x
+            y = disp.y
+        case tuple() | list() if len(disp) == 2:
+            x, y = disp
+        case _:
+            raise TypeError("transform must provide disp or (x, y)")
     dx, dy = float(x), float(y)
     if isinstance(x, int) and not isinstance(x, bool):
         dx, dy = dx / 1000.0, dy / 1000.0

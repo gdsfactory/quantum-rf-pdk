@@ -10,7 +10,6 @@ import json
 import traceback
 from pathlib import Path
 
-import gdsfactory as gf
 import kwasm.embed
 from gdsfactory.serialization import clean_value_json
 from jinja2 import Environment, FileSystemLoader
@@ -271,14 +270,16 @@ def group_samples(items: list[dict]) -> list[dict]:
 
 def _layer_value_pair(value: object) -> list[int] | None:
     """Return a ``[layer, datatype]`` pair from a layer map value."""
-    if hasattr(value, "layer") and hasattr(value, "datatype"):
-        return [int(value.layer), int(value.datatype)]
-    if isinstance(value, (tuple, list)) and len(value) == 2:
-        try:
-            return [int(value[0]), int(value[1])]
-        except (TypeError, ValueError):
+    match value:
+        case _ if hasattr(value, "layer") and hasattr(value, "datatype"):
+            return [int(value.layer), int(value.datatype)]
+        case tuple() | list() if len(value) == 2:
+            try:
+                return [int(value[0]), int(value[1])]
+            except (TypeError, ValueError):
+                return None
+        case _:
             return None
-    return None
 
 
 def _pdk_layer_maps() -> tuple[dict[str, list[int]], dict[int, list[int]]]:
@@ -321,18 +322,20 @@ def _resolve_layer_spec(
     index_map: dict[int, list[int]],
 ) -> object:
     """Resolve a layer name, index or pair to a ``[layer, datatype]`` pair."""
-    if isinstance(value, bool):
-        return value
-    if isinstance(value, str):
-        return name_map.get(value, value)
-    if isinstance(value, int):
-        return index_map.get(value, [value, 0])
-    if isinstance(value, (tuple, list)) and len(value) == 2:
-        try:
-            return [int(value[0]), int(value[1])]
-        except (TypeError, ValueError):
-            return list(value)
-    return value
+    match value:
+        case bool():
+            return value
+        case str():
+            return name_map.get(value, value)
+        case int():
+            return index_map.get(value, [value, 0])
+        case tuple() | list() if len(value) == 2:
+            try:
+                return [int(value[0]), int(value[1])]
+            except (TypeError, ValueError):
+                return list(value)
+        case _:
+            return value
 
 
 def _normalize_layerstack(
@@ -341,27 +344,32 @@ def _normalize_layerstack(
     index_map: dict[int, list[int]],
 ) -> object:
     """Replace layer names and indices in layer stack data with layer pairs."""
-    if isinstance(value, dict):
-        result: dict[str, object] = {}
-        for key, item in value.items():
-            if key in {"layer", "derived_layer", "layer1", "layer2"}:
-                if isinstance(item, dict):
-                    result[key] = _normalize_layerstack(item, name_map, index_map)
-                else:
-                    result[key] = _resolve_layer_spec(item, name_map, index_map)
-            elif key == "background_exclude_layers" and isinstance(item, list):
-                result[key] = [
-                    _normalize_layerstack(entry, name_map, index_map)
-                    if isinstance(entry, dict)
-                    else _resolve_layer_spec(entry, name_map, index_map)
-                    for entry in item
-                ]
-            else:
-                result[key] = _normalize_layerstack(item, name_map, index_map)
-        return result
-    if isinstance(value, list):
-        return [_normalize_layerstack(item, name_map, index_map) for item in value]
-    return value
+    match value:
+        case dict():
+            result: dict[str, object] = {}
+            for key, item in value.items():
+                match key:
+                    case _ if key in {"layer", "derived_layer", "layer1", "layer2"}:
+                        if isinstance(item, dict):
+                            result[key] = _normalize_layerstack(
+                                item, name_map, index_map
+                            )
+                        else:
+                            result[key] = _resolve_layer_spec(item, name_map, index_map)
+                    case "background_exclude_layers" if isinstance(item, list):
+                        result[key] = [
+                            _normalize_layerstack(entry, name_map, index_map)
+                            if isinstance(entry, dict)
+                            else _resolve_layer_spec(entry, name_map, index_map)
+                            for entry in item
+                        ]
+                    case _:
+                        result[key] = _normalize_layerstack(item, name_map, index_map)
+            return result
+        case list():
+            return [_normalize_layerstack(item, name_map, index_map) for item in value]
+        case _:
+            return value
 
 
 def _layerstack_document() -> dict:

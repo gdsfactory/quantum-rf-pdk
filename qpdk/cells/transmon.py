@@ -19,8 +19,8 @@ __all__ = [
     "xmon_transmon",
 ]
 
-JunctionAffine = tuple[float, float, bool, float, float]
-JunctionDisplacement = (
+type JunctionAffine = tuple[float, float, bool, float, float]
+type JunctionDisplacement = (
     float | tuple[float, float] | tuple[float, float, bool, float, float] | None
 )
 

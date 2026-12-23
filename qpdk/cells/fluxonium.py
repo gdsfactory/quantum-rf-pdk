@@ -78,7 +78,7 @@ def _round_to_nm(value: float) -> float:
     return math.copysign(math.floor(abs(value) * 1000 + 0.5) / 1000, value)
 
 
-Rect = tuple[float, float, float, float]
+type Rect = tuple[float, float, float, float]
 
 
 def _box_component(rect: Rect, layer: tuple[int, int]) -> gf.Component:
