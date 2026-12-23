@@ -3,8 +3,8 @@
 import inspect
 
 import gdsfactory as gf
-import klayout.db as kdb
 import pytest
+from gdsfactory._gdsf import kernel
 
 from qpdk.cells import vortex as vortex_cells
 from qpdk.cells.vortex import (
@@ -20,22 +20,27 @@ from qpdk.tech import LAYER, coplanar_waveguide
 _FLUX_QUANTUM = 2.067833848e-15
 
 
-def _region(component: gf.Component, layer: tuple[int, int]) -> kdb.Region:
+def _box_region(x0: int, y0: int, x1: int, y1: int) -> kernel.Region:
+    """Return a box region from database-unit bounds."""
+    return kernel.Region([kernel.Polygon([(x0, y0), (x1, y0), (x1, y1), (x0, y1)])])
+
+
+def _region(component: gf.Component, layer: tuple[int, int]) -> kernel.Region:
     """Return the flattened component geometry on one layer in database units."""
     geometry = component.copy()
     geometry.flatten()
     dbu = float(component.kcl.dbu)
-    region = kdb.Region()
+    region = kernel.Region()
     for polygon in geometry.polygons(tuple(layer)):
         points = []
         for x, y in polygon:
-            point = kdb.Point(round(float(x) / dbu), round(float(y) / dbu))
+            point = (round(float(x) / dbu), round(float(y) / dbu))
             if not points or point != points[-1]:
                 points.append(point)
         if len(points) > 1 and points[0] == points[-1]:
             points.pop()
         if len(points) >= 3:
-            region.insert(kdb.Polygon(points))
+            region.insert(kernel.Polygon(points))
     return region.merged()
 
 
@@ -44,7 +49,7 @@ def _um(component: gf.Component, value: float) -> int:
     return round(value / float(component.kcl.dbu))
 
 
-def _ground_frame(component: gf.Component) -> kdb.Region:
+def _ground_frame(component: gf.Component) -> kernel.Region:
     """Ground fill around the cell, open on the port side (x < 0).
 
     The port continues into a CPW, so metal left of the port would short the
@@ -55,9 +60,7 @@ def _ground_frame(component: gf.Component) -> kdb.Region:
     """
     box = (_region(component, LAYER.M1_ETCH) + _region(component, LAYER.M1_DRAW)).bbox()
     pad = _um(component, 50)
-    return kdb.Region(
-        kdb.Box(box.left, box.bottom - pad, box.right + pad, box.top + pad)
-    )
+    return _box_region(box.left, box.bottom - pad, box.right + pad, box.top + pad)
 
 
 class TestTrappingThreshold:
@@ -125,7 +128,7 @@ class TestNeckTermination:
         right = etch.bbox().right
         # Cut a 1 µm slot across the conductor just inside the far wall.
         span = _um(c, 1000)
-        slot = kdb.Region(kdb.Box(right - _um(c, 2), -span, right - _um(c, 1), span))
+        slot = _box_region(right - _um(c, 2), -span, right - _um(c, 1), span)
         frame = _ground_frame(c)
         metal = ((frame - etch) + (draw - slot)).merged()
         assert metal.count() == 2
@@ -137,7 +140,7 @@ class TestNeckTermination:
         draw = _region(c, LAYER.M1_DRAW)
         x = _um(c, c.info["window_length"] - 1)
         span = _um(c, 100)
-        probe = draw & kdb.Region(kdb.Box(x, -span, x + 10, span))
+        probe = draw & _box_region(x, -span, x + 10, span)
         assert probe.bbox().height() == pytest.approx(_um(c, 3), abs=2)
 
     @staticmethod
@@ -157,12 +160,12 @@ class TestNeckTermination:
         assert holes.bbox().left >= box.left
         # Holes exist above, below and beyond the window.
         bands = {
-            "top": kdb.Box(box.left, box.top, box.right, box.top + band),
-            "bottom": kdb.Box(box.left, box.bottom - band, box.right, box.bottom),
-            "end": kdb.Box(box.right, box.bottom, box.right + band, box.top),
+            "top": _box_region(box.left, box.top, box.right, box.top + band),
+            "bottom": _box_region(box.left, box.bottom - band, box.right, box.bottom),
+            "end": _box_region(box.right, box.bottom, box.right + band, box.top),
         }
-        for name, band in bands.items():
-            assert not (holes & kdb.Region(band)).is_empty(), name
+        for name, band_region in bands.items():
+            assert not (holes & band_region).is_empty(), name
         # The ring is mirror-symmetric about the line axis.
         assert holes.bbox().bottom == -holes.bbox().top
 
@@ -187,7 +190,7 @@ class TestNeckTermination:
         )
         window_end = _um(c, c.info["window_length"])
         half = _um(c, keepout / 2)
-        column = kdb.Region(kdb.Box(window_end, -half, window_end + _um(c, 75), half))
+        column = _box_region(window_end, -half, window_end + _um(c, 75), half)
         assert (holes & column).is_empty()
 
     @staticmethod
@@ -278,7 +281,7 @@ class TestResonatorQuarterWaveNeck:
         draw = _region(plain, LAYER.M1_DRAW)
         # Conductor inside the window can only be the taper and neck: its
         # area must equal the neck termination's own conductor area.
-        window = kdb.Region()
+        window = kernel.Region()
         for inst in plain.insts:
             if inst.cell.name.startswith("neck_termination"):
                 window = _region(inst.to_component(), LAYER.M1_ETCH)

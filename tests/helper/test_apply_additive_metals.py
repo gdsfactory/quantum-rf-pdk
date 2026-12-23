@@ -2,8 +2,8 @@
 
 import pytest
 from gdsfactory import Component
+from gdsfactory._gdsf import kernel
 from gdsfactory.typings import Layer
-from klayout.db import DBox, Point, Polygon, Region
 
 from qpdk import PDK
 from qpdk.cells.transmon import flipmon_with_bbox
@@ -75,21 +75,21 @@ def test_invert_mask_polarity_backside(chip: Chip) -> None:
     c << tsv_transition_double_sided(chip=chip)
     dbu = c.kcl.dbu
     bounds = c.bbox()
-    bbox = Region(
-        DBox(bounds.left, bounds.bottom, bounds.right, bounds.top).to_itype(dbu)
-    )
+    x0, y0 = (round(bounds.left / dbu), round(bounds.bottom / dbu))
+    x1, y1 = (round(bounds.right / dbu), round(bounds.top / dbu))
+    bbox = kernel.Region([kernel.Polygon([(x0, y0), (x1, y0), (x1, y1), (x0, y1)])])
 
-    def region(component: Component, layer: Layer) -> Region:
-        """Return a flattened layer's geometry as a merged KLayout region."""
-        result = Region()
+    def region(component: Component, layer: Layer) -> kernel.Region:
+        """Return a flattened layer's geometry as a merged kernel region."""
+        result = kernel.Region()
         for polygon in component.get_polygons(by="tuple").get(layer, []):
             points = [
-                Point(round(float(x) / dbu), round(float(y) / dbu)) for x, y in polygon
+                (round(float(x) / dbu), round(float(y) / dbu)) for x, y in polygon
             ]
             if len(points) > 1 and points[0] == points[-1]:
                 points.pop()
             if len(points) >= 3:
-                result.insert(Polygon(points))
+                result.insert(kernel.Polygon(points))
         return result.merged()
 
     inverted = invert_mask_polarity(c)

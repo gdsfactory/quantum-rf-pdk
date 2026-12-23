@@ -30,10 +30,12 @@ def test_wire_ends_and_ground_frame(recipe, turns: int) -> None:
     regions = list(
         experiment.component_region(component, LAYER.M1_DRAW).merged().each()
     )
-    winding, frame = sorted(regions, key=lambda polygon: polygon.bbox().width())
-    assert frame.holes() == 1
+    winding, frame = sorted(regions, key=lambda polygon: polygon.bounding_box().width())
+    assert len(frame.holes) == 1
     dbu = component.kcl.dbu
-    assert (winding.bbox().left - frame.bbox().left) * dbu == pytest.approx(120.0)
+    assert (
+        winding.bounding_box().left - frame.bounding_box().left
+    ) * dbu == pytest.approx(120.0)
     assert tuple(port.name for port in component.ports) == ("o1", "o2")
     assert component.ports["o1"].orientation == 180
     assert component.ports["o2"].orientation == (0 if turns % 2 else 180)

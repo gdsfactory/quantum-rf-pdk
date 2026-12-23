@@ -8,8 +8,8 @@ dimension as an integer number of nm in 2 nm steps.
 from typing import Any, cast
 
 import gdsfactory as gf
-import klayout.db as kdb
 import pytest
+from gdsfactory._gdsf import kernel
 from gdsfactory.component import Component
 from gdsfactory.port import Port
 from gdsfactory.technology import DerivedLayer
@@ -43,24 +43,27 @@ CELLS = {
 }
 
 
-def _region(c: Component, layer: LayerSpec) -> kdb.Region:
+def _box_region(x0: int, y0: int, x1: int, y1: int) -> kernel.Region:
+    """Return a box region from database-unit bounds."""
+    return kernel.Region([kernel.Polygon([(x0, y0), (x1, y0), (x1, y1), (x0, y1)])])
+
+
+def _region(c: Component, layer: LayerSpec) -> kernel.Region:
     """Merged region of ``layer`` in ``c``, hierarchy flattened."""
     layer_tuple = gf.get_layer_tuple(layer)
     dbu = float(c.kcl.dbu)
-    region = kdb.Region()
+    region = kernel.Region()
     polygons = c.get_polygons(by="tuple").get(layer_tuple, [])
     for polygon in polygons:
-        points = [
-            kdb.Point(round(float(x) / dbu), round(float(y) / dbu)) for x, y in polygon
-        ]
+        points = [(round(float(x) / dbu), round(float(y) / dbu)) for x, y in polygon]
         if len(points) > 1 and points[0] == points[-1]:
             points.pop()
         if len(points) >= 3:
-            region.insert(kdb.Polygon(points))
+            region.insert(kernel.Polygon(points))
     return region.merged()
 
 
-def _probe(port: Port, *, inward: bool) -> kdb.Region:
+def _probe(port: Port, *, inward: bool) -> kernel.Region:
     """A 2 nm box just inside (or just outside) the port edge, at its centre."""
     x, y = round(port.center[0] / DBU), round(port.center[1] / DBU)
     dx, dy = {0: (1, 0), 90: (0, 1), 180: (-1, 0), 270: (0, -1)}[
@@ -68,17 +71,21 @@ def _probe(port: Port, *, inward: bool) -> kdb.Region:
     ]
     s = -1 if inward else 1
     cx, cy = x + s * dx, y + s * dy
-    box = kdb.Box(min(x, cx), min(y, cy), max(x, cx), max(y, cy))
-    return kdb.Region(box.enlarged(abs(dy), abs(dx)))
+    return _box_region(
+        min(x, cx) - abs(dy),
+        min(y, cy) - abs(dx),
+        max(x, cx) + abs(dy),
+        max(y, cy) + abs(dx),
+    )
 
 
-def _polygon_index(r: kdb.Region, port: Port) -> int:
+def _polygon_index(r: kernel.Region, port: Port) -> int:
     """Index of the merged polygon of ``r`` that the port's inward probe hits."""
     probe = _probe(port, inward=True)
     hits = [
         i
         for i, polygon in enumerate(r.each())
-        if not (kdb.Region(polygon) & probe).is_empty()
+        if not (kernel.Region([polygon]) & probe).is_empty()
     ]
     assert len(hits) == 1, f"port {port.name} touches {len(hits)} polygons"
     return hits[0]
@@ -94,7 +101,9 @@ def test_jofet_dimensions() -> None:
     c = jofet()
     contacts = _region(c, LAYER.GRAPHENE_CONTACT)
     assert contacts.count() == 2
-    left, right = sorted((p.bbox() for p in contacts.each()), key=lambda b: b.left)
+    left, right = sorted(
+        (p.bounding_box() for p in contacts.each()), key=lambda b: b.left
+    )
     assert right.left - left.right == CHANNEL_LENGTH
 
     graphene = _region(c, LAYER.GRAPHENE).bbox()
@@ -105,7 +114,7 @@ def test_jofet_dimensions() -> None:
     assert gate.bbox().width() == CHANNEL_LENGTH + 2 * GATE_OVERLAP
     overlap = gate & contacts
     assert overlap.count() == 2
-    assert all(p.bbox().width() == GATE_OVERLAP for p in overlap.each())
+    assert all(p.bounding_box().width() == GATE_OVERLAP for p in overlap.each())
 
     assert c.info["channel_length"] == pytest.approx(CHANNEL_LENGTH * DBU)
     assert c.info["channel_width"] == pytest.approx(CHANNEL_WIDTH * DBU)
@@ -196,7 +205,9 @@ def _assert_device(c: Component, dims: dict[str, int]) -> None:
     """Drawn gap, graphene and gate overlap match ``dims``; terminals stay apart."""
     contacts = _region(c, LAYER.GRAPHENE_CONTACT)
     assert contacts.count() == 2
-    left, right = sorted((p.bbox() for p in contacts.each()), key=lambda b: b.left)
+    left, right = sorted(
+        (p.bounding_box() for p in contacts.each()), key=lambda b: b.left
+    )
     assert right.left - left.right == dims["channel_length"]
 
     graphene = _region(c, LAYER.GRAPHENE).bbox()
@@ -205,7 +216,7 @@ def _assert_device(c: Component, dims: dict[str, int]) -> None:
 
     overlap = _region(c, LAYER.TOP_GATE) & contacts
     assert overlap.count() == 2
-    assert all(p.bbox().width() == dims["gate_overlap"] for p in overlap.each())
+    assert all(p.bounding_box().width() == dims["gate_overlap"] for p in overlap.each())
 
     assert _polygon_index(contacts, c.ports["d"]) != _polygon_index(
         contacts, c.ports["s"]
@@ -308,13 +319,11 @@ def test_witness_matches_gate_access_inside_its_box() -> None:
     witness, access = jofet_dc_witness(), jofet_gate_access()
     bounds = access.dbbox()
     to_dbu = access.kcl.to_dbu
-    box = kdb.Region(
-        kdb.Box(
-            round(to_dbu(bounds.left)),
-            round(to_dbu(bounds.bottom)),
-            round(to_dbu(bounds.right)),
-            round(to_dbu(bounds.top)),
-        )
+    box = _box_region(
+        round(to_dbu(bounds.left)),
+        round(to_dbu(bounds.bottom)),
+        round(to_dbu(bounds.right)),
+        round(to_dbu(bounds.top)),
     )
     for layer in (LAYER.GRAPHENE, LAYER.GRAPHENE_CONTACT, LAYER.TOP_GATE):
         assert (
@@ -391,16 +400,14 @@ def test_check_detects_a_channel_short() -> None:
 
 
 def test_gate_stem_scales_clearance_to_database_units() -> None:
-    """The gate stem keeps its physical clearance on a different layout grid."""
+    """The gate stem grows by the clearance in the stack's database units."""
     stack = get_jofet_layer_stack(dbu=0.002)
     stem = stack.layers["TopGateChannel"].layer
     assert isinstance(stem, DerivedLayer)
     c = jofet_gate_access()
     contacts = _region(c, LAYER.GRAPHENE_CONTACT)
     geometry = get_level_geometry(c, stack.layers["TopGateChannel"])
-    channel = _region(geometry, LAYER.TOP_GATE) & kdb.Region(
-        kdb.Box(-350, -100, 350, 100)
-    )
+    channel = _region(geometry, LAYER.TOP_GATE) & _box_region(-350, -100, 350, 100)
     assert channel.separation_check(contacts, 15).is_empty()
     assert not channel.separation_check(contacts, 16).is_empty()
 
@@ -417,7 +424,7 @@ def test_extruded_gate_clears_contacts() -> None:
     assert (low & contacts).is_empty()
     assert low.separation_check(contacts, T_ALD).is_empty()
     # Across the channel, the low gate stops t_ALD short of each contact.
-    channel = kdb.Region(kdb.Box(-CHANNEL_LENGTH, -100, CHANNEL_LENGTH, 100))
+    channel = _box_region(-CHANNEL_LENGTH, -100, CHANNEL_LENGTH, 100)
     assert (low & channel).bbox().width() == CHANNEL_LENGTH - 2 * T_ALD
 
     contact = LAYER_STACK_JOFET.layers["GrapheneContact"]

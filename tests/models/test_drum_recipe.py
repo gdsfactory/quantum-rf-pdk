@@ -4,8 +4,8 @@ import itertools
 import runpy
 from pathlib import Path
 
-import klayout.db as kdb
 import pytest
+from gdsfactory._gdsf import kernel
 
 from qpdk.cells import drum_lc_resonator
 from qpdk.tech import LAYER
@@ -13,18 +13,16 @@ from qpdk.tech import LAYER
 SCRIPTS = Path(__file__).resolve().parents[2] / "qpdk/models/datasets/recipes"
 
 
-def _region(component, layer) -> kdb.Region:
-    """Return a merged KLayout region for one component layer."""
+def _region(component, layer) -> kernel.Region:
+    """Return a merged geometry-kernel region for one component layer."""
     dbu = float(component.kcl.dbu)
-    region = kdb.Region()
+    region = kernel.Region()
     for polygon in component.get_polygons(layer=layer, merge=True):
-        points = [
-            kdb.Point(round(float(x) / dbu), round(float(y) / dbu)) for x, y in polygon
-        ]
+        points = [(round(float(x) / dbu), round(float(y) / dbu)) for x, y in polygon]
         if len(points) > 1 and points[0] == points[-1]:
             points.pop()
         if len(points) >= 3:
-            region.insert(kdb.Polygon(points))
+            region.insert(kernel.Polygon(points))
     return region.merged()
 
 

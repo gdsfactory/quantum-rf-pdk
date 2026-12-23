@@ -3,9 +3,9 @@
 import gdsfactory as gf
 import hypothesis.strategies as st
 import pytest
+from gdsfactory._gdsf import kernel
 from gdsfactory.typings import LayerSpec
 from hypothesis import given, settings
-from klayout.db import DBox, DPoint, Point, Polygon, Region
 
 from qpdk import PDK
 from qpdk.cells.gatemon import gatemon, gatemon_coupler
@@ -15,24 +15,27 @@ from qpdk.tech import LAYER
 PDK.activate()
 
 
-def _region(component: gf.Component, layer: LayerSpec) -> Region:
+def _box_region(x0: int, y0: int, x1: int, y1: int) -> kernel.Region:
+    """Return a box region from database-unit bounds."""
+    return kernel.Region([kernel.Polygon([(x0, y0), (x1, y0), (x1, y1), (x0, y1)])])
+
+
+def _region(component: gf.Component, layer: LayerSpec) -> kernel.Region:
     """Return a component's flattened geometry on a layer in database units."""
     layer_tuple = gf.get_layer_tuple(layer)
     dbu = float(component.kcl.dbu)
-    region = Region()
+    region = kernel.Region()
     polygons = component.get_polygons(by="tuple").get(layer_tuple, [])
     for polygon in polygons:
-        points = [
-            Point(round(float(x) / dbu), round(float(y) / dbu)) for x, y in polygon
-        ]
+        points = [(round(float(x) / dbu), round(float(y) / dbu)) for x, y in polygon]
         if len(points) > 1 and points[0] == points[-1]:
             points.pop()
         if len(points) >= 3:
-            region.insert(Polygon(points))
+            region.insert(kernel.Polygon(points))
     return region
 
 
-def _metal_nets(**kwargs) -> tuple[Region, float]:
+def _metal_nets(**kwargs) -> tuple[kernel.Region, float]:
     """Return the merged final M1 metal of a gatemon and the database unit.
 
     Final metal is the ground plane outside the etch plus the drawn metal.
@@ -44,18 +47,20 @@ def _metal_nets(**kwargs) -> tuple[Region, float]:
     draw = _region(c, LAYER.M1_DRAW)
     etch = _region(c, LAYER.M1_ETCH)
     bbox = c.dbbox()
-    window = DBox(bbox.left - 20, bbox.bottom, bbox.right + 20, bbox.top + 20)
-    metal = (Region(window.to_itype(dbu)) - etch + draw).merged()
+    window = _box_region(
+        round((bbox.left - 20) / dbu),
+        round(bbox.bottom / dbu),
+        round((bbox.right + 20) / dbu),
+        round((bbox.top + 20) / dbu),
+    )
+    metal = (window - etch + draw).merged()
     return metal, dbu
 
 
-def _net_of(metal: Region, dbu: float, x: float, y: float) -> int:
+def _net_of(metal: kernel.Region, dbu: float, x: float, y: float) -> int:
     """Return the index of the merged metal polygon containing a point."""
-    hits = [
-        i
-        for i, polygon in enumerate(metal.each())
-        if polygon.inside(DPoint(x, y).to_itype(dbu))
-    ]
+    point = (round(x / dbu), round(y / dbu))
+    hits = [i for i, polygon in enumerate(metal.each()) if polygon.contains(point)]
     assert len(hits) == 1, f"point ({x}, {y}) is in {len(hits)} metal polygons"
     return hits[0]
 
@@ -122,8 +127,13 @@ def test_gatemon_junction_bridges_lead_gap() -> None:
     assert _region(c, LAYER.JJ_AREA).is_empty()
     assert (_region(c, LAYER.JJ_PATCH) & tube).is_empty()
     assert (_region(c, LAYER.M1_DRAW) & tube).is_empty()
-    gap = DBox(x - 0.05, y - 0.4, x + 0.05, y + 0.4).to_itype(dbu)
-    assert (contacts & Region(gap)).is_empty()
+    gap = _box_region(
+        round((x - 0.05) / dbu),
+        round((y - 0.4) / dbu),
+        round((x + 0.05) / dbu),
+        round((y + 0.4) / dbu),
+    )
+    assert (contacts & gap).is_empty()
     assert tube.bbox().width() * dbu == pytest.approx(0.002)
     cnt_layer = gf.get_layer_tuple(LAYER.CNT)
     assert len(c.polygons(cnt_layer)) == 1

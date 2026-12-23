@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 import gdsfactory as gf
 import pytest
 from hypothesis import given, settings, strategies as st
@@ -42,26 +40,15 @@ def _boolean(a: gf.Component, b: gf.Component, operation: str) -> gf.Component:
     )
 
 
-def _bbox_um(region: Any) -> tuple[float, float, float, float]:
-    """Return left, bottom, right and top in micrometres for a region value."""
+def _bbox_um(region: gf.Component) -> tuple[float, float, float, float]:
+    """Return left, bottom, right and top in micrometres."""
     box = region.bbox()
-    if isinstance(region, gf.Component):
-        return float(box.left), float(box.bottom), float(box.right), float(box.top)
-    dbu = float(gf.kcl.dbu)
-    return (
-        float(box.left) * dbu,
-        float(box.bottom) * dbu,
-        float(box.right) * dbu,
-        float(box.top) * dbu,
-    )
+    return float(box.left), float(box.bottom), float(box.right), float(box.top)
 
 
-def _area_um2(region: Any) -> float:
-    """Return the area in square micrometres for a region value."""
-    if isinstance(region, gf.Component):
-        return float(region.area())
-    dbu = float(gf.kcl.dbu)
-    return float(region.area()) * dbu * dbu
+def _area_um2(region: gf.Component) -> float:
+    """Return the area in square micrometres."""
+    return float(region.area())
 
 
 def _parallel_pair(

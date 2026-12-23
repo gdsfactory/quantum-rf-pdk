@@ -22,6 +22,7 @@ import gdsfactory as gf
 import numpy as np
 import polars as pl
 import pytest
+from gdsfactory._gdsf import kernel
 
 from qpdk.models.datasets import GridInterpolator
 from qpdk.tech import LAYER
@@ -63,8 +64,17 @@ def test_stacked_extraction_and_cache_inputs(
     settings = experiment.Settings(
         near_mesh=2, far_mesh=10, domain_pad=20, order=2, tolerance=1e-6
     )
-    rectangle = gf.kdb.Region(gf.kdb.Box(0, 0, 10_000, 10_000))
-    ground = gf.kdb.Region(gf.kdb.Box(-5_000, -5_000, 15_000, 15_000))
+    rectangle = kernel.Region([
+        kernel.Polygon([(0, 0), (10_000, 0), (10_000, 10_000), (0, 10_000)])
+    ])
+    ground = kernel.Region([
+        kernel.Polygon([
+            (-5_000, -5_000),
+            (15_000, -5_000),
+            (15_000, 15_000),
+            (-5_000, 15_000),
+        ])
+    ])
     height = 2.0
     dielectric = "air"
 

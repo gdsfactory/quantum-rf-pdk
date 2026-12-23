@@ -5,9 +5,9 @@ from itertools import pairwise
 
 import gdsfactory as gf
 import jax.numpy as jnp
-import klayout.db as kdb
 import pytest
 import sax
+from gdsfactory._gdsf import kernel
 from gdsfactory.typings import LayerSpec
 
 from qpdk.cells.junction import squid_junction
@@ -33,20 +33,18 @@ def _resonance(f: jnp.ndarray, **squid_settings: float) -> float:
     return float(f[phase_slope.argmax()])
 
 
-def _region(component: gf.Component, layer: LayerSpec) -> kdb.Region:
-    """Return a flattened layer's geometry as a merged KLayout region."""
+def _region(component: gf.Component, layer: LayerSpec) -> kernel.Region:
+    """Return a flattened layer's geometry as a merged kernel region."""
     layer_tuple = gf.get_layer_tuple(layer)
     dbu = float(component.kcl.dbu)
-    region = kdb.Region()
+    region = kernel.Region()
     polygons = component.get_polygons(by="tuple").get(layer_tuple, [])
     for polygon in polygons:
-        points = [
-            kdb.Point(round(float(x) / dbu), round(float(y) / dbu)) for x, y in polygon
-        ]
+        points = [(round(float(x) / dbu), round(float(y) / dbu)) for x, y in polygon]
         if len(points) > 1 and points[0] == points[-1]:
             points.pop()
         if len(points) >= 3:
-            region.insert(kdb.Polygon(points))
+            region.insert(kernel.Polygon(points))
     return region.merged()
 
 
@@ -56,7 +54,7 @@ def test_squid_shorts_the_lead_to_ground() -> None:
     lead, etch = _region(c, LAYER.M1_DRAW), _region(c, LAYER.M1_ETCH)
     on_lead, on_ground = 0, 0
     for patch in _region(c, LAYER.JJ_PATCH).each():
-        patch_region = kdb.Region(patch)
+        patch_region = kernel.Region([patch])
         touches_lead = not (patch_region & lead).is_empty()
         touches_ground = not (patch_region - etch - lead).is_empty()
         assert touches_lead != touches_ground, patch

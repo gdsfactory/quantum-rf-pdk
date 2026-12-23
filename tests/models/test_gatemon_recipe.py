@@ -4,8 +4,8 @@ import itertools
 import runpy
 from pathlib import Path
 
-import klayout.db as kdb
 import pytest
+from gdsfactory._gdsf import kernel
 
 from qpdk.cells import gatemon
 from qpdk.tech import LAYER
@@ -13,18 +13,16 @@ from qpdk.tech import LAYER
 SCRIPTS = Path(__file__).resolve().parents[2] / "qpdk/models/datasets/recipes"
 
 
-def _region(component, layer) -> kdb.Region:
-    """Return a merged KLayout region for one component layer."""
+def _region(component, layer) -> kernel.Region:
+    """Return a merged geometry-kernel region for one component layer."""
     dbu = float(component.kcl.dbu)
-    region = kdb.Region()
+    region = kernel.Region()
     for polygon in component.get_polygons(layer=layer, merge=True):
-        points = [
-            kdb.Point(round(float(x) / dbu), round(float(y) / dbu)) for x, y in polygon
-        ]
+        points = [(round(float(x) / dbu), round(float(y) / dbu)) for x, y in polygon]
         if len(points) > 1 and points[0] == points[-1]:
             points.pop()
         if len(points) >= 3:
-            region.insert(kdb.Polygon(points))
+            region.insert(kernel.Polygon(points))
     return region.merged()
 
 
@@ -87,9 +85,12 @@ def test_recipe_matches_chip_readout_reference_plane(recipe) -> None:
     port = c.ports["readout"]
     x, y = (round(value / c.kcl.dbu) for value in port.center)
     metal = _region(c, LAYER.M1_DRAW)
-    readout = metal.interacting(kdb.Region(kdb.Box(x - 2, y - 2, x + 2, y + 2)))
-    bounds = readout.bbox().to_dtype(c.kcl.dbu)
-    assert bounds.left == pytest.approx(-200.0)
-    assert bounds.right == pytest.approx(400.0)
-    assert bounds.bottom == pytest.approx(115.0)
-    assert bounds.top == pytest.approx(125.0)
+    probe = kernel.Region([
+        kernel.Polygon([(x - 2, y - 2), (x + 2, y - 2), (x + 2, y + 2), (x - 2, y + 2)])
+    ])
+    readout = metal.interacting(probe)
+    bounds = readout.bbox()
+    assert bounds.left * c.kcl.dbu == pytest.approx(-200.0)
+    assert bounds.right * c.kcl.dbu == pytest.approx(400.0)
+    assert bounds.bottom * c.kcl.dbu == pytest.approx(115.0)
+    assert bounds.top * c.kcl.dbu == pytest.approx(125.0)

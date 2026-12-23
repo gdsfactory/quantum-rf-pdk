@@ -28,9 +28,9 @@ def _shape_component(
             for polygon in group
         ]
     elif hasattr(shape, "each"):
-        # KLayout regions hold integer database-unit coordinates.
+        # Kernel regions hold integer database-unit coordinates.
         polygons = [
-            [(point.x * dbu, point.y * dbu) for point in polygon.each_point_hull()]
+            [(x * dbu, y * dbu) for x, y in polygon.outer.points()]
             for polygon in shape.each()
         ]
     else:

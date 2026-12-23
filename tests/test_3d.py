@@ -8,10 +8,10 @@ from pathlib import Path
 import gdsfactory as gf
 import pytest
 import trimesh
+from gdsfactory._gdsf import kernel
 from gdsfactory.export import to_3d
 from gdsfactory.technology import LayerStack, LayerView, LayerViews, LogicalLayer
 from gdsfactory.typings import ComponentFactory, LayerSpec
-from klayout.db import Box, Point, Polygon, Region
 
 from qpdk import PDK, cells
 from qpdk.samples.sample_to_3d import sample_to_3d
@@ -29,37 +29,42 @@ from qpdk.tech import (
 )
 
 
-def _add_region(component: gf.Component, layer: LayerSpec, region: Region) -> None:
-    """Add a KLayout region's polygons to a component in micrometres."""
+def _box_region(x0: int, y0: int, x1: int, y1: int) -> kernel.Region:
+    """Return a box region from database-unit bounds."""
+    return kernel.Region([kernel.Polygon([(x0, y0), (x1, y0), (x1, y1), (x0, y1)])])
+
+
+def _add_region(
+    component: gf.Component, layer: LayerSpec, region: kernel.Region
+) -> None:
+    """Add a kernel region's polygons to a component in micrometres."""
     dbu = float(component.kcl.dbu)
     for polygon in region.each():
         component.add_polygon(
-            [(point.x * dbu, point.y * dbu) for point in polygon.each_point_hull()],
+            [(x * dbu, y * dbu) for x, y in polygon.outer.points()],
             layer=layer,
         )
 
 
-def _region(component: gf.Component, layer: LayerSpec) -> Region:
+def _region(component: gf.Component, layer: LayerSpec) -> kernel.Region:
     """Return a component's flattened geometry on a layer in database units."""
     layer_tuple = gf.get_layer_tuple(layer)
     dbu = float(component.kcl.dbu)
-    region = Region()
+    region = kernel.Region()
     for polygon in component.get_polygons(by="tuple").get(layer_tuple, []):
-        points = [
-            Point(round(float(x) / dbu), round(float(y) / dbu)) for x, y in polygon
-        ]
+        points = [(round(float(x) / dbu), round(float(y) / dbu)) for x, y in polygon]
         if len(points) > 1 and points[0] == points[-1]:
             points.pop()
         if len(points) >= 3:
-            region.insert(Polygon(points))
+            region.insert(kernel.Polygon(points))
     return region
 
 
-def _ibox(component: gf.Component) -> Box:
+def _ibox(component: gf.Component) -> tuple[int, int, int, int]:
     """Return a component's bounding box in database units."""
     bounds = component.dbbox()
     to_dbu = component.kcl.to_dbu
-    return Box(
+    return (
         round(to_dbu(bounds.left)),
         round(to_dbu(bounds.bottom)),
         round(to_dbu(bounds.right)),
@@ -127,11 +132,11 @@ def test_ground_and_additive_metal_are_disjoint(
     component = gf.Component()
     draw = getattr(LAYER, f"{metal}_DRAW")
     etch = getattr(LAYER, f"{metal}_ETCH")
-    drawn = Region(Box(2000, 2000, 12000, 12000))
-    etched = Region(Box(0, 0, 8000, 8000))
+    drawn = _box_region(2000, 2000, 12000, 12000)
+    etched = _box_region(0, 0, 8000, 8000)
     _add_region(component, draw, drawn)
     _add_region(component, etch, etched)
-    domain = Region(Box(-1000, -1000, 15000, 15000))
+    domain = _box_region(-1000, -1000, 15000, 15000)
     if with_sim_area:
         _add_region(component, gf.get_layer(LAYER.SIM_AREA), domain)
     before = component.get_polygons()
@@ -191,18 +196,18 @@ def test_ordinary_layout_has_a_3d_preview(factory: ComponentFactory) -> None:
 def test_default_preview_preserves_additive_priority(with_sim_area: bool) -> None:
     """The default preview renders ground outside the etch and draw masks."""
     component = gf.Component()
-    drawn = Region(Box(2000, 2000, 12000, 12000))
-    etched = Region(Box(0, 0, 8000, 8000))
+    drawn = _box_region(2000, 2000, 12000, 12000)
+    etched = _box_region(0, 0, 8000, 8000)
     _add_region(component, gf.get_layer(LAYER.M1_DRAW), drawn)
     _add_region(component, gf.get_layer(LAYER.M1_ETCH), etched)
     if with_sim_area:
         _add_region(
             component,
             gf.get_layer(LAYER.SIM_AREA),
-            Region(Box(-1000, -1000, 15000, 15000)),
+            _box_region(-1000, -1000, 15000, 15000),
         )
     before = component.get_polygons()
-    expected_ground = Region(_ibox(component)) - (etched | drawn)
+    expected_ground = _box_region(*_ibox(component)) - (etched | drawn)
 
     scene = _preview_scene(component, LAYER_STACK_3D)
     for prefix, expected in (("M1", drawn), ("M1_ground", expected_ground)):
@@ -227,7 +232,7 @@ def test_prepared_solver_geometry_keeps_its_gaps() -> None:
     """3D viewing does not fill the etch gaps of an already inverted mask."""
     component = prepare_metal_layout(cells.straight(), margin_draw=10)
     metal = _region(component, LAYER.M1_DRAW)
-    assert metal.area() < Region(_ibox(component)).area()
+    assert metal.area() < _box_region(*_ibox(component)).area()
     scene = _preview_scene(component, LAYER_STACK)
     volume = sum(
         mesh.volume
@@ -299,11 +304,12 @@ def test_flip_chip_backside_stack_renders_backside_ground() -> None:
     component = gf.Component()
     for chip in ("bottom", "top"):
         component << cells.tsv_transition(chip=chip)
-    bounds = _ibox(component)
+    x0, y0, x1, y1 = _ibox(component)
+    grow = round(50.0 / component.kcl.dbu)
     _add_region(
         component,
         gf.get_layer(LAYER.SIM_AREA),
-        Region(bounds.enlarged(round(50.0 / component.kcl.dbu))),
+        _box_region(x0 - grow, y0 - grow, x1 + grow, y1 + grow),
     )
     scene = _preview_scene(component, LAYER_STACK_FLIP_CHIP_BACKSIDE_NO_VACUUM)
     for name in ("MB", "MB2", "TSV", "TSV2", "M1_ground", "M2_ground"):

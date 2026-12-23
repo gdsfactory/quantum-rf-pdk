@@ -10,10 +10,10 @@ from unittest.mock import Mock, call
 
 import gdsfactory as gf
 import jax.numpy as jnp
-import klayout.db as kdb
 import numpy as np
 import pytest
 import typer
+from gdsfactory._gdsf import kernel
 from typer.testing import CliRunner
 
 from qpdk.models.datasets.generate import merge, partition_grid
@@ -226,7 +226,9 @@ def test_stack_maps_electrodes_without_exciting_ground(
     monkeypatch.setattr(common, "LayerStack", Stack, raising=False)
     monkeypatch.setitem(sys.modules, "gsim", ModuleType("gsim"))
     monkeypatch.setitem(sys.modules, "gsim.common", common)
-    rectangle = kdb.Region(kdb.Box(0, 0, 1000, 1000))
+    rectangle = kernel.Region([
+        kernel.Polygon([(0, 0), (1000, 0), (1000, 1000), (0, 1000)])
+    ])
     electrodes = {
         "a": (rectangle, 0.0, 0.2),
         "b": (rectangle.moved(2000, 0), 1.0, 1.2),
@@ -256,7 +258,7 @@ def test_stack_maps_electrodes_without_exciting_ground(
     assert geometry.mesh_inputs["mesh"] == sim.mesh.call_args.kwargs
 
     for region, bottom, top in [
-        (kdb.Region(), 0, 1),
+        (kernel.Region(), 0, 1),
         (rectangle, 1, 1),
         (rectangle, 2, 1),
     ]:

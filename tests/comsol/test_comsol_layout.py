@@ -10,8 +10,8 @@ No COMSOL or MPh involvement.
 from __future__ import annotations
 
 import gdsfactory as gf
-import klayout.db as kdb
 import pytest
+from gdsfactory._gdsf import kernel
 from gplugins.comsol.layout import ComsolLayout
 
 from qpdk import cells
@@ -50,13 +50,13 @@ def _metal_area(layout: ComsolLayout) -> float:
     )
 
 
-def _kdb_polygon(points: tuple[tuple[float, float], ...], dbu: float) -> kdb.Polygon:
-    """Rebuild a µm vertex list as a KLayout polygon in database units.
+def _polygon(points: tuple[tuple[float, float], ...], dbu: float) -> kernel.Polygon:
+    """Rebuild a µm vertex list as a kernel polygon in database units.
 
     Returns:
         The polygon in database units.
     """
-    return kdb.Polygon([kdb.Point(round(x / dbu), round(y / dbu)) for x, y in points])
+    return kernel.Polygon([(round(x / dbu), round(y / dbu)) for x, y in points])
 
 
 def _in_metal(layout: ComsolLayout, point: tuple[float, float], dbu: float) -> bool:
@@ -65,11 +65,11 @@ def _in_metal(layout: ComsolLayout, point: tuple[float, float], dbu: float) -> b
     Returns:
         ``True`` when the point lies inside some outline and no hole of it.
     """
-    probe = kdb.Point(round(point[0] / dbu), round(point[1] / dbu))
+    probe = (round(point[0] / dbu), round(point[1] / dbu))
     for polygon in layout.polygons:
-        if not _kdb_polygon(polygon.outline, dbu).inside(probe):
+        if not _polygon(polygon.outline, dbu).contains(probe):
             continue
-        if any(_kdb_polygon(hole, dbu).inside(probe) for hole in polygon.holes):
+        if any(_polygon(hole, dbu).contains(probe) for hole in polygon.holes):
             continue
         return True
     return False
@@ -82,14 +82,14 @@ def test_etch_margin_widens_the_cpw_gap():
     widened = prepare_metal_layout(
         comp, margin_draw=50, margin_etch=2, name="widened_etch_margin"
     )
-    point = kdb.Point(round(100 / plain.kcl.dbu), round(12 / plain.kcl.dbu))
+    point = (round(100 / plain.kcl.dbu), round(12 / plain.kcl.dbu))
 
     def contains(component: gf.Component) -> bool:
         """Return whether the prepared metal covers the probe point."""
         shapes = component.get_polygons(by="tuple", layers=[LAYER.M1_DRAW])
         layer, datatype = LAYER.M1_DRAW
         return any(
-            _kdb_polygon(tuple(shape), component.kcl.dbu).inside(point)
+            _polygon(tuple(shape), component.kcl.dbu).contains(point)
             for shape in shapes.get((layer, datatype), ())
         )
 

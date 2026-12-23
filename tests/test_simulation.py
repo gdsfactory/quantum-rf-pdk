@@ -17,8 +17,8 @@ from typing import Protocol, cast
 
 import cloudpickle
 import gdsfactory as gf
-import klayout.db as kdb
 import pytest
+from gdsfactory._gdsf import kernel
 
 from qpdk.cells import (
     coupler_straight,
@@ -71,31 +71,39 @@ def _layer(layer: gf.typings.LayerSpec) -> tuple[int, int]:
     return gf.get_layer_tuple(layer)
 
 
+def _box_region(x0: int, y0: int, x1: int, y1: int) -> kernel.Region:
+    """Return a box region from database-unit bounds."""
+    x0, x1 = sorted((x0, x1))
+    y0, y1 = sorted((y0, y1))
+    return kernel.Region([kernel.Polygon([(x0, y0), (x1, y0), (x1, y1), (x0, y1)])])
+
+
 def _region(
     component: gf.Component, layer: tuple[int, int], *, merge: bool = True
-) -> kdb.Region:
-    """Return a component's flattened geometry on a layer as a KLayout region."""
+) -> kernel.Region:
+    """Return a component's flattened geometry on a layer as a kernel region."""
     dbu = float(component.kcl.dbu)
-    region = kdb.Region()
+    region = kernel.Region()
     polygons = component.get_polygons(merge=False, by="tuple", layers=[layer]).get(
         layer, []
     )
     for polygon in polygons:
-        points = [
-            kdb.Point(round(float(x) / dbu), round(float(y) / dbu)) for x, y in polygon
-        ]
+        points = [(round(float(x) / dbu), round(float(y) / dbu)) for x, y in polygon]
         if len(points) > 1 and points[0] == points[-1]:
             points.pop()
         if len(points) >= 3:
-            region.insert(kdb.Polygon(points))
+            region.insert(kernel.Polygon(points))
     return region.merged() if merge else region
 
 
 def _add_rectangle(
-    component: gf.Component, layer: tuple[int, int], box: kdb.DBox
+    component: gf.Component,
+    layer: tuple[int, int],
+    box: tuple[float, float, float, float],
 ) -> None:
     """Add a micrometre box as a rectangle on a layer."""
-    component.add_rectangle(layer, box.left, box.bottom, box.right, box.top)
+    x0, y0, x1, y1 = box
+    component.add_rectangle(layer, min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1))
 
 
 def _add_enlarged_rectangle(
@@ -150,10 +158,13 @@ BUMP_RADIUS = 7.5  # µm, matches the cell's own indium bump
 
 def _bump(x: float, y: float) -> list[tuple[float, float]]:
     """Return a circular bump polygon of the standard radius at (x, y)."""
-    polygon = kdb.DPolygon.ellipse(
-        kdb.DBox(x - BUMP_RADIUS, y - BUMP_RADIUS, x + BUMP_RADIUS, y + BUMP_RADIUS), 64
-    )
-    return [(point.x, point.y) for point in polygon.each_point_hull()]
+    return [
+        (
+            x + BUMP_RADIUS * math.cos(2 * math.pi * i / 64),
+            y + BUMP_RADIUS * math.sin(2 * math.pi * i / 64),
+        )
+        for i in range(64)
+    ]
 
 
 def _flip_chip_layout() -> gf.Component:
@@ -199,17 +210,29 @@ def test_to_fem_regions_conductor_excludes_etch():
 def test_to_fem_regions_draw_bridges_etched_gap():
     """Check an additive draw shape punches through the etched gap."""
     component = gf.Component()
-    _add_rectangle(component, _layer(LAYER.SIM_AREA), kdb.DBox(0, 0, 100, 100))
-    _add_rectangle(component, _layer(LAYER.M1_ETCH), kdb.DBox(48, 0, 52, 100))
-    _add_rectangle(component, _layer(LAYER.M1_DRAW), kdb.DBox(45, 48, 55, 52))
+    _add_rectangle(component, _layer(LAYER.SIM_AREA), (0, 0, 100, 100))
+    _add_rectangle(component, _layer(LAYER.M1_ETCH), (48, 0, 52, 100))
+    _add_rectangle(component, _layer(LAYER.M1_DRAW), (45, 48, 55, 52))
 
     converted = to_fem_regions(component)
     conductor = _region(converted, FEM_LAYERS["SUPERCONDUCTOR"])
 
     assert conductor.count() == 1
-    assert (conductor & kdb.Region(kdb.Box(49000, 49000, 51000, 51000))).area() > 0
-    assert (conductor & kdb.Region(kdb.Box(49000, 10000, 51000, 20000))).is_empty()
+    assert (conductor & _box_region(49000, 49000, 51000, 51000)).area() > 0
+    assert (conductor & _box_region(49000, 10000, 51000, 20000)).is_empty()
     assert not _region(component, _layer(LAYER.M1_DRAW)).is_empty()
+
+
+def test_to_fem_regions_preserves_conductor_holes():
+    """Check a conductor hole survives conversion as polygon topology."""
+    component = gf.Component()
+    _add_rectangle(component, _layer(LAYER.SIM_AREA), (0, 0, 100, 100))
+    _add_rectangle(component, _layer(LAYER.M1_ETCH), (20, 20, 80, 80))
+    _add_rectangle(component, _layer(LAYER.M1_DRAW), (30, 30, 70, 70))
+
+    converted = to_fem_regions(component)
+    contours = converted.polygon_contours(FEM_LAYERS["SUPERCONDUCTOR"])
+    assert sorted(len(contour.holes) for contour in contours) == [0, 1]
 
 
 def _require_gsim() -> None:
@@ -296,7 +319,7 @@ def test_to_fem_regions_rejects_fully_etched_area():
     """Check a simulation area that is fully etched away is rejected."""
     component = gf.Component()
     for layer in (LAYER.SIM_AREA, LAYER.M1_ETCH):
-        _add_rectangle(component, _layer(layer), kdb.DBox(0, 0, 100, 100))
+        _add_rectangle(component, _layer(layer), (0, 0, 100, 100))
 
     with pytest.raises(ValueError, match="fully etched away"):
         to_fem_regions(component)
@@ -337,15 +360,18 @@ def test_to_flip_chip_regions_topology():
     assert len(regions["M1"]) == 3  # ground plane, outer ring, inner circle
     assert len(regions["M2"]) == 2  # ground plane, top circle
 
-    def islands(region: kdb.Region) -> kdb.Region:
+    def islands(region: kernel.Region) -> kernel.Region:
         """Return the isolated islands (everything but the ground frame)."""
         ground = max(region.each(), key=lambda poly: poly.area())
-        return region - kdb.Region(ground)
+        return region - kernel.Region([ground])
 
     # The center bump must bridge the two isolated islands (the inner
     # circle on M1 and the top circle on M2), not merely land anywhere on
     # the near-ubiquitous ground planes.
-    center_bump = kdb.Region(kdb.DBox(-8, -8, 8, 8).to_itype(c.kcl.dbu))
+    dbu = c.kcl.dbu
+    center_bump = _box_region(
+        round(-8 / dbu), round(-8 / dbu), round(8 / dbu), round(8 / dbu)
+    )
     assert not (center_bump & islands(regions["M1"])).is_empty()
     assert not (center_bump & islands(regions["M2"])).is_empty()
     # Every bump must land on conductor of both chips to actually connect.
@@ -362,8 +388,8 @@ def test_to_flip_chip_regions_requires_sim_area():
 def test_to_flip_chip_regions_requires_both_metal_levels():
     """Check a missing M2 level is reported by name."""
     component = gf.Component()
-    _add_rectangle(component, _layer(LAYER.SIM_AREA), kdb.DBox(0, 0, 100, 100))
-    _add_rectangle(component, _layer(LAYER.M1_ETCH), kdb.DBox(40, 40, 60, 60))
+    _add_rectangle(component, _layer(LAYER.SIM_AREA), (0, 0, 100, 100))
+    _add_rectangle(component, _layer(LAYER.M1_ETCH), (40, 40, 60, 60))
     with pytest.raises(ValueError, match="metal level M2"):
         to_flip_chip_regions(component)
 
@@ -371,9 +397,9 @@ def test_to_flip_chip_regions_requires_both_metal_levels():
 def test_to_flip_chip_regions_requires_bumps():
     """Check a flip-chip layout without indium bumps fails."""
     component = gf.Component()
-    _add_rectangle(component, _layer(LAYER.SIM_AREA), kdb.DBox(0, 0, 100, 100))
+    _add_rectangle(component, _layer(LAYER.SIM_AREA), (0, 0, 100, 100))
     for layer in (LAYER.M1_ETCH, LAYER.M2_ETCH):
-        _add_rectangle(component, _layer(layer), kdb.DBox(40, 40, 60, 60))
+        _add_rectangle(component, _layer(layer), (40, 40, 60, 60))
     with pytest.raises(ValueError, match="no indium bumps"):
         to_flip_chip_regions(component)
 
@@ -925,7 +951,7 @@ def test_align_junction_port_recentres_an_offset_marker():
 def test_align_junction_port_bridges_an_odd_dbu_gap():
     """An odd-dbu gap gets a sheet one dbu longer, centred on the grid."""
     regions = _qubit_regions()
-    _add_rectangle(regions, FEM_LAYERS["SUPERCONDUCTOR"], kdb.DBox(-7.5, -1, -7.499, 1))
+    _add_rectangle(regions, FEM_LAYERS["SUPERCONDUCTOR"], (-7.5, -1, -7.499, 1))
 
     assert align_junction_port(regions) == pytest.approx(PAD_GAP)
     assert regions.ports["junction"].dcenter == pytest.approx((0.001, 0.0))
@@ -1003,7 +1029,7 @@ def test_verify_lumped_port_sheet_rejects_two_conductors_at_one_end():
     w = p.width / 2
     layer = FEM_LAYERS["SUPERCONDUCTOR"]
     for lo, hi in ((-w, -w / 4), (w / 4, w)):
-        _add_rectangle(regions, layer, kdb.DBox(end - 0.2, lo, end, hi))
+        _add_rectangle(regions, layer, (end - 0.2, lo, end, hi))
 
     with pytest.raises(ValueError, match="does not run from one conductor"):
         verify_lumped_port_sheet(regions, "junction", PAD_GAP - 1)
@@ -1019,8 +1045,8 @@ def test_verify_lumped_port_sheet_rejects_a_third_conductor():
     w = p.width / 2
     layer = FEM_LAYERS["SUPERCONDUCTOR"]
     for lo, hi in ((-w, -w / 4), (w / 4, w)):
-        _add_rectangle(regions, layer, kdb.DBox(end - 0.2, lo, end, hi))
-    _add_rectangle(regions, layer, kdb.DBox(-end, -w, -end + 0.2, w))
+        _add_rectangle(regions, layer, (end - 0.2, lo, end, hi))
+    _add_rectangle(regions, layer, (-end, -w, -end + 0.2, w))
 
     with pytest.raises(ValueError, match="does not run from one conductor"):
         verify_lumped_port_sheet(regions, "junction", PAD_GAP - 1)
@@ -1879,7 +1905,7 @@ def _tsv_layout(chip: Chip = "bottom") -> gf.Component:
     return c
 
 
-def _tsv_regions(c: gf.Component) -> dict[str, kdb.Region]:
+def _tsv_regions(c: gf.Component) -> dict[str, kernel.Region]:
     """Return the converted TSV metal, backside metal and via regions."""
     return {name: _region(c, TSV_FEM_LAYERS[name]) for name in ("M1", "MB", "TSV")}
 
@@ -1909,8 +1935,8 @@ def test_to_tsv_regions_requires_sim_area():
 def test_to_tsv_regions_requires_backside_metal():
     """Check a TSV layout without backside metal fails by level name."""
     component = gf.Component()
-    _add_rectangle(component, _layer(LAYER.SIM_AREA), kdb.DBox(0, 0, 100, 100))
-    _add_rectangle(component, _layer(LAYER.M1_ETCH), kdb.DBox(40, 40, 60, 60))
+    _add_rectangle(component, _layer(LAYER.SIM_AREA), (0, 0, 100, 100))
+    _add_rectangle(component, _layer(LAYER.M1_ETCH), (40, 40, 60, 60))
     with pytest.raises(ValueError, match="metal level MB"):
         to_tsv_regions(component)
 
@@ -1926,9 +1952,9 @@ def test_to_tsv_regions_reads_only_its_chip():
 def test_to_tsv_regions_requires_tsvs():
     """Check a TSV conversion without vias fails."""
     component = gf.Component()
-    _add_rectangle(component, _layer(LAYER.SIM_AREA), kdb.DBox(0, 0, 100, 100))
+    _add_rectangle(component, _layer(LAYER.SIM_AREA), (0, 0, 100, 100))
     for layer in (LAYER.M1_ETCH, LAYER.MB_ETCH):
-        _add_rectangle(component, _layer(layer), kdb.DBox(40, 40, 60, 60))
+        _add_rectangle(component, _layer(layer), (40, 40, 60, 60))
     with pytest.raises(ValueError, match="no TSVs"):
         to_tsv_regions(component)
 
