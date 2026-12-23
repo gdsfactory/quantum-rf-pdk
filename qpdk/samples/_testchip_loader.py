@@ -401,6 +401,7 @@ def _world_port(
     if reference is None:
         raise ValueError(f"Unknown instance {instance_name!r} in route terminal")
     port_name = _resolved_port_name(reference.cell.ports, requested_port_name)
+    # Instance.ports is empty on from_yaml-composed components; transform the cell port.
     local = reference.cell.ports[port_name]
     transform = reference.dtrans
     x, y = local.center
