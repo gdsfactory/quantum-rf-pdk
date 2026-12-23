@@ -1,0 +1,61 @@
+Check Keywords "Warn"
+Header
+  Mesh DB "." "line"
+End
+Simulation
+  Coordinate System = Cartesian 1D
+  Simulation Type = Transient
+  Timestepping Method = BDF
+  BDF Order = 1
+  Timestep Intervals = {{ n_steps }}
+  Timestep Sizes = {{ dt }}
+  Steady State Max Iterations = 1
+  Output Intervals = {{ output_interval }}
+  Max Output Level = 3
+  Post File = "case.vtu"
+End
+Body 1
+  Equation = 1
+  Material = 1
+  Initial Condition = 1
+End
+Material 1
+  Thermal Conductivity = Real {{ params.thermal_conductivity }}
+  Heat Capacity = Real {{ params.heat_capacity_mass }}
+  Density = Real {{ params.density }}
+  Normal Electric Conductivity = Real {{ params.sigma_n }}
+  Superconducting Electric Conductivity = Real {{ params.sigma_s }}
+  Critical Temperature = Real {{ params.critical_temperature }}
+  Transition Width = Real {{ params.transition_width }}
+  Substrate Thermal Conductance = Real {{ params.hvol }}
+  Bath Temperature = Real {{ params.bath_temperature }}
+End
+Initial Condition 1
+  Temperature = Variable Coordinate 1
+    Real {{ matc_keyword }} "{{ seed_expression }}"
+  Potential = Real 0.0
+End
+Equation 1
+  Active Solvers(1) = 1
+End
+Boundary Condition 1
+  Target Boundaries = 1
+  Potential = Real 0.0
+  Temperature = Real {{ params.bath_temperature }}
+End
+Boundary Condition 2
+  Target Boundaries = 2
+  Electric Flux = Real {{ current_density }}
+  Temperature = Real {{ params.bath_temperature }}
+End
+Solver 1
+  Equation = Electrothermal
+  Variable = POT[Temperature:1 Potential:1]
+  Procedure = "SuperconductingThermoElectricSolver" "SuperconductingThermoElectricSolver"
+  Linear System Solver = Direct
+  Linear System Direct Method = UMFPACK
+  Nonlinear System Max Iterations = 200
+  Nonlinear System Convergence Tolerance = 1.0e-8
+  Nonlinear System Relaxation Factor = {{ nonlinear_relaxation }}
+  Exec Solver = Always
+End
