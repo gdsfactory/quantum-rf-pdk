@@ -1169,14 +1169,14 @@ plt.show()
 # $$
 # v_{\text{ns}} = v_0 \frac{\alpha - 2}{\sqrt{\alpha - 1}},
 # \qquad
-# \alpha = \frac{\rho_n I_b^2}{h (T_c - T_b)}
-# = 2 \left(\frac{I_b}{I_{ss}}\right)^2,
+# \alpha = 2 \left(\frac{I_b}{I_{ss,\text{eff}}}\right)^2,
 # $$
 #
-# where $v_0 = \sqrt{A k h}/c$ and $I_{ss}^2 = 2 h (T_c - T_b)/\rho_n$ use
-# per-length heat transfer $h$, heat capacity $c$ and normal resistance $\rho_n$.
-# The plotted Kerman curve uses the linear-law effective current
-# $I_{ss,\text{eff}} \approx 4.14$ µA.
+# where $v_0 = \sqrt{A k h}/c$ and
+# $I_{ss,\text{eff}}^2 = 2 h (T_{c,\text{eff}} - T_b)/\rho_n$ use per-length heat
+# transfer $h$, heat capacity $c$ and normal resistance $\rho_n$. The effective
+# critical temperature $T_{c,\text{eff}} = T_c + 0.69$ K includes the
+# linear-conductivity midpoint shift.
 # %% tags=["hide-input"]
 fig, axes = plt.subplots(2, 2, figsize=(11.0, 8.0), layout="constrained")
 
