@@ -12,6 +12,7 @@ Simulation
   Steady State Max Iterations = 1
   Output Intervals = {{ output_interval }}
   Max Output Level = 3
+  Binary Output = False
   Post File = "case.vtu"
 End
 Body 1
@@ -57,5 +58,6 @@ Solver 1
   Nonlinear System Max Iterations = 200
   Nonlinear System Convergence Tolerance = 1.0e-8
   Nonlinear System Relaxation Factor = {{ nonlinear_relaxation }}
+  Conductivity Interpolation = Resistivity
   Exec Solver = Always
 End

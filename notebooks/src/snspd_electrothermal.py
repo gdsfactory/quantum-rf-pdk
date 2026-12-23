@@ -253,13 +253,20 @@ plt.show()
 # = \sigma(T)|\nabla V|^2 - h_v (T - T_b).
 # $$
 #
-# The normal fraction and effective conductivity are
+# The normal fraction and conductivity are
 #
 # $$
 # f_n(T) = \frac{1}{2}\left[1 + \tanh\left(\frac{T - T_c}{w_T}\right)\right],
 # \qquad
-# \sigma(T) = \sigma_n f_n(T) + \sigma_s [1 - f_n(T)].
+# \sigma(T) = \left[\frac{1 - f_n(T)}{\sigma_s} + \frac{f_n(T)}{\sigma_n}\right]^{-1}.
 # $$
+#
+# The second expression interpolates resistivity linearly, which is equivalent to
+# harmonic conductivity and places the 50 % Joule-heating point at $T_c$ for high
+# conductivity contrast. The solver selects it with `Conductivity Interpolation =
+# Resistivity`. The default linear-conductivity interpolation instead shifts the
+# midpoint by $(w_T/2)\ln(\sigma_s/\sigma_n - 2)$, which is 0.69 K for the
+# parameters here and would move the effective transition well above $T_c$.
 #
 # The smooth fraction replaces the sharp boundary of the moving-front model. Substrate
 # cooling is $h_v (T-T_b)$, with $h_v = g_{\text{sub}} / t$ for a film of thickness
@@ -328,16 +335,6 @@ LATCHING_CURRENT = np.sqrt(
     2.0
     * HEAT_TRANSFER_PER_LENGTH
     * (CRITICAL_TEMPERATURE - BATH_TEMPERATURE)
-    / RESISTANCE_PER_LENGTH
-)
-# A linear conductivity interpolation shifts the 50% Joule point by
-# (w/2) ln(sigma_s/sigma_n - 2) for high contrast.
-MIDPOINT_SHIFT = 0.5 * TRANSITION_WIDTH * np.log(SIGMA_RATIO - 2.0)
-EFFECTIVE_CRITICAL_TEMPERATURE = CRITICAL_TEMPERATURE + MIDPOINT_SHIFT
-EFFECTIVE_LATCHING_CURRENT = np.sqrt(
-    2.0
-    * HEAT_TRANSFER_PER_LENGTH
-    * (EFFECTIVE_CRITICAL_TEMPERATURE - BATH_TEMPERATURE)
     / RESISTANCE_PER_LENGTH
 )
 CHARACTERISTIC_SPEED = (
@@ -440,10 +437,6 @@ print(f"Normal resistance R_n: {NORMAL_RESISTANCE / 1e3:.1f} kOhm")
 print(f"Residual superconducting-branch resistance: {RESIDUAL_RESISTANCE:.1f} Ohm")
 print(f"Volumetric substrate cooling h_v: {HVOL:.3e} W/(m^3 K)")
 print(f"Latching current I_ss: {LATCHING_CURRENT * 1e6:.2f} uA")
-print(
-    f"Linear-sigma midpoint shift: {MIDPOINT_SHIFT:.2f} K; "
-    f"effective retrapping current: {EFFECTIVE_LATCHING_CURRENT * 1e6:.2f} uA"
-)
 print(f"Characteristic front speed v0: {CHARACTERISTIC_SPEED:.1f} m/s")
 print(f"Thermal healing length: {THERMAL_HEALING_LENGTH * 1e6:.2f} um")
 print(f"Cooling time c_v/h_v: {COOLING_TIME * 1e9:.2f} ns")
@@ -651,7 +644,7 @@ def energy_balance(run, params=QPDK_PARAMS):
         fraction = normal_fraction(
             temperature_mid, params.critical_temperature, params.transition_width
         )
-        sigma = params.sigma_n * fraction + params.sigma_s * (1.0 - fraction)
+        sigma = 1.0 / ((1.0 - fraction) / params.sigma_s + fraction / params.sigma_n)
         gradient_v = np.diff(potential) / dx
         power_joule.append(params.cross_section * np.sum(sigma * gradient_v**2 * dx))
         power_substrate.append(
@@ -1023,17 +1016,15 @@ else:
 # %% [markdown]
 # ## Hotspot dynamics: healing and latching
 #
-# Pulses at 4 and 5 µA cool back to the superconducting state within 15 ns, so the
-# excess resistance returns to zero. At 6 µA and above the normal domain expands and
-# the wire latches in this fixed-current model. The analytic steady current is
-# $I_{ss} = 4.0$ µA for a sharp transition. The linear conductivity law shifts the
-# 50% Joule point up by 0.69 K, giving an effective retrapping current of 4.14 µA.
-# This 15 ns sweep with a 0.5 µm seed latches only at 6 µA; the finite seed and finite
-# horizon raise the nucleation threshold above the retrapping current, and the seed
-# scan below shows the dependence. The temperature column gives the
-# maximum over saved outputs, which start 0.1 ns after the initial 22 K peak. The
-# 8 µA case stays well resolved; the mesh and time-step checks below quantify the
-# discretization error.
+# The sweep uses harmonic conductivity (linear resistivity), so the 50 % Joule point
+# sits at $T_c$ and the analytic steady current is $I_{ss} = 4.0$ µA. The 4 and 5 µA
+# pulses cool back to the superconducting state within 15 ns, while 6 µA and above
+# expand and latch. A finite seed must survive diffusion before a normal domain can
+# expand, so the 0.5 µm seed needs a bias above $I_{ss}$ to latch; the seed scan below
+# shows the dependence on seed width. The temperature column gives the maximum over
+# saved outputs, which start 0.1 ns after the initial 22 K peak. The 8 µA case stays
+# well resolved; the mesh and time-step checks below quantify the discretization
+# error.
 # %% tags=["hide-input"]
 t_main = results["t_main_ns"]
 bias_values = results["bias_uA"]
@@ -1169,14 +1160,12 @@ plt.show()
 # $$
 # v_{\text{ns}} = v_0 \frac{\alpha - 2}{\sqrt{\alpha - 1}},
 # \qquad
-# \alpha = 2 \left(\frac{I_b}{I_{ss,\text{eff}}}\right)^2,
+# \alpha = 2 \left(\frac{I_b}{I_{ss}}\right)^2,
 # $$
 #
 # where $v_0 = \sqrt{A k h}/c$ and
-# $I_{ss,\text{eff}}^2 = 2 h (T_{c,\text{eff}} - T_b)/\rho_n$ use per-length heat
-# transfer $h$, heat capacity $c$ and normal resistance $\rho_n$. The effective
-# critical temperature $T_{c,\text{eff}} = T_c + 0.69$ K includes the
-# linear-conductivity midpoint shift.
+# $I_{ss}^2 = 2 h (T_c - T_b)/\rho_n$ use per-length heat transfer $h$, heat
+# capacity $c$ and normal resistance $\rho_n$.
 # %% tags=["hide-input"]
 fig, axes = plt.subplots(2, 2, figsize=(11.0, 8.0), layout="constrained")
 
@@ -1256,14 +1245,14 @@ axis_relax.text(
 
 # (d) Measured front velocity against Kerman et al. (2009).
 axis_velocity = axes[1, 1]
-bias_grid = np.linspace(EFFECTIVE_LATCHING_CURRENT * 1e6, 8.5, 200)
-alpha = 2.0 * (bias_grid * 1e-6 / EFFECTIVE_LATCHING_CURRENT) ** 2
+bias_grid = np.linspace(LATCHING_CURRENT * 1e6, 8.5, 200)
+alpha = 2.0 * (bias_grid * 1e-6 / LATCHING_CURRENT) ** 2
 velocity_model = CHARACTERISTIC_SPEED * (alpha - 2.0) / np.sqrt(alpha - 1.0)
 axis_velocity.plot(
     bias_grid, velocity_model, color="0.35", linewidth=1.3, label="Kerman model"
 )
 axis_velocity.axvline(
-    EFFECTIVE_LATCHING_CURRENT * 1e6, color="0.65", linestyle=":", linewidth=1.0
+    LATCHING_CURRENT * 1e6, color="0.65", linestyle=":", linewidth=1.0
 )
 measured_bias = []
 measured_velocity = []
@@ -1369,7 +1358,7 @@ for index, bias in enumerate(bias_values):
         print(f"I_b = {bias:.0f} uA: too few finite widths for a front-speed fit")
         continue
     measured_velocity.append(np.polyfit(t_main[mask], width_trace[mask], 1)[0] * 0.5)
-    alpha_value = 2.0 * (bias / (EFFECTIVE_LATCHING_CURRENT * 1e6)) ** 2
+    alpha_value = 2.0 * (bias / (LATCHING_CURRENT * 1e6)) ** 2
     model_velocity = (
         CHARACTERISTIC_SPEED * (alpha_value - 2.0) / np.sqrt(alpha_value - 1.0)
     )
@@ -1382,8 +1371,7 @@ for index, bias in enumerate(bias_values):
 # ## Nucleation threshold and seed width
 #
 # The sharp-interface steady current $I_{ss} = 4.0$ µA is where a long normal domain
-# neither grows nor shrinks. With the linear conductivity law the midpoint shift gives
-# $I_{ss,\text{eff}} \approx 4.14$ µA. A finite seed must survive diffusion before that front
+# neither grows nor shrinks. A finite seed must survive diffusion before that front
 # exists, so a tiny hotspot needs a larger current to latch. The scan starts seeds of
 # three widths at 4–7 µA and measures normal-domain width at 15 ns relative to the
 # width after the first 0.05 ns step. Values above one grow; values below one shrink.
@@ -1420,13 +1408,11 @@ for row, seed in enumerate(scan_seeds):
             markeredgewidth=1.3,
         )
 axis.axhline(1.0, color="0.35", linestyle="--", linewidth=0.9)
-axis.axvline(
-    EFFECTIVE_LATCHING_CURRENT * 1e6, color="0.55", linestyle=":", linewidth=1.0
-)
+axis.axvline(LATCHING_CURRENT * 1e6, color="0.55", linestyle=":", linewidth=1.0)
 axis.text(
-    EFFECTIVE_LATCHING_CURRENT * 1e6 + 0.08,
+    LATCHING_CURRENT * 1e6 + 0.08,
     0.25,
-    "$I_{ss,\text{eff}}$",
+    "$I_{ss}$",
     color="0.35",
     fontsize=9,
 )
@@ -1485,7 +1471,7 @@ for row, seed in enumerate(scan_seeds):
 # with a 0.02 ns time step and a 10 ns horizon. A run counts as latched when the
 # normal-domain width does not shrink between the final two saved outputs 2 ns
 # apart. The 0.98 width ratio counts a domain as latched even if its fronts still
-# recede slowly, which biases the threshold low by roughly 1–2 % near the boundary.
+# recede slowly, which introduces a bias of order 1–2 % near the boundary.
 # The bisection bracket is checked on both sides and resolves to better than 0.005 µA.
 # The 150-element mesh and 0.02 ns step have no separate convergence study for this
 # wire.
@@ -1571,29 +1557,23 @@ print(
 # because $\beta_{\text{fit}}$ was fitted to them. It is a calibration check, not
 # independent validation. The independent boundary-model curve with
 # $\beta_{\text{AMM}}$ lies above the measured points. The Elmer transient thresholds
-# are 3.7 %, 7.9 %, 13.8 %, 18.8 % and 42.2 % above the measured values for
-# $T_b = 3$ K to 7 K. Most of this offset comes from the linear conductivity
-# interpolation: the solver uses $\sigma = \sigma_n f_n + \sigma_s(1-f_n)$, which
-# shifts the 50 % Joule-heating point by $(w_T/2)\ln(\sigma_s/\sigma_n - 2) = 0.69$ K
-# above $T_c$ for $\sigma_s/\sigma_n = 1000$ and $w_T = 0.2$ K. Replacing $T_c$ by
-# the shifted value in the linearized threshold increases the analytic
-# $\beta_{\text{fit}}$ curve to 3.94, 3.90, 3.78, 3.51 and 2.95 µA, within about
-# 1.2 % of the Elmer thresholds on this 150-element mesh. This comparison tests the hotspot energy balance and the
-# transition law of the solver rather than the QPDK NbTiN device, whose geometry and
-# sheet resistance differ from sample `SPF054_DC`.
+# use harmonic conductivity (linear resistivity), which puts the 50 % Joule point at
+# $T_c$ and makes the solver reproduce the sharp-interface $\beta_{\text{fit}}$
+# curve. The Elmer thresholds lie within 2.6 % of the analytic curve and within
+# 3.4 % of the measured values over 3–7 K. This comparison tests the hotspot energy
+# balance and the transition law of the solver rather than the QPDK NbTiN device,
+# whose geometry and sheet resistance differ from sample `SPF054_DC`.
 
 # %% [markdown]
 # ## Limits and connection to the readout circuit
 #
-# The analytic sharp-interface current is $I_{ss} = 4.0$ µA. For the linear
-# conductivity law the 50% midpoint shift of 0.69 K raises the effective retrapping
-# current to $I_{ss,\text{eff}} \approx 4.14$ µA. The growth threshold of a finite
-# seed lies above it and depends on the seed width, as the scan above shows. We did not
-# run a separate sensitivity study of $w_T$ or $\sigma_s$, so absolute threshold
-# currents should be read as model dependent. What the model reproduces is the
-# mechanism: a local heat pulse can heal or expand depending on the bias, and the
-# growing normal domain follows the Kerman moving-front speed to within about 4 %
-# when the effective current is used.
+# The analytic sharp-interface current is $I_{ss} = 4.0$ µA. The growth threshold
+# of a finite seed lies above it and depends on the seed width, as the scan above
+# shows. We did not run a separate sensitivity study of $w_T$ or $\sigma_s$, so
+# absolute threshold currents should be read as model dependent. What the model
+# reproduces is the mechanism: a local heat pulse can heal or expand depending on
+# the bias, and the growing normal domain follows the Kerman moving-front speed to
+# within about 1.5 %.
 #
 # A real SNSPD is read out through a bias tee and a load resistance $R_L$ (often
 # 50 Ω). When the hotspot resistance becomes comparable to $R_L$, the load diverts
