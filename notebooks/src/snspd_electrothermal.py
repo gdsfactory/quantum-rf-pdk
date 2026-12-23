@@ -1567,6 +1567,28 @@ print(
 # whose geometry and sheet resistance differ from sample `SPF054_DC`.
 
 # %% [markdown]
+# ## Native quartic radiation
+#
+# The solver can also apply quartic phonon radiation directly with
+# `Substrate Radiation Coefficient` set to $\beta_v = \beta/t$. For a sharp
+# transition with areal cooling $\beta(T^4 - T_b^4)$, the stationary front obeys
+# the equal-area condition
+#
+# $$
+# \frac{I^2 R_\square}{w}(T_M-T_c)
+# = \beta w \int_{T_b}^{T_M} (T^4-T_b^4)\,dT .
+# $$
+#
+# Minimizing over the core temperature $T_M> T_c$ gives
+# $4T_M^5-5T_cT_M^4+5T_b^4T_c-4T_b^5=0$ and
+# $I_q^2=\beta w^2 [\int_{T_b}^{T_M}(T^4-T_b^4)\,dT]/[R_\square(T_M-T_c)]$.
+# For `SPF054_DC` with $\beta=109$ W m$^{-2}$ K$^{-4}$, this gives 5.71, 5.50,
+# 5.10, 4.38 and 3.03 µA at 3–7 K. These values are higher than the DSM fit in
+# Eq. (2) of Dane et al., which balances the core Joule power without the
+# normal-domain conduction term. The comparison above therefore uses the
+# linearized conductance that matches Eq. (2).
+
+# %% [markdown]
 # ## Limits and connection to the readout circuit
 #
 # The analytic sharp-interface current is $I_{ss} = 4.0$ µA. The growth threshold
