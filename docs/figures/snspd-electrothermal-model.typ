@@ -1,6 +1,6 @@
 #import "@preview/cetz:0.4.2"
 #import "style.typ": (
-  blue, body-font, dark-blue, heading-font, ink, light-blue, muted, paper,
+  blue, body-font, dark-blue, heading-font, ink, light-blue, muted,
 )
 
 #set page(width: 158mm, height: 64mm, margin: 3mm, fill: white)
