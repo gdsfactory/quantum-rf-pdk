@@ -10,6 +10,7 @@ hfss_driven_capacitor
 comsol_cpw_resonator
 comsol_qubit_capacitance
 elmer_capacitance_interdigital
+snspd_electrothermal
 matlab_integration
 josephsoncircuits_twpa
 vacask_lumped_parametric_amplifier

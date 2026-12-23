@@ -279,6 +279,19 @@ models miss
         :bdg-primary:`gplugins[elmer] from Git`
         :bdg-success:`open source`
 
+    .. grid-item-card:: Elmer SNSPD electrothermal
+        :link: notebooks/snspd_electrothermal
+        :link-type: doc
+        :class-card: notebook-card
+
+        Hotspot healing, latching, and voltage pulses in a QPDK nanowire meander,
+        with coupled heat and current transport.
+
+        +++
+
+        :bdg-secondary-line:`Elmer` :bdg-secondary-line:`meshio` :bdg-primary:`models`
+        :bdg-success:`open source`
+
     .. grid-item-card:: COMSOL CPW resonator
         :link: notebooks/comsol_cpw_resonator
         :link-type: doc
@@ -815,6 +828,10 @@ Every notebook at a glance; the **Extras** column links back to :ref:`notebook-e
       - FEM electromagnetics
       - Elmer, meshwell
       - ``models`` (+ ``gplugins[elmer]`` from Git until release)
+    - - :doc:`notebooks/snspd_electrothermal`
+      - FEM electromagnetics
+      - Elmer, meshio
+      - ``models`` (+ external Elmer)
     - - :doc:`notebooks/comsol_cpw_resonator`
       - FEM electromagnetics
       - COMSOL, MPh

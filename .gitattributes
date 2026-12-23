@@ -9,3 +9,4 @@ notebooks/data/jax_backend_comparison/*.parquet filter=lfs diff=lfs merge=lfs -t
 qpdk/simulation/vacask_models/*.va text eol=lf
 *.sim linguist-language=Text
 tests/data/vacask/*.raw filter=lfs diff=lfs merge=lfs -text
+notebooks/data/snspd_electrothermal/*.npz filter=lfs diff=lfs merge=lfs -text
