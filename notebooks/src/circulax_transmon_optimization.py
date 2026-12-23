@@ -118,11 +118,7 @@ from qpdk.cells.transmon import double_pad_transmon
 from qpdk.models.constants import Φ_0, e, h
 
 jax.config.update("jax_enable_x64", True)
-if hasattr(gf, "open_store"):
-    # Pin the store before building cells so referenced child cells land in it too.
-    gf.open_store(gf.store_path())
-else:
-    PDK.activate()
+PDK.activate()
 
 # %% [markdown]
 # ## Part 1 — Josephson Junction Harmonic-Balance Optimization

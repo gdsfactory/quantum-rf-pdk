@@ -168,11 +168,6 @@ models = {
 sax_model_names = set(catalog) & set(models)
 
 
-def _open_store() -> None:
-    """Open the gdsfactory 10 project store so cell declarations are visible."""
-    gf.open_store(gf.store_path())
-
-
 def _native_model_declarations() -> list[object]:
     """Return gdsfactory 10 native ``@gf.model`` declarations."""
     return list(gf.models())
@@ -314,7 +309,6 @@ def _model_symbols() -> dict[str, list[str]]:
     Returns:
         Model name to sorted symbol paths, relative to the docs source directory.
     """
-    _open_store()
     shutil.rmtree(symbol_dir, ignore_errors=True)
     symbol_dir.mkdir(parents=True)
     symbols: defaultdict[str, set[str]] = defaultdict(set)

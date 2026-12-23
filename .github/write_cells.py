@@ -148,11 +148,6 @@ def _factory_module(factory) -> str:
     return getattr(wrapped, "__module__", "")
 
 
-def _open_store() -> None:
-    """Open the project store before building cells."""
-    gf.open_store(gf.store_path())
-
-
 cells: dict[str, object] = {}
 for qualified_name in sorted(qpdk.PDK.cells):
     factory = qpdk.PDK.cells[qualified_name]
@@ -507,7 +502,6 @@ def get_kwargs(sig: inspect.Signature) -> str:
     ])
 
 
-_open_store()
 _setup_kwasm_viewer()
 
 # Generate cells.rst

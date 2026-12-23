@@ -7,7 +7,12 @@ import pkgutil
 from functools import lru_cache, partial
 from importlib.metadata import PackageNotFoundError, version as _distribution_version
 
+import gdsfactory as gf
 from gdsfactory.typings import ComponentFactory
+
+# gdsfactory 10 keeps cells in a project store; open it before importing QPDK
+# modules so cells defined in scripts and notebooks share the QPDK library store.
+gf.open_store(gf.store_path())
 
 __version__ = "0.4.4"
 with contextlib.suppress(PackageNotFoundError):

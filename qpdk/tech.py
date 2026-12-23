@@ -1928,7 +1928,8 @@ class QPdkTechnology(Technology):
         return _Declarations("xsection")
 
     def activate(self) -> None:
-        """Compatibility no-op; gdsfactory 10 resolves names in the build context."""
+        """Open the project store so script and notebook cells share it."""
+        gf.open_store(gf.store_path())
 
     @staticmethod
     def get_cross_section(cross_section: CrossSectionSpec) -> gf.CrossSection:

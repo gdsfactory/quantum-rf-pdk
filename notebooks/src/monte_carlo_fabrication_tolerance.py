@@ -89,11 +89,7 @@ from qpdk.models.cpw import cpw_parameters
 from qpdk.samples.resonator_test_chip_yaml import resonator_test_chip_yaml
 from qpdk.tech import coplanar_waveguide
 
-if hasattr(gf, "open_store"):
-    # Pin the project store before building so referenced child cells land in it too.
-    gf.open_store(gf.store_path())
-else:
-    PDK.activate()
+PDK.activate()
 
 
 def ray_get_with_progress(

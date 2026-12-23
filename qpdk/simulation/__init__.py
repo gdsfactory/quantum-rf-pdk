@@ -5,7 +5,8 @@ positive metal geometry for a field solver. This package also holds
 QPDK-specific inputs for :mod:`gplugins.comsol`.
 
 **Ansys AEDT (HFSS, Q3D Extractor, Q2D):** use :mod:`gplugins.ansys` directly.
-Activate QPDK first (``qpdk.PDK.activate()``); importing :mod:`qpdk` does not.
+Importing :mod:`qpdk` opens the project store; ``qpdk.PDK.activate()`` remains an
+idempotent compatibility call.
 Pass ``layer_stack=qpdk.tech.LAYER_STACK`` explicitly. The PDK default is a
 mask preview with an implicit ground plane, not a simulation stack. Also pass
 ``material_properties=qpdk.tech.material_properties`` to use QPDK's material
