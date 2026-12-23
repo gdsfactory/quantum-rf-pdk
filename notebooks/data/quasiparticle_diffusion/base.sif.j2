@@ -1,0 +1,61 @@
+Check Keywords "Warn"
+Header
+  Mesh DB "." "pad"
+End
+Simulation
+  Coordinate System = Cartesian 2D
+  Simulation Type = Transient
+  Timestepping Method = BDF
+  BDF Order = 1
+  Timestep Intervals = {{ n_steps }}
+  Timestep Sizes = {{ dt }}
+  Steady State Max Iterations = 1
+  Output Intervals = {{ output_interval }}
+  Max Output Level = 3
+  Binary Output = False
+  Post File = "case.vtu"
+End
+Body 1
+  Equation = 1
+  Material = 1
+  Initial Condition = 1
+End
+Material 1
+  Quasiparticle Diffusion Coefficient = Real {{ diffusion }}
+{% if lifetime %}
+  Quasiparticle Lifetime = Real {{ lifetime }}
+{% endif %}
+{% if recombination %}
+  Quasiparticle Recombination Coefficient = Real {{ recombination }}
+{% endif %}
+End
+Initial Condition 1
+{% if gaussian %}
+  Quasiparticle Density = Variable Coordinate 1, Coordinate 2
+    Real {{ matc_keyword }} "{{ initial_expression }}"
+{% else %}
+  Quasiparticle Density = Real {{ initial_density }}
+{% endif %}
+End
+Equation 1
+  Active Solvers(1) = 1
+End
+Boundary Condition 1
+  Target Boundaries = 1
+{% if kappa %}
+  Quasiparticle Transfer Coefficient = Real {{ kappa }}
+{% else %}
+  Quasiparticle Flux = Real 0.0
+{% endif %}
+End
+Solver 1
+  Equation = Quasiparticle
+  Variable = Quasiparticle Density
+  Procedure = "QuasiparticleDiffusion" "QuasiparticleDiffusionSolver"
+  Linear System Solver = Direct
+  Linear System Direct Method = UMFPACK
+  Nonlinear System Max Iterations = {{ nonlinear_iterations }}
+  Nonlinear System Convergence Tolerance = {{ nonlinear_tolerance }}
+  Nonlinear System Relaxation Factor = {{ nonlinear_relaxation }}
+  Exec Solver = Always
+End

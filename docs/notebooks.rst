@@ -279,6 +279,19 @@ models miss
         :bdg-primary:`gplugins[elmer] from Git`
         :bdg-success:`open source`
 
+    .. grid-item-card:: Elmer quasiparticle diffusion
+        :link: notebooks/quasiparticle_diffusion
+        :link-type: doc
+        :class-card: notebook-card
+
+        Quasiparticle diffusion, recombination, and surface trapping in a QPDK
+        transmon capacitor pad.
+
+        +++
+
+        :bdg-secondary-line:`Elmer` :bdg-secondary-line:`meshio` :bdg-secondary-line:`SciPy`
+        :bdg-primary:`models` :bdg-success:`open source`
+
     .. grid-item-card:: COMSOL CPW resonator
         :link: notebooks/comsol_cpw_resonator
         :link-type: doc
@@ -828,6 +841,10 @@ Every notebook at a glance; the **Extras** column links back to :ref:`notebook-e
       - FEM electromagnetics
       - Elmer, meshwell
       - ``models`` (+ ``gplugins[elmer]`` from Git until release)
+    - - :doc:`notebooks/quasiparticle_diffusion`
+      - FEM quasiparticle transport
+      - Elmer, meshio
+      - ``models`` (+ external Elmer)
     - - :doc:`notebooks/comsol_cpw_resonator`
       - FEM electromagnetics
       - COMSOL, MPh
