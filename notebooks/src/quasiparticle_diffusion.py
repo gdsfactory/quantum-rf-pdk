@@ -55,8 +55,43 @@
 # illustrative aluminium values rather than calibrated QPDK process data.
 
 # %% [markdown]
+# :::{admonition} Required extras
+# :class: tip
+#
+# Install ``qpdk[models]``, [meshio](https://github.com/nschloe/meshio), Jinja2 and SciPy:
+#
+# ```bash
+# uv add "qpdk[models]" meshio "jinja2>=3.1" scipy
+# # or with pip:
+# pip install "qpdk[models]" meshio "jinja2>=3.1" scipy
+# ```
+#
+# Elmer is external. The ``QuasiparticleDiffusion`` solver is not in a released
+# Elmer build yet. Build the ``superconducting-quasiparticle`` branch and point
+# ``ELMER_HOME``, ``ELMER_LIB`` and ``PATH`` at the installation, or leave
+# ``QPDK_RUN_QPDIFF_SOLVE`` unset to use the stored results.
+# :::
+#
 # ## Setup and parameters
 # %% tags=["hide-input", "hide-output"]
+import sys
+
+if "google.colab" in sys.modules:
+    import subprocess
+
+    subprocess.check_call([
+        sys.executable,
+        "-m",
+        "pip",
+        "install",
+        "-q",
+        "qpdk[models] @ git+https://github.com/gdsfactory/quantum-rf-pdk.git",
+        "meshio>=5.3",
+        "jinja2>=3.1",
+        "scipy",
+    ])
+
+# %%
 import os
 import shutil
 import subprocess
@@ -345,9 +380,13 @@ def run_case(
             ),
             encoding="utf-8",
         )
+        env = os.environ.copy()
+        env["OMP_NUM_THREADS"] = "1"
+        env["OPENBLAS_NUM_THREADS"] = "1"
         completed = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true]
             [elmer, "case.sif"],
             cwd=root,
+            env=env,
             capture_output=True,
             text=True,
             check=False,
