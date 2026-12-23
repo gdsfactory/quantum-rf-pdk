@@ -6,6 +6,10 @@
 #       format_name: percent
 #       format_version: '1.3'
 #       jupytext_version: 1.17.3
+#   kernelspec:
+#     display_name: Python 3 (ipykernel)
+#     language: python
+#     name: python3
 # ---
 
 # %% [raw] tags=["remove-cell"]
@@ -54,10 +58,12 @@
 # pip install "qpdk[models]" meshio "jinja2>=3.1"
 # ```
 #
-# Elmer is external. To rerun the solves, install ElmerFEM with the
-# `SuperconductingThermoElectricSolver` module and put `ElmerSolver` on your `PATH`.
-# See the [Elmer FEM website](https://www.elmerfem.org/) for binaries and build
-# instructions.
+# Elmer is external. `SuperconductingThermoElectricSolver` is added in
+# [ElmerCSC/elmerfem#1066](https://github.com/ElmerCSC/elmerfem/pull/1066) and is not
+# in a released build yet. Build branch `research/superconducting-electrothermal-final`
+# at commit `dd0535c5` with the usual Elmer CMake instructions. Then install it, or
+# point `ELMER_HOME` at `build/fem/src` and `ELMER_LIB` at `build/fem/src/modules`,
+# and put `ElmerSolver` on your `PATH`.
 # ::::
 #
 # ```{warning}
@@ -105,9 +111,9 @@ import numpy as np
 from jinja2 import Template
 from matplotlib import font_manager
 
-import qpdk.colormaps  # ruff: ignore[unused-import] - registers the style colormap
 from qpdk import PDK
 from qpdk.cells.snspd import snspd
+from qpdk.colormaps import QPDK
 from qpdk.config import PATH
 from qpdk.tech import LAYER, get_layer_stack
 
@@ -126,6 +132,7 @@ for style_source in (REPO_ROOT / "docs" / "qpdk.mplstyle", "qpdk"):
         break
     except OSError:
         continue
+plt.rcParams["image.cmap"] = QPDK.name
 
 for font_path in (REPO_ROOT / "build" / "docs-fonts").glob("*"):
     if font_path.suffix.lower() in {".otf", ".ttf"}:
@@ -151,7 +158,8 @@ SIF_TEMPLATE_PATH = SNSPD_DATA / "base.sif.j2"
 # straight runs; the drawn polygon area of 34.97 µm² gives a 174.9 µm centreline
 # length, or about 874 squares with the rounded hairpins. The model below treats the
 # meander as a straight wire of the same cross-section and length and ignores the
-# turns.
+# turns. The resistance calculation uses the 874-square centreline length, which
+# counts each bend at full width.
 # %% tags=["hide-input"]
 WIRE_WIDTH_UM = 0.2
 WIRE_PITCH_UM = 0.6
@@ -189,7 +197,7 @@ print(f"Centreline length: {wire_length_um:.1f} um ({wire_squares:.1f} squares)"
 print(f"NbTiN film thickness: {film_thickness_um * 1e3:.0f} nm")
 
 metal_color = plt.rcParams["axes.prop_cycle"].by_key()["color"][0]
-fig, (ax_full, ax_zoom) = plt.subplots(1, 2, figsize=(10.0, 4.2), layout="constrained")
+_, (ax_full, ax_zoom) = plt.subplots(1, 2, figsize=(10.0, 4.2), layout="constrained")
 
 for axis in (ax_full, ax_zoom):
     axis.fill(vertices[:, 0], vertices[:, 1], facecolor=metal_color, edgecolor="none")
@@ -465,7 +473,15 @@ def write_line_mesh(directory, x):
         handle.write(f"1 1 1 0 101 1\n2 2 {n_elements} 0 101 {n_nodes}\n")
 
 
-def make_sif(current, n_steps, dt, output_interval, seed_width, params=QPDK_PARAMS):
+def make_sif(
+    current,
+    n_steps,
+    dt,
+    output_interval,
+    seed_width,
+    params=QPDK_PARAMS,
+    nonlinear_relaxation=1.0,
+):
     """Return the Elmer input file for a transient electrothermal solve."""
     current_density = current / params.cross_section
     seed_expression = (
@@ -481,6 +497,7 @@ def make_sif(current, n_steps, dt, output_interval, seed_width, params=QPDK_PARA
         current_density=current_density,
         seed_expression=seed_expression,
         matc_keyword="MATC",  # codespell:ignore
+        nonlinear_relaxation=nonlinear_relaxation,
     )
 
 
@@ -493,6 +510,7 @@ def run_transient(
     n_elements=2000,
     seed_width=None,
     params=QPDK_PARAMS,
+    nonlinear_relaxation=1.0,
 ) -> dict[str, np.ndarray]:
     """Run one Elmer transient and return its sampled fields."""
     if seed_width is None:
@@ -517,7 +535,15 @@ def run_transient(
         x = graded_mesh(params.length, n_elements)
         write_line_mesh(root / "line", x)
         (root / "case.sif").write_text(
-            make_sif(current, n_steps, dt, output_interval, seed_width, params=params),
+            make_sif(
+                current,
+                n_steps,
+                dt,
+                output_interval,
+                seed_width,
+                params=params,
+                nonlinear_relaxation=nonlinear_relaxation,
+            ),
             encoding="utf-8",
         )
         completed = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true]
@@ -635,7 +661,8 @@ def energy_balance(run, params=QPDK_PARAMS):
     power_ends = np.asarray(power_ends)
     thermal_energy = np.asarray(thermal_energy)
     d_energy_dt = np.gradient(thermal_energy, run["t"])
-    mask = (run["t"] >= 1e-9) & (run["t"] <= 11e-9)
+    t_end = run["t"][-1]
+    mask = (run["t"] >= 1e-9) & (run["t"] <= t_end - 1e-9)
     residual = (
         np.max(
             np.abs(
@@ -677,12 +704,17 @@ def linearized_substrate_conductance(
 def dane_wire_params(
     bath_temperature: float, beta: float, *, transition_width: float = 0.2
 ) -> WireParams:
-    """Return the parameters of the SPF054_DC nanowire at one bath temperature."""
+    """Return the parameters of the SPF054_DC nanowire at one bath temperature.
+
+    The initial heat pulse spans the whole wire so the retrapping threshold is
+    measured from a fully normal state rather than a finite critical nucleus.
+    """
     critical_temperature = 7.7
+    length = 6e-6
     return WireParams(
         width=200e-9,
         thickness=5e-9,
-        length=6e-6,
+        length=length,
         sheet_resistance=1108.0,
         critical_temperature=critical_temperature,
         bath_temperature=bath_temperature,
@@ -693,7 +725,7 @@ def dane_wire_params(
             beta, critical_temperature, bath_temperature
         ),
         seed_amplitude=20.0,
-        seed_width=0.5e-6,
+        seed_width=2.0 * length,
     )
 
 
@@ -726,6 +758,7 @@ def dane_latched(
         output_interval=max(1, round(output_interval / dt)),
         n_elements=n_elements,
         params=params,
+        nonlinear_relaxation=0.5,
     )
     widths = np.array([
         tc_width(run["x"], temperature, params.critical_temperature)
@@ -977,7 +1010,10 @@ else:
 #
 # Pulses at 4 and 5 µA cool back to the superconducting state within 15 ns, so the
 # excess resistance returns to zero. At 6 µA and above the normal domain expands and
-# the wire latches in this fixed-current model. The temperature column gives the
+# the wire latches in this fixed-current model. The analytic steady current is
+# $I_{ss} = 4.0$ µA, while this 15 ns sweep with a 0.5 µm seed latches only at 6 µA.
+# The finite seed and finite horizon raise this nucleation threshold above $I_{ss}$,
+# and the seed scan below shows the dependence. The temperature column gives the
 # maximum over saved outputs, which start 0.1 ns after the initial 22 K peak. The
 # 8 µA case stays well resolved; the mesh and time-step checks below quantify the
 # discretization error.
@@ -1092,7 +1128,7 @@ plt.show()
 # heating sustains the normal domain and its two fronts move outward. The resistance
 # panel shows the detector signal: the sub-threshold pulses reach about 2 kΩ and then
 # fall back to zero, while the latching cases climb towards 10–20 kΩ. The resistance
-# values agree with the sheet-resistance estimate $R_{\mathrm{hs}} \approx R_\square
+# values agree with the sheet-resistance estimate $R_{\text{hs}} \approx R_\square
 # \times (\text{normal width}/w)$ to a few percent in the growing cases (median 1.2–3.4 %).
 #
 # The dashed cyan contour in the latching heat map is the $T = T_c$ isotherm. The heat pulse
@@ -1253,10 +1289,13 @@ plt.show()
 # ## Numerical checks
 #
 # The mesh ladder refines the whole graded mesh without changing its grading, and
-# the time-step ladder uses 0.1 and 0.05 ns. The energy residual is the largest
-# interior mismatch between $dE/dt$ and the integrated Joule, substrate and boundary
-# terms, divided by peak Joule power. The cooling fit uses 10–30 ns, and front
-# speeds use 11–14.6 ns of each growing run after the initial profile settles.
+# the time-step ladder uses 0.1 and 0.05 ns. The 0.7% time-step difference implies
+# a first-order Richardson error of about 1.4% at 0.1 ns. The energy residual is the
+# largest interior mismatch between $dE/dt$ and the integrated Joule, substrate and
+# boundary terms, divided by peak Joule power. The cooling fit uses 10–30 ns, and
+# front speeds use 11–14.6 ns of each growing run after the initial profile settles.
+# The Dane threshold bisection uses 150 elements and a 0.02 ns step; no separate
+# mesh convergence check was run for that wire.
 # %% tags=["hide-input"]
 print(f"{'mesh nodes':>10} {'width (nm)':>12} {'V_excess (mV)':>15}")
 for index, nodes in enumerate(results["mesh_nodes"]):
@@ -1405,24 +1444,27 @@ for row, seed in enumerate(scan_seeds):
 # on several substrates. Sample `SPF054_DC` is a 6 µm × 200 nm × 5 nm NbN wire with
 # $R_\square = 1108\,\Omega$ at 12 K, $T_c = 7.7$ K and fitted phonon-cooling
 # coefficient $\beta = 109$ W m⁻² K⁻⁴. Table S6 also gives an independent
-# boundary-model estimate, $\beta_{\text{AMM}} = 163$ W m⁻² K⁻⁴.
+# boundary-model estimate, $\beta_{\text{AMM}} = 163$ W m⁻² K⁻⁴. Dane et al. fitted
+# $\beta_{\text{fit}}$ to these five measured points with the same linearized
+# threshold formula, so the solid $\beta_{\text{fit}}$ curve is a calibration check
+# rather than independent validation; the $\beta_{\text{AMM}}$ curve is the
+# independent estimate.
 #
 # Dane et al. use phonon blackbody cooling $\beta (T^4 - T_b^4)$; this solver uses
 # linear cooling $h_v (T-T_b)$. At each bath temperature we set
 # $g_{\text{sub}} = \frac{1}{2}\beta (T_c + T_b)(T_c^2 + T_b^2)$ so that the
 # linear threshold $I_{ss}^2 = 2 g_{\text{sub}} w^2 (T_c - T_b) / R_\square$
 # equals $\beta w^2 (T_c^4 - T_b^4) / R_\square$. Measured markers are digitized
-# from Supplementary Fig. S3 with estimated uncertainty 0.05 µA. The solid curves
-# are the linearized analytic thresholds. Filled markers are Elmer transient
-# thresholds for $\beta_{\text{fit}}$ with the assumed scalar properties
-# ($k = 0.5$ W/(m K), $c_v = 5.0 \times 10^3$ J/(m³ K), density 6000 kg/m³,
-# $\sigma_s/\sigma_n = 1000$), a 0.2 K transition width and a 0.5 µm Gaussian seed.
-# Each threshold is found by bisection on a 150-element mesh with a 0.02 ns time
-# step and a 10 ns horizon. A run counts as latched when the normal-domain width
-# does not shrink between the final two saved outputs 2 ns apart. The bisection
-# bracket is checked on both sides and resolves to better than 0.005 µA. The finite
-# seed, finite wire length and smooth transition width raise the Elmer threshold
-# above the sharp-interface analytic value, especially near $T_c$.
+# from Supplementary Fig. S3 with estimated uncertainty 0.05 µA. Filled markers are
+# Elmer transient thresholds for $\beta_{\text{fit}}$ with the assumed scalar
+# properties ($k = 0.5$ W/(m K), $c_v = 5.0 \times 10^3$ J/(m³ K), density
+# 6000 kg/m³, $\sigma_s/\sigma_n = 1000$), a 0.2 K transition width and a fully
+# normal initial wire. Each threshold is found by bisection on a 150-element mesh
+# with a 0.02 ns time step and a 10 ns horizon. A run counts as latched when the
+# normal-domain width does not shrink between the final two saved outputs 2 ns
+# apart. The bisection bracket is checked on both sides and resolves to better than
+# 0.005 µA. The 150-element mesh and 0.02 ns step have no separate convergence
+# study for this wire.
 # %% tags=["hide-input"]
 dane_Tb = results["dane_Tb_K"]
 dane_measured = results["dane_measured_ihs_uA"]
@@ -1471,7 +1513,7 @@ axis.errorbar(
     markersize=6,
     capsize=3,
     color=colors[0],
-    label=r"Elmer, $\beta_{\mathrm{fit}}$",
+    label=r"Elmer, $\beta_{\text{fit}}$",
 )
 axis.set_title("Hotspot current of NbN sample SPF054_DC")
 axis.set_xlabel("bath temperature (K)")
@@ -1501,16 +1543,20 @@ print(
 )
 
 # %% [markdown]
-# The linearized curve with the fitted phonon parameter $\beta_{\mathrm{fit}}$
-# follows the measured hotspot current to within 3 % over the full bath-temperature
-# range. The Elmer transient thresholds lie above both the measurement and the
-# analytic curve, from 5.7 % at 3 K to 42 % at 7 K. The offset grows as $T_c-T_b$
-# becomes small, where the 0.2 K transition width and finite 0.5 µm seed are no
-# longer small corrections to the sharp-interface threshold. The zero-free-parameter
-# boundary-model value $\beta_{\mathrm{AMM}}$ lies about 22 % above the fitted curve
-# and above the measurements, as expected from the table in Dane et al. This
-# comparison tests the hotspot energy balance of the solver rather than the QPDK
-# device, whose NbTiN geometry and sheet resistance differ from sample `SPF054_DC`.
+# The fitted $\beta_{\text{fit}}$ curve reproduces the measurements by construction,
+# because $\beta_{\text{fit}}$ was fitted to them. It is a calibration check, not
+# independent validation. The independent boundary-model curve with
+# $\beta_{\text{AMM}}$ lies above the measured points. The Elmer transient thresholds
+# are 3.7 %, 7.9 %, 13.8 %, 18.8 % and 42.2 % above the measured values for
+# $T_b = 3$ K to 7 K. Most of this offset comes from the linear conductivity
+# interpolation: the solver uses $\sigma = \sigma_n f_n + \sigma_s(1-f_n)$, which
+# shifts the 50 % Joule-heating point by $(w_T/2)\ln(\sigma_s/\sigma_n - 2) = 0.69$ K
+# above $T_c$ for $\sigma_s/\sigma_n = 1000$ and $w_T = 0.2$ K. Replacing $T_c$ by
+# the shifted value in the linearized threshold increases the analytic
+# $\beta_{\text{fit}}$ curve to 3.94, 3.90, 3.78, 3.51 and 2.95 µA, close to the
+# Elmer thresholds. This comparison tests the hotspot energy balance and the
+# transition law of the solver rather than the QPDK NbTiN device, whose geometry and
+# sheet resistance differ from sample `SPF054_DC`.
 
 # %% [markdown]
 # ## Limits and connection to the readout circuit
