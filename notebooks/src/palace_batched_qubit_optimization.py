@@ -97,11 +97,11 @@ if "ipykernel" not in sys.modules:
     matplotlib.use("Agg")
 
 import gdsfactory as gf
-import klayout.db as kdb
 import matplotlib.pyplot as plt
 import numpy as np
 import optuna
 import pandas as pd
+from gdsfactory._gdsf import kernel
 from matplotlib import font_manager
 
 import qpdk.colormaps  # ruff: ignore[unused-import] - registers the style colormap
@@ -281,19 +281,27 @@ def transmon_sim_layout(
     return c
 
 
-def _layer_region(component: gf.Component, layer: tuple[int, int]) -> kdb.Region:
-    """Return a flattened layer's geometry as a merged KLayout region."""
+def _layer_region(component: gf.Component, layer: tuple[int, int]) -> kernel.Region:
+    """Return a flattened layer's geometry as a merged kernel region."""
     dbu = float(component.kcl.dbu)
-    region = kdb.Region()
+    region = kernel.Region()
     polygons = component.get_polygons(by="tuple", layers=[layer]).get(layer, [])
     for polygon in polygons:
-        points = [
-            kdb.Point(round(float(x) / dbu), round(float(y) / dbu)) for x, y in polygon
-        ]
+        points = [(round(float(x) / dbu), round(float(y) / dbu)) for x, y in polygon]
         if len(points) > 1 and points[0] == points[-1]:
             points.pop()
-        region.insert(kdb.Polygon(points))
+        region.insert(kernel.Polygon(points))
     return region.merged()
+
+
+def _box_region(
+    x0: float, y0: float, x1: float, y1: float, dbu: float
+) -> kernel.Region:
+    """Return a box region from micrometre bounds."""
+    px0, py0, px1, py1 = (round(value / dbu) for value in (x0, y0, x1, y1))
+    return kernel.Region([
+        kernel.Polygon([(px0, py0), (px1, py0), (px1, py1), (px0, py1)])
+    ])
 
 
 def build_simulation(
@@ -355,8 +363,12 @@ def build_simulation(
     regions.add_port(name=updated_junction.name, port=updated_junction)
     port_length = regions.ports["right_pad_inner"].x - regions.ports["left_pad_inner"].x
     metal = _layer_region(regions, FEM_LAYERS["SUPERCONDUCTOR"])
-    junction_sheet = kdb.Region(
-        kdb.DBox(-port_length / 2, -1.0, port_length / 2, 1.0).to_itype(regions.kcl.dbu)
+    junction_sheet = _box_region(
+        -port_length / 2,
+        -1.0,
+        port_length / 2,
+        1.0,
+        regions.kcl.dbu,
     )
     assert (junction_sheet & metal).is_empty(), "junction sheet overlaps pad metal"
     assert len(metal.interacting(junction_sheet.sized(1))) == 2, (

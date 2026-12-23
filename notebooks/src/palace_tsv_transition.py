@@ -97,10 +97,10 @@ from pathlib import Path
 from typing import Any, Literal
 
 import gdsfactory as gf
-import klayout.db as kdb
 import matplotlib.pyplot as plt
 import matplotlib_inline
 import numpy as np
+from gdsfactory._gdsf import kernel
 from matplotlib import font_manager
 from scipy.optimize import brentq
 
@@ -285,22 +285,20 @@ layout_c.plot()
 regions = to_tsv_regions(layout_c)
 
 
-def _layer_region(component: gf.Component, layer: tuple[int, int]) -> kdb.Region:
-    """Return a flattened layer's geometry as a merged KLayout region."""
+def _layer_region(component: gf.Component, layer: tuple[int, int]) -> kernel.Region:
+    """Return a flattened layer's geometry as a merged kernel region."""
     dbu = float(component.kcl.dbu)
-    region = kdb.Region()
+    region = kernel.Region()
     polygons = component.get_polygons(by="tuple", layers=[layer]).get(layer, [])
     for polygon in polygons:
-        points = [
-            kdb.Point(round(float(x) / dbu), round(float(y) / dbu)) for x, y in polygon
-        ]
+        points = [(round(float(x) / dbu), round(float(y) / dbu)) for x, y in polygon]
         if len(points) > 1 and points[0] == points[-1]:
             points.pop()
-        region.insert(kdb.Polygon(points))
+        region.insert(kernel.Polygon(points))
     return region.merged()
 
 
-def region(name: str) -> kdb.Region:
+def region(name: str) -> kernel.Region:
     """Return the merged region of one TSV FEM layer."""
     return _layer_region(regions, TSV_FEM_LAYERS[name])
 

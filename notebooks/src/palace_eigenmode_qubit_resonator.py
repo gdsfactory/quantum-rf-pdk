@@ -102,10 +102,10 @@ if "google.colab" in sys.modules:
 
 # %% tags=["hide-input", "hide-output"]
 import gdsfactory as gf
-import klayout.db as kdb
 import matplotlib.pyplot as plt
 import matplotlib_inline
 import numpy as np
+from gdsfactory._gdsf import kernel
 from matplotlib import font_manager
 from matplotlib.colors import LogNorm
 from scipy.ndimage import gaussian_filter
@@ -359,18 +359,16 @@ short_close_view.plot()
 
 
 # %%
-def _layer_region(component: gf.Component, layer: tuple[int, int]) -> kdb.Region:
-    """Return a flattened layer's geometry as a merged KLayout region."""
+def _layer_region(component: gf.Component, layer: tuple[int, int]) -> kernel.Region:
+    """Return a flattened layer's geometry as a merged kernel region."""
     dbu = float(component.kcl.dbu)
-    region = kdb.Region()
+    region = kernel.Region()
     polygons = component.get_polygons(by="tuple", layers=[layer]).get(layer, [])
     for polygon in polygons:
-        points = [
-            kdb.Point(round(float(x) / dbu), round(float(y) / dbu)) for x, y in polygon
-        ]
+        points = [(round(float(x) / dbu), round(float(y) / dbu)) for x, y in polygon]
         if len(points) > 1 and points[0] == points[-1]:
             points.pop()
-        region.insert(kdb.Polygon(points))
+        region.insert(kernel.Polygon(points))
     return region.merged()
 
 
@@ -382,8 +380,10 @@ islands = list(metal)
 
 def _metal_island(x: float, y: float) -> int:
     """Return the index of the metal island containing the point (µm)."""
-    point = kdb.Point(round(x / etched.kcl.dbu), round(y / etched.kcl.dbu))
-    matches = [index for index, polygon in enumerate(islands) if polygon.inside(point)]
+    point = (round(x / etched.kcl.dbu), round(y / etched.kcl.dbu))
+    matches = [
+        index for index, polygon in enumerate(islands) if polygon.contains(point)
+    ]
     assert len(matches) == 1, f"expected one conductor at ({x}, {y}), got {matches}"
     return matches[0]
 

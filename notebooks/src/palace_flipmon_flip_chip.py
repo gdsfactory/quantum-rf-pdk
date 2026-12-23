@@ -106,10 +106,10 @@ if "google.colab" in sys.modules:
 # %% tags=["hide-input", "hide-output"]
 import gdsfactory as gf
 import jax.numpy as jnp
-import klayout.db as kdb
 import matplotlib.pyplot as plt
 import matplotlib_inline
 import numpy as np
+from gdsfactory._gdsf import kernel
 from matplotlib import font_manager
 from matplotlib.colors import LogNorm
 from scipy.ndimage import gaussian_filter
@@ -177,10 +177,11 @@ BUMP_RADIUS = BUMP_DIAMETER / 2
 
 def _bump(x: float, y: float) -> list[tuple[float, float]]:
     """Return a circular bump polygon of the standard radius at (x, y)."""
-    polygon = kdb.DPolygon.ellipse(
-        kdb.DBox(x - BUMP_RADIUS, y - BUMP_RADIUS, x + BUMP_RADIUS, y + BUMP_RADIUS), 64
-    )
-    return [(point.x, point.y) for point in polygon.each_point_hull()]
+    angles = np.linspace(0, 2 * np.pi, 64, endpoint=False)
+    return [
+        (x + BUMP_RADIUS * np.cos(angle), y + BUMP_RADIUS * np.sin(angle))
+        for angle in angles
+    ]
 
 
 @gf.cell
@@ -227,19 +228,27 @@ for port in layout_c.ports:
 
 
 # %%
-def _layer_region(component: gf.Component, layer: tuple[int, int]) -> kdb.Region:
-    """Return a flattened layer's geometry as a merged KLayout region."""
+def _layer_region(component: gf.Component, layer: tuple[int, int]) -> kernel.Region:
+    """Return a flattened layer's geometry as a merged kernel region."""
     dbu = float(component.kcl.dbu)
-    region = kdb.Region()
+    region = kernel.Region()
     polygons = component.get_polygons(by="tuple", layers=[layer]).get(layer, [])
     for polygon in polygons:
-        points = [
-            kdb.Point(round(float(x) / dbu), round(float(y) / dbu)) for x, y in polygon
-        ]
+        points = [(round(float(x) / dbu), round(float(y) / dbu)) for x, y in polygon]
         if len(points) > 1 and points[0] == points[-1]:
             points.pop()
-        region.insert(kdb.Polygon(points))
+        region.insert(kernel.Polygon(points))
     return region.merged()
+
+
+def _box_region(
+    x0: float, y0: float, x1: float, y1: float, dbu: float
+) -> kernel.Region:
+    """Return a box region from micrometre bounds."""
+    px0, py0, px1, py1 = (round(value / dbu) for value in (x0, y0, x1, y1))
+    return kernel.Region([
+        kernel.Polygon([(px0, py0), (px1, py0), (px1, py1), (px0, py1)])
+    ])
 
 
 regions = to_flip_chip_regions(layout_c)
@@ -632,7 +641,7 @@ if field is not None:
     positive = magnitude[valid & (magnitude > 0)]
     vmax = float(np.percentile(positive, 99.5))
     norm = LogNorm(vmin=vmax / 1000, vmax=vmax)
-    cut = kdb.Region(kdb.DBox(-270, -0.001, 270, 0.001).to_itype(regions.kcl.dbu))
+    cut = _box_region(-270, -0.001, 270, 0.001, regions.kcl.dbu)
     cmap = plt.get_cmap("magma").copy()
     cmap.set_bad("0.94")
     fig, axes = plt.subplots(2, 1, figsize=(9, 5.8), constrained_layout=True)
@@ -653,14 +662,25 @@ if field is not None:
         )
         for metal, height in ((m1, 0), (m2, BUMP_THICKNESS)):
             for polygon in metal & cut:
-                bounds = polygon.to_dtype(regions.kcl.dbu).bbox()
+                bounds = polygon.bounding_box()
                 ax.hlines(
-                    height, bounds.left, bounds.right, color="black", linewidth=1.2
+                    height,
+                    bounds.left * regions.kcl.dbu,
+                    bounds.right * regions.kcl.dbu,
+                    color="black",
+                    linewidth=1.2,
                 )
         for polygon in bumps & cut:
-            bounds = polygon.to_dtype(regions.kcl.dbu).bbox()
+            bounds = polygon.bounding_box()
             ax.fill_between(
-                [bounds.left, bounds.right], 0, BUMP_THICKNESS, color="0.6", zorder=3
+                [
+                    bounds.left * regions.kcl.dbu,
+                    bounds.right * regions.kcl.dbu,
+                ],
+                0,
+                BUMP_THICKNESS,
+                color="0.6",
+                zorder=3,
             )
         ax.set(xlim=limits[0], ylim=limits[1], xlabel="x (µm)", ylabel="z (µm)")
         ax.set_title(title)
