@@ -844,8 +844,8 @@ Every notebook at a glance; the **Extras** column links back to :ref:`notebook-e
     - - :doc:`notebooks/palace_wirebond_bridge`
       - FEM electromagnetics
       - Palace, gsim
-      - ``models`` (+ ``gsim`` from the ``palace`` dependency group; saved Palace run
-        by default)
+      - ``models`` (+ ``gsim`` from the ``palace`` dependency group; saved Palace run by
+        default)
     - - :doc:`notebooks/optimize_capacitor_optuna`
       - FEM optimization
       - Optuna, Palace
