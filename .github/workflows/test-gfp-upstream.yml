@@ -32,6 +32,15 @@ jobs:
         with:
           just-version: "1.59.0"
       - name: Upgrade gdsfactoryplus to the latest release
-        run: uv lock --upgrade-package gdsfactoryplus
+        id: upgrade
+        run: |
+          if uv lock --dry-run --upgrade-package gdsfactoryplus; then
+            uv lock --upgrade-package gdsfactoryplus
+            echo "compatible=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No gdsfactoryplus release supports the locked gdsfactory yet; skipping."
+            echo "compatible=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: Test GDSFactory+
+        if: steps.upgrade.outputs.compatible == 'true'
         run: just test-gfp

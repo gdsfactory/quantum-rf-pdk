@@ -23,7 +23,8 @@ jobs:
     timeout-minutes: 45
     # palace_smoke.py imports gsim.palace, and gsim still requires
     # gdsfactory<10, so the root lock cannot install it yet. Align with the
-    # QPDK_ENABLE_GSIM gate on test.yml's test-palace job.
+    # QPDK_ENABLE_GSIM gate on test.yml's test-palace job. Re-enable by setting
+    # repository variable QPDK_ENABLE_GSIM=true once the gsim group is populated.
     if: ${{ vars.QPDK_ENABLE_GSIM == 'true' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
