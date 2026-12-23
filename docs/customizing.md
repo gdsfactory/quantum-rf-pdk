@@ -115,8 +115,8 @@ YAML language support (e.g. the VS Code YAML extension) use it to autocomplete k
 `(layer, datatype)` pairs. QPDK reads `LAYER_VIEWS` directly from `qpdk/layers.yaml`, not from the KLayout files. The
 KLayout files in `qpdk/klayout/` are committed static files: after you edit `layers.yaml`, update
 `qpdk/klayout/layers.lyp` and `qpdk/klayout/tech.lyt` by hand or in KLayout so their layer names, numbers, drawing
-styles, and connections stay in step. `tests/test_klayout_tech.py` checks that `tech.lyt` loads with the `qpdk` name and
-that its connections match `LAYER_CONNECTIVITY`.
+styles, and connections stay in step. `tests/test_klayout_tech.py` checks that `tech.lyt` has the `qpdk` name and that
+its connections match `LAYER_CONNECTIVITY`.
 
 What a foundry PDK usually changes in `qpdk/tech.py`:
 

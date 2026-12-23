@@ -65,8 +65,8 @@ turns into vacuum, and an additive shape sitting inside an etched gap survives a
 .. plot::
     :include-source: false
 
-    import klayout.db as kdb
     import matplotlib.pyplot as plt
+    from gdsfactory._gdsf import kernel
     from matplotlib.patches import PathPatch
     from matplotlib.path import Path as MplPath
 
@@ -76,10 +76,10 @@ turns into vacuum, and an additive shape sitting inside an etched gap survives a
         dbu = gf.kcl.dbu
         vertices, codes = [], []
         for polygon in region.merged().each():
-            loops = [polygon.each_point_hull()]
-            loops += [polygon.each_point_hole(i) for i in range(polygon.holes())]
+            loops = [polygon.outer.points()]
+            loops += [hole.points() for hole in polygon.holes]
             for loop in loops:
-                points = [(pt.x * dbu, pt.y * dbu) for pt in loop]
+                points = [(x * dbu, y * dbu) for x, y in loop]
                 vertices += [*points, points[0]]
                 codes += [MplPath.MOVETO,
                           *[MplPath.LINETO] * (len(points) - 1),
@@ -87,7 +87,11 @@ turns into vacuum, and an additive shape sitting inside an etched gap survives a
         return PathPatch(MplPath(vertices, codes), **kwargs)
 
     def box(x0, y0, x1, y1):
-        return kdb.Region(kdb.DBox(x0, y0, x1, y1).to_itype(gf.kcl.dbu))
+        dbu = gf.kcl.dbu
+        px0, py0, px1, py1 = (round(value / dbu) for value in (x0, y0, x1, y1))
+        return kernel.Region([
+            kernel.Polygon([(px0, py0), (px1, py0), (px1, py1), (px0, py1)])
+        ])
 
     sim = box(0, 0, 100, 60)
     etch = box(10, 10, 90, 22) + box(10, 38, 90, 50) + box(40, 22, 60, 38)
