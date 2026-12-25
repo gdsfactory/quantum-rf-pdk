@@ -66,3 +66,21 @@ def test_flip_chip_fem_rejects_fully_etched_metal(level: str) -> None:
     component.kdb_cell.shapes(layout.layer(*LAYER.IND)).insert(kdb.DBox(40, 40, 60, 60))
     with pytest.raises(ValueError, match=f"{level} is fully etched away"):
         to_flip_chip_regions(component)
+
+
+@pytest.mark.parametrize("factory", [flipmon, flipmon_with_bbox])
+@pytest.mark.parametrize(
+    "settings",
+    [
+        {"bump_diameter": 170.0},
+        {"bump_diameter": 120.0},
+        {"top_circle_radius": 15.0, "bump_diameter": 30.0},
+        {"inner_circle_radius": 14.0, "bump_diameter": 30.0},
+        {"top_circle_radius": 14.0, "bump_diameter": 30.0},
+    ],
+)
+def test_bump_must_fit_both_pads(
+    factory: Callable[..., gf.Component], settings: dict[str, float]
+) -> None:
+    with pytest.raises(ValueError, match="bump"):
+        factory(**settings)

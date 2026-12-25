@@ -292,7 +292,13 @@ def flipmon(
 
     Returns:
         Component: A gdsfactory component with the circular transmon geometry.
+
+    Raises:
+        ValueError: If the bump does not fit on both pads.
     """
+    radius = bump_diameter / 2
+    if not (0 < radius < inner_circle_radius and radius < top_circle_radius):
+        raise ValueError("The bump must fit on both the inner disk and the top pad")
     c = Component()
 
     _ = c << gf.c.circle(
@@ -440,7 +446,10 @@ def flipmon_with_bbox(
         raise ValueError(
             "Require positive chip gap and inductance, and nonnegative junction capacitance"
         )
-    if abs(alignment) + bump_diameter / 2 >= top_circle_radius:
+    if (
+        not math.isfinite(alignment)
+        or abs(alignment) + bump_diameter / 2 >= top_circle_radius
+    ):
         raise ValueError("The bump must land inside the shifted top pad")
     c = gf.Component()
     device = flipmon(

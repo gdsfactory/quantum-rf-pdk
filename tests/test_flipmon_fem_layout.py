@@ -35,6 +35,7 @@ def test_top_pad_and_moat_move_together(alignment: float) -> None:
         {"inductance_nh": 0.0},
         {"junction_capacitance_ff": -1.0},
         {"alignment": 102.5},
+        {"alignment": float("nan")},
         {"alignment": 100.0, "bump_diameter": 20.0},
     ],
 )
