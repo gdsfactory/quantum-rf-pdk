@@ -247,6 +247,10 @@ reports these aliases and is no longer a list to maintain.
 The Xmon readout cell declares its SAX model in `qpdk/cells/qubit_readout.py`. Keep the local electrode geometry, model
 boundary and extracted capacitance table together when adapting it to another process.
 
+The boxed double-pad transmon declares `boxed_transmon_fem` and forwards its pad dimensions, ground clearance and
+junction circuit settings to the stored QPDK capacitance matrix. A fork with another process needs a matching extraction
+or a replacement model declaration.
+
 Virtual cells and partial aliases use a matching `<cell_name>_schematic` declaration in `qpdk/cells/_schematic.py`,
 since `gf.vcell` and partial factories cannot accept `schematic_function`. Discovery reads that declaration without
 constructing the layout. Define the SAX descriptor there just as for a regular cell.

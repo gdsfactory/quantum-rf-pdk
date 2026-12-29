@@ -118,6 +118,7 @@ def capacitance_model(
     dataset ground. This model includes terminal-to-ground capacitances and
     mutual branches, with no distributed propagation or inductance.
     Unspecified geometry axes use their middle stored coordinates.
+    Nonfinite or nonpositive reference impedances return NaN.
 
     Returns:
         SAX model with the dataset terminal names.
