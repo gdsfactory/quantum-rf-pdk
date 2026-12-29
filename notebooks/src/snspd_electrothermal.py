@@ -120,7 +120,9 @@ from qpdk.tech import LAYER, get_layer_stack
 
 PDK.activate()
 
-if (PATH.repo / "notebooks").is_dir():
+if "google.colab" in sys.modules:
+    REPO_ROOT = Path.cwd()
+elif (PATH.repo / "notebooks").is_dir():
     REPO_ROOT = PATH.repo
 elif "__file__" in globals():
     REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -150,6 +152,24 @@ RUN_SOLVE = os.environ.get("QPDK_RUN_SNSPD_SOLVE") == "1"
 SNSPD_DATA = REPO_ROOT / "notebooks" / "data" / "snspd_electrothermal"
 RESULTS_PATH = SNSPD_DATA / "results.npz"
 SIF_TEMPLATE_PATH = SNSPD_DATA / "base.sif.j2"
+
+if "google.colab" in sys.modules and not RUN_SOLVE and not RESULTS_PATH.exists():
+    import hashlib
+
+    import requests
+
+    archive_url = (
+        "https://media.githubusercontent.com/media/gdsfactory/quantum-rf-pdk/"
+        "66cb5879b9ca9b6d6e5a73da260c0bc05d7f1e23/"
+        "notebooks/data/snspd_electrothermal/results.npz"
+    )
+    response = requests.get(archive_url, timeout=60)
+    response.raise_for_status()
+    expected_hash = "2960f857848f8d04296334ff87ee46f73b6f6ecc35d9bb402cee0dd0508a987f"
+    if hashlib.sha256(response.content).hexdigest() != expected_hash:
+        raise ValueError("Unexpected SNSPD results archive")
+    SNSPD_DATA.mkdir(parents=True, exist_ok=True)
+    RESULTS_PATH.write_bytes(response.content)
 
 # %% [markdown]
 # ## QPDK SNSPD layout
@@ -1137,7 +1157,8 @@ plt.show()
 # panel shows the detector signal: the sub-threshold pulses reach about 2 kΩ and then
 # fall back to zero, while the latching cases climb towards 10–20 kΩ. The resistance
 # values agree with the sheet-resistance estimate $R_{\text{hs}} \approx R_\square
-# \times (\text{normal width}/w)$ to a few percent in the growing cases (median 1.2–3.4 %).
+# \times (\text{normal width}/w)$. The median relative difference ranges from 0.15 %
+# to 0.17 % for the growing domains at 6, 7 and 8 µA.
 #
 # The dashed cyan contour in the latching heat map is the $T = T_c$ isotherm. The heat pulse
 # seed is broader than the sub-100 nm nucleus that a photon can create; resolving
@@ -1302,8 +1323,8 @@ plt.show()
 # largest interior mismatch between $dE/dt$ and the integrated Joule, substrate and
 # boundary terms, divided by peak Joule power. The cooling fit uses 10–30 ns, and
 # front speeds use 11–14.6 ns of each growing run after the initial profile settles.
-# The Dane threshold bisection uses 150 elements and a 0.02 ns step; no separate
-# mesh convergence check was run for that wire.
+# The Dane threshold calculation below uses a separate 2400-element graded mesh
+# and a 0.02 ns time step.
 # %% tags=["hide-input"]
 print(f"{'mesh nodes':>10} {'width (nm)':>12} {'V_excess (mV)':>15}")
 for index, nodes in enumerate(results["mesh_nodes"]):
@@ -1473,10 +1494,8 @@ for row, seed in enumerate(scan_seeds):
 # apart. The 0.98 width ratio counts a domain as latched even if its fronts still
 # recede slowly, which introduces a bias of order 1–2 % near the boundary.
 # The bisection bracket is checked on both sides and resolves to better than 0.005 µA.
-# Refining the mesh from 1200 to 2400 elements changes the thresholds by at most
-# 0.31 %, halving the 0.02 ns time step leaves them unchanged at the bisection
-# resolution, and doubling the 10 ns horizon to 20 ns changes them by at most
-# 0.39 %.
+# The archive contains the final thresholds and bisection brackets. The brackets
+# measure the search resolution only. They do not bound mesh or time-step error.
 # %% tags=["hide-input"]
 dane_Tb = results["dane_Tb_K"]
 dane_measured = results["dane_measured_ihs_uA"]
