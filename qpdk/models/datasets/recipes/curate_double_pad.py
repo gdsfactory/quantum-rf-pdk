@@ -20,9 +20,7 @@ import ast
 import hashlib
 import json
 from itertools import pairwise, product
-from math import isfinite
 from pathlib import Path
-from typing import Any
 
 import jax
 import jax.numpy as jnp
@@ -40,6 +38,9 @@ from qpdk.models.datasets.recipes._double_pad_geometry import (
 )
 from qpdk.models.datasets.validation import (
     compare_capacitances,
+    file_sha256 as _sha256,
+    json_safe as _json_safe,
+    load_json as _json,
     static_solver_diagnostics,
     validate_native_capacitances,
 )
@@ -75,27 +76,6 @@ PHYSICS = (
     "recipe_version",
 )
 KERNEL = Path("qpdk/models/datasets/data")
-
-
-def _sha256(path: Path) -> str:
-    """Read a content fingerprint without modifying the source."""
-    return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
-def _json(path: Path) -> Any:
-    """Read one retained artifact."""
-    return json.loads(path.read_text(encoding="utf-8"))
-
-
-def _json_safe(value: Any) -> Any:
-    """Keep nonfinite rejected evidence representable in strict JSON."""
-    if isinstance(value, float) and not isfinite(value):
-        return str(value)
-    if isinstance(value, dict):
-        return {k: _json_safe(v) for k, v in value.items()}
-    if isinstance(value, (tuple, list)):
-        return [_json_safe(v) for v in value]
-    return value
 
 
 def _receipt(path: Path, name: str, *, legacy: bool = False) -> dict:

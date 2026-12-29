@@ -33,12 +33,13 @@ from qpdk.models.datasets import Dataset, GridInterpolator
 from qpdk.models.datasets.generate import write
 from qpdk.models.datasets.recipes._experiment import Settings
 from qpdk.models.datasets.recipes._xmon_geometry import check_config, check_geometry
-from qpdk.models.datasets.recipes.curate_qubit_readout import (
-    _coverage,
-    _numerical_comparison,
-)
 from qpdk.models.datasets.validation import (
     compare_capacitances,
+    compare_numerical_control as _numerical_comparison,
+    file_sha256 as _sha256,
+    held_out_coverage as _coverage,
+    json_safe as _json_safe,
+    load_json as _json,
     validate_native_capacitances,
 )
 
@@ -59,27 +60,6 @@ STABLE = (
     "gsim_source_verification",
 )
 EVIDENCE_SCOPE = "Recorded input polygons, pins, frame and domain rebuilt from current cells. Terminal 1, ground 2, air 3 and silicon 4 follow the frozen canonical sheet driver and verified gsim wheel. Mesh-group membership and field DOF counts are unavailable. Residuals and iterations come from native Parquet; the FEM indicator is also checked against raw CSV and is not an accuracy bound."
-
-
-def _sha256(path: Path) -> str:
-    """Hash a source or native evidence file without changing it."""
-    return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
-def _json(path: Path) -> Any:
-    """Read a recorded JSON artifact."""
-    return json.loads(path.read_text(encoding="utf-8"))
-
-
-def _json_safe(value: Any) -> Any:
-    """Preserve nonfinite failure values as strings in strict JSON."""
-    if isinstance(value, float) and not isfinite(value):
-        return str(value)
-    if isinstance(value, dict):
-        return {key: _json_safe(item) for key, item in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [_json_safe(item) for item in value]
-    return value
 
 
 def _task_grid(task: dict) -> dict:
