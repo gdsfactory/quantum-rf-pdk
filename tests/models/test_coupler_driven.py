@@ -4,9 +4,11 @@ import importlib
 import json
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from qpdk import cells
+from qpdk.models.datasets import Dataset, s_parameters_model
 from qpdk.simulation import FEM_LAYERS
 
 
@@ -61,3 +63,23 @@ def test_coupler_config(coupled, tmp_path: Path) -> None:
     info = json.loads((tmp_path / "port_information.json").read_text())
     indices = {port["name"]: port["portnumber"] for port in info["ports"]}
     assert [indices[name] for name in coupled.PORTS] == [1, 3, 4, 2]
+
+
+def test_stored_coupling(coupled) -> None:
+    data = Dataset(coupled.RECIPE.name)
+    grid = data.grid("s_parameters", allow_missing=False)
+    assert grid.terminals == ("o1", "o2", "o3", "o4")
+    assert grid.values.shape == (2, 1, 3, 4, 4)
+    assert data.metadata.provenance["validation"]["admission_status"] == "pilot"
+    assert np.linalg.svd(grid.values, compute_uv=False).max() <= 1.01
+    np.testing.assert_allclose(grid.values, grid.values.swapaxes(-1, -2), atol=1e-7)
+    model = s_parameters_model(data)
+    for length, near, far in [
+        (200, 0.00469565, 0.00019651),
+        (400, 0.00944836, 0.00052649),
+    ]:
+        s = model(f=6e9, length=length, gap=20)
+        assert abs(s["o4", "o1"]) > 0.99
+        np.testing.assert_allclose(
+            [abs(s["o2", "o1"]), abs(s["o3", "o1"])], [near, far], rtol=1e-4
+        )
