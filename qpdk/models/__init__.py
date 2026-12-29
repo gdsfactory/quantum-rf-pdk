@@ -165,6 +165,7 @@ from qpdk.models.qubit import (
     transmon_with_resonator,
     xmon_transmon,
 )
+from qpdk.models.qubit_readout import xmon_readout
 from qpdk.models.readout_assembly import (
     flipmon_with_resonator_and_probeline,
     transmon_with_resonator_and_probeline,
@@ -384,6 +385,7 @@ __all__ = [
     "vacuum_gap_capacitance_analytical",
     "vacuum_gap_capacitor",
     "xmon_fem",
+    "xmon_readout",
     "xmon_transmon",
 ]
 
