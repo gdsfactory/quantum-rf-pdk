@@ -1,7 +1,7 @@
-# Qucs-S Reference Data
+# Model Reference Data
 
-This directory contains S-parameter reference data generated from [Qucs-S](https://ra3xdh.github.io/) simulations. These
-CSV files are used to validate the accuracy of qpdk's S-parameter models.
+This directory contains reference data for validating qpdk's models: mostly S-parameter data generated from
+[Qucs-S](https://ra3xdh.github.io/) simulations, plus digitized device data described in the last section.
 
 ## Overview
 
@@ -47,3 +47,15 @@ To generate new reference data:
 ## Notes
 
 - Only S-parameters where `i >= j` (lower triangular) are typically needed due to reciprocity
+
+## Digitized JoFET Device Data (approximate)
+
+`jofet_arxiv2401_05089_tg2_digitized.csv` holds the normal-state resistance and critical current of the graphene JoFET
+device TG#2 (W = 20 µm, L = 350 nm, 42 mK) versus top-gate voltage. The values were digitized from the vector figures of
+arXiv:2401.05089v3 (Generalov et al., published as Appl. Phys. Lett. 125, 012602 (2024), doi:10.1063/5.0203515): Fig. 2b
+for $`R_\text{n}`$ and Fig. 3c for $`I_\text{c}`$, 97 points each. **They are approximate.** $`I_\text{c}`$ is a
+switching current read on a bias grid of about 12.5 nA, and $`R_\text{n}`$ includes the contacts.
+
+Columns: `figure`, `panel`, `quantity` (`Rn_ohm` in Ω or `Ic_A` in A), `vg_V` (gate voltage in V), `value`, and
+`unc_value` (digitization uncertainty of `value`, same unit). `test_jofet.py` uses the file for a trend check of
+`qpdk.models.jofet`.

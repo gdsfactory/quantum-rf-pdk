@@ -27,7 +27,7 @@
 # {doc}`palace_eigenmode_qubit_resonator` notebook from a single chip to a
 # two-chip stack: two metal levels, two sapphire substrates, and conducting
 # indium bumps bridging the inter-chip gap, all driven through
-# [gsim](https://gdsfactory.github.io/gsim/) and solved with
+# [gsim](https://doplaydo.github.io/gsim-legacy/) and solved with
 # [Palace](https://awslabs.github.io/palace/).
 #
 # The flipmon topology, as drawn by {func}`~qpdk.cells.flipmon_with_bbox`:

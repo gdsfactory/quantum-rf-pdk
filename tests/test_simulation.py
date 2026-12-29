@@ -665,7 +665,7 @@ def transmon_notebook():
     )
     setup = source_path.read_text().split("# %%\ndemo_layout =", 1)[0]
     namespace = {"__name__": "__main__"}
-    exec(compile(setup, str(source_path), "exec"), namespace)  # ruff: ignore[exec-builtin]
+    exec(compile(setup, str(source_path), "exec"), namespace)  # ruff: ignore[exec]
     return namespace
 
 
@@ -1159,7 +1159,7 @@ class _StubRunner:
         self.peak_in_flight = 0
         self.live = 0
 
-    def start(self, name, params):  # ruff: ignore[unused-method-argument]
+    def start(self, name, params):  # ruff: ignore[unused-method-parameter]
         self.started.append(name)
         self.polls[name] = 0
         self.live += 1

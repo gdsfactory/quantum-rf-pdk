@@ -13,7 +13,7 @@ from qpdk.tech import LAYER
 _DOCS = Path(__file__).parents[1] / "docs" / "figures" / "layer-stack.yaml"
 _LAYER_VIEWS = Path(tech.__file__).parent / "layers.yaml"
 _STACKS: dict[str, dict] = yaml.safe_load(_DOCS.read_text())["stacks"]
-_LOOKS = {"substrate", "vacuum", "oxide"}
+_LOOKS = {"substrate", "vacuum", "oxide", "dielectric"}
 
 
 def _figure_levels(name: str) -> dict[str, dict]:

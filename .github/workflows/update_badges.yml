@@ -14,6 +14,7 @@ jobs:
     # A called workflow cannot be granted more than the caller allows, and the
     # call is rejected at startup rather than downgraded.
     permissions:
+      actions: read
       contents: write
       issues: read
       pull-requests: read

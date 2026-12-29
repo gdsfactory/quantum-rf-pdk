@@ -24,6 +24,22 @@ from qpdk.models.inductor import (
     meander_inductor_ground_capacitance,
     meander_inductor_inductance_analytical,
 )
+from qpdk.models.jofet import (
+    JofetParameters,
+    graphene_quantum_capacitance,
+    jofet_carrier_density,
+    jofet_critical_current,
+    jofet_gate_capacitance,
+    jofet_normal_resistance,
+    jofet_stewart_mccumber,
+    rsj_mean_voltage,
+    stewart_mccumber,
+)
+from qpdk.models.jofet_capacitance import (
+    jofet_capacitances,
+    jofet_gate_capacitances,
+    jofet_gate_ground_capacitances,
+)
 from qpdk.models.junction import (
     josephson_junction,
     josephson_junction_array,
@@ -203,6 +219,7 @@ from qpdk.models.waveguides import (
 
 __all__ = [
     "DEFAULT_FREQUENCY",
+    "JofetParameters",
     "abcd_to_sdict",
     "admittance",
     "airbridge",
@@ -278,6 +295,7 @@ __all__ = [
     "gatemon_josephson_energy",
     "gatemon_potential",
     "gatemon_supercurrent",
+    "graphene_quantum_capacitance",
     "grounded_pad_capacitance_analytical",
     "hyperbolic_cpw_path",
     "hyperbolic_edge_resonator",
@@ -288,6 +306,14 @@ __all__ = [
     "indium_bump",
     "inductor",
     "interdigital_capacitor",
+    "jofet_capacitances",
+    "jofet_carrier_density",
+    "jofet_critical_current",
+    "jofet_gate_capacitance",
+    "jofet_gate_capacitances",
+    "jofet_gate_ground_capacitances",
+    "jofet_normal_resistance",
+    "jofet_stewart_mccumber",
     "josephson_junction",
     "josephson_junction_array",
     "launcher",
@@ -325,6 +351,7 @@ __all__ = [
     "resonator_meander",
     "resonator_quarter_wave",
     "resonator_quarter_wave_neck",
+    "rsj_mean_voltage",
     "series_impedance",
     "short",
     "short_2_port",
@@ -332,6 +359,7 @@ __all__ = [
     "shunted_transmon",
     "squid_junction",
     "squid_termination",
+    "stewart_mccumber",
     "straight",
     "straight_all_angle",
     "straight_double_open",
@@ -362,7 +390,7 @@ __all__ = [
 # always yields objects, so the string fallbacks below collapse to identity tests.
 def _is_sax_model(obj: object) -> bool:
     """Check if an object is a SAX model function."""
-    if not callable(obj):
+    if not callable(obj) or isinstance(obj, type):
         return False
 
     # Skip functions that return jax.Array or tuple (these are Hamiltonian models)

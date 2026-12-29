@@ -962,6 +962,7 @@ target_ghz = F_TARGET / 1e9
 frequency_error_mhz = np.abs(trials["f_linear_ghz"] - target_ghz) * 1e3
 
 fig, axes = plt.subplots(1, 3, figsize=(12, 3.6), sharey=True, constrained_layout=True)
+points = None
 for ax, name in zip(axes, PARAMETERS, strict=True):
     points = ax.scatter(
         trials[name],
@@ -972,6 +973,7 @@ for ax, name in zip(axes, PARAMETERS, strict=True):
     )
     ax.set_xlabel(frames[name])
 axes[0].set_ylabel("substrate-limited $Q$ (thousands)")
+assert points is not None
 fig.colorbar(points, ax=axes, label="frequency error (MHz)")
 fig.suptitle("Quality factor versus pad geometry")
 plt.show()

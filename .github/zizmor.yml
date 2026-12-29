@@ -1,3 +1,6 @@
 rules:
   artipacked:
     disable: true
+  # actionlint 1.7.12 still rejects the $/ self-repository syntax.
+  self-repository:
+    disable: true

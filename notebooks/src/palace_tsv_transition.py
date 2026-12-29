@@ -21,7 +21,7 @@
 #
 # This notebook takes a coplanar waveguide (CPW) from the front of a chip to
 # its back through superconducting through-silicon vias (TSVs), models the
-# transition in 3-D with [gsim](https://gdsfactory.github.io/gsim/) and
+# transition in 3-D with [gsim](https://doplaydo.github.io/gsim-legacy/) and
 # [Palace](https://awslabs.github.io/palace/), and sets up the loop that tunes
 # the taper and via placement for a 50 Ω match.
 #

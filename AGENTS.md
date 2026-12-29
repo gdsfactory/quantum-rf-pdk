@@ -98,6 +98,27 @@ would have caught it.
   permission requirements and the exact check name in the `main` ruleset. Verify that the check is emitted for
   same-repository PRs, fork PRs, and the merge queue when the workflow applies to those events.
 
+### Subagent review before a PR
+
+We strongly recommend a subagent review before opening a pull request if your AI tool supports it. Give the subagent the
+diff and the draft PR description or a short explanation of the change. Keep the review read-only.
+
+Have the subagent read `.github/copilot-instructions.md`. For each changed file, have it apply every instruction file
+under `.github/instructions/` with a matching `applyTo` glob. See the matching rules in
+[GitHub's guide to path-specific instructions][copilot-path-instructions].
+
+Ask the subagent to try to break the change. Have it trace the code through its callers and check the author's claims
+against the implementation and test evidence. Ask it to look for edge cases the tests miss and flag any important claim
+it can't verify. Each finding should name the file and line, describe what triggers the failure, and explain the impact.
+
+If the PR changes a physical model or makes a scientific claim, have the subagent check the relevant primary literature.
+Ask it to read the original derivations or results and check that their assumptions and range of validity apply. Have it
+look for close prior work when the PR claims novelty and, where practical, check a changed prediction against an
+independent result or a known limiting case. Ask it to cite the relevant sources and flag claims that go beyond what the
+derivation, simulation, or measurement supports.
+
+Check the findings and fix the issues you confirm before opening the PR.
+
 ## Writing Prose
 
 Use the principles from [SciWrite](https://github.com/labarba/sciwrite) or a similar scientific writing guide when
@@ -195,10 +216,11 @@ All PRs must pass:
 1. **Follow quantum device design patterns**: This PDK is specifically for superconducting quantum circuits
 1. **Maintain layer stack consistency**: All layer definitions must match between `qpdk/layers.yaml` and `qpdk/tech.py`
 1. **Keep the layer stack figure current**: When a level is added to, removed from, or changed in `LAYER_STACK`,
-   `LAYER_STACK_FLIP_CHIP`, `LAYER_STACK_BACKSIDE`, `LAYER_STACK_FLIP_CHIP_BACKSIDE` or `get_gatemon_layer_stack()` in
-   `qpdk/tech.py`, or a new stack is added, update `docs/figures/layer-stack.yaml` (the figure's level data, checked
-   against `qpdk.tech` by `tests/test_layer_stack_figure.py`), draw any new level in `docs/figures/layer-stack.typ`, and
-   update the notes in `docs/layer_stack.md`. Colours and GDS numbers come from `qpdk/layers.yaml` automatically.
+   `LAYER_STACK_FLIP_CHIP`, `LAYER_STACK_BACKSIDE`, `LAYER_STACK_FLIP_CHIP_BACKSIDE`, `get_gatemon_layer_stack()` or
+   `get_jofet_layer_stack()` in `qpdk/tech.py`, or a new stack is added, update `docs/figures/layer-stack.yaml` (the
+   figure's level data, checked against `qpdk.tech` by `tests/test_layer_stack_figure.py`), draw any new level in
+   `docs/figures/layer-stack.typ`, and update the notes in `docs/layer_stack.md`. Colours and GDS numbers come from
+   `qpdk/layers.yaml` automatically.
 1. **Use regression testing**: New components should have regression tests for both settings and netlists, the files are
    generated automatically with `just test-gds-force`
 1. **Prefer Justfile commands**: Use `just` commands instead of direct tool invocation if possible
@@ -455,8 +477,8 @@ The repository uses extensive pre-commit hooks Including, but not limited to:
 - `nbstripout`: Jupyter notebook cleaning
 - `actionlint`: GitHub Actions validation
 - `uv-lock`: Lock file validation
-- `openvaf-r`: Verilog-A lint, compiling each `.va` model with OpenVAF-Reloaded (`--dry-run --deny warnings`). Needs
-  `openvaf-r` on `PATH` or the `OPENVAF` environment variable set to it; CI installs a pinned upstream build
+- `openvaf-check-system`: Checks Verilog-A models with OpenVAF-Reloaded (`--dry-run --deny warnings`). Put `openvaf-r`
+  on `PATH` or set `OPENVAF_R` to the executable path. CI installs a pinned upstream build.
 
 ## Common Pitfalls and Troubleshooting
 
@@ -540,3 +562,5 @@ match exactly.
 1. Check `pyproject.toml` for any type checking configuration that may be ignoring specific errors
 1. Pyrefly reads third-party types from `.venv`; run `uv sync --all-extras --group palace` first to match CI, then
    `uv run prek run pyrefly-check --all-files`
+
+[copilot-path-instructions]: https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/add-custom-instructions/add-repository-instructions#creating-path-specific-custom-instructions

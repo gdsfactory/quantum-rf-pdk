@@ -12,7 +12,7 @@ repos:
       - id: validate-cff
         priority: 10
   - repo: https://github.com/doplaydo/pdk-ci-workflow-public
-    rev: beed3d142da6b51042b0933f401febf9ebb9c582
+    rev: 983a319ace4f3d0e693ae5a6c6a60863037fd9b4
     hooks:
       - id: check-required-files
         priority: 10
@@ -42,6 +42,8 @@ repos:
         priority: 10
       - id: check-version-sync
         priority: 10
+      - id: pydocstyle
+        priority: 10
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
     hooks:
@@ -62,7 +64,7 @@ repos:
       - id: nbstripout
         priority: 10
         files: ".ipynb"
-        exclude: ^notebooks/(comsol_.*|elmer_capacitance_interdigital|fem_dataset_lookup|hfss_driven_capacitor|hfss_eigenmode_resonator|hfss_q2d_cpw_impedance|josephsoncircuits_twpa|matlab_integration|palace_batched_qubit_optimization|palace_eigenmode_qubit_resonator|palace_flipmon_flip_chip|palace_tsv_transition|vacask_(lumped|cpw)_parametric_amplifier)\.ipynb$
+        exclude: ^notebooks/(comsol_.*|elmer_capacitance_interdigital|fem_dataset_lookup|hfss_driven_capacitor|hfss_eigenmode_resonator|hfss_q2d_cpw_impedance|josephsoncircuits_twpa|matlab_integration|palace_batched_qubit_optimization|palace_driven_resonator|palace_eigenmode_qubit_resonator|palace_flipmon_flip_chip|palace_tsv_transition|palace_wirebond_bridge|vacask_(lumped|cpw)_parametric_amplifier|vacask_jofet|vacask_jofet_switch)\.ipynb$
       - id: nbstripout
         name: Preserve FEM notebook execution counts
         priority: 10
@@ -73,11 +75,11 @@ repos:
     hooks:
       - id: codespell
         priority: 10
-        exclude: ^(docs/bibliography\.bib|notebooks/(comsol_.*|elmer_capacitance_interdigital|fem_dataset_lookup|hfss_driven_capacitor|hfss_eigenmode_resonator|hfss_q2d_cpw_impedance|josephsoncircuits_twpa|matlab_integration|palace_batched_qubit_optimization|palace_eigenmode_qubit_resonator|palace_flipmon_flip_chip|palace_tsv_transition|vacask_(lumped|cpw)_parametric_amplifier)\.ipynb)$
+        exclude: ^(docs/bibliography\.bib|notebooks/(comsol_.*|elmer_capacitance_interdigital|fem_dataset_lookup|hfss_driven_capacitor|hfss_eigenmode_resonator|hfss_q2d_cpw_impedance|josephsoncircuits_twpa|matlab_integration|palace_batched_qubit_optimization|palace_driven_resonator|palace_eigenmode_qubit_resonator|palace_flipmon_flip_chip|palace_tsv_transition|palace_wirebond_bridge|vacask_(lumped|cpw)_parametric_amplifier|vacask_jofet|vacask_jofet_switch)\.ipynb)$
         additional_dependencies:
           - tomli
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.16.4
+    rev: v0.17.7
     hooks:
       - id: ruff
         priority: 10
@@ -124,7 +126,7 @@ repos:
       - id: actionlint
         priority: 10
   - repo: https://github.com/woodruffw/zizmor-pre-commit
-    rev: v1.29.0
+    rev: v1.33.1
     hooks:
       - id: zizmor
         priority: 10
@@ -145,16 +147,16 @@ repos:
         name: Validate qpdk/layers.yaml against gdsfactory's LayerViews schema
         args:
           - --schemafile
-          - https://raw.githubusercontent.com/gdsfactory/gdsfactory/main/gdsfactory/technology/layer_views.schema.json
+          - https://raw.githubusercontent.com/gdsfactory/gdsfactory/596617d115aaddda8424888b34b685f5a9750c9e/gdsfactory/technology/layer_views.schema.json
         files: ^qpdk/layers\.yaml$
         priority: 10
   - repo: https://github.com/astral-sh/uv-pre-commit
-    rev: 0.12.18
+    rev: 0.13.9
     hooks:
       - id: uv-lock
         priority: 10
   - repo: https://github.com/facebook/pyrefly-pre-commit
-    rev: 1.4.0
+    rev: 1.5.3
     hooks:
       - id: pyrefly-check
         priority: 30
@@ -203,7 +205,7 @@ repos:
       - id: sphinx-lint
         priority: 10
   - repo: https://github.com/typstyle-rs/pre-commit-typstyle
-    rev: v0.15.2
+    rev: v0.15.3
     hooks:
       - id: typstyle
         priority: 20
@@ -229,8 +231,8 @@ repos:
           - mdformat-tables
           - mdformat-frontmatter
           - mdformat-footnote
-  - repo: https://github.com/pre-commit/mirrors-prettier
-    rev: v3.1.0
+  - repo: https://github.com/rbubley/mirrors-prettier
+    rev: v3.1.1
     hooks:
       - id: prettier
         priority: 10
@@ -242,7 +244,7 @@ repos:
         priority: 20
         args: [--fix, --config=.github/.stylelintrc.yaml]
         additional_dependencies:
-          - stylelint@17.16.0
+          - stylelint@18.1.0
   - repo: https://github.com/simple-icons/svglint
     rev: v4.2.1
     hooks:
@@ -283,6 +285,12 @@ repos:
       - id: lychee
         priority: 10
         args: [--config, .github/lychee.toml]
+  - repo: https://github.com/OpenVAF/OpenVAF-Reloaded
+    rev: 13f048f6734369d83d0e306eba28c29639c0d272
+    hooks:
+      - id: openvaf-check-system
+        priority: 10
+        args: [--deny, warnings]
   - repo: local
     hooks:
       - id: eslint
@@ -305,12 +313,6 @@ repos:
         entry: julia --startup-file=no --project=.github/julia .github/julia/lint.jl
         language: system
         files: \.jl$|(^|/)JuliaLint\.toml$
-      - id: openvaf-r
-        priority: 10
-        name: Lint Verilog-A models with OpenVAF-Reloaded
-        entry: ./.github/check-verilog-a.sh
-        language: script
-        files: \.va$
       - id: just-fmt
         priority: 10
         name: Format justfiles

@@ -70,7 +70,7 @@ class _FakeFeatureList:
     def __init__(self) -> None:
         self._items: dict[str, _FakeFeature] = {}
 
-    def hasTag(self, tag: str) -> bool:  # ruff: ignore[invalid-function-name] (mirrors the Java method)
+    def hasTag(self, tag: str) -> bool:  # ruff: ignore[non-lowercase-function-name] (mirrors the Java method)
         return tag in self._items
 
     def create(self, tag: str, kind: str) -> _FakeFeature:
@@ -129,10 +129,10 @@ def test_export_cell_rerun_reuses_nodes(tmp_path: Path) -> None:
     }
     field_path = tmp_path / "comsol_qubit_field.txt"
 
-    exec(export, namespace)  # ruff: ignore[exec-builtin]
+    exec(export, namespace)  # ruff: ignore[exec]
     first_bytes = field_path.read_bytes()
 
-    exec(export, namespace)  # ruff: ignore[exec-builtin]
+    exec(export, namespace)  # ruff: ignore[exec]
     assert field_path.read_bytes() != first_bytes
     assert model.java.result().datasets.tags() == {"cutplane"}
     assert model.java.result().exports.tags() == {"field"}
@@ -201,7 +201,7 @@ def test_new_qubit_solve_invalidates_the_previous_field(
     }
 
     with pytest.raises(RuntimeError, match="export failed"):
-        exec(source, namespace)  # ruff: ignore[exec-builtin]
+        exec(source, namespace)  # ruff: ignore[exec]
 
     model.save.assert_called_once_with(tmp_path / "model.mph")
     assert not field.exists()
@@ -266,7 +266,7 @@ def test_cpw_export_failure_keeps_the_solved_model(tmp_path: Path) -> None:
         "SWEEP_POINTS": 11,
         "FIELD_CUT_Z": "1[um]",
     }
-    exec(code, namespace)  # ruff: ignore[exec-builtin]
+    exec(code, namespace)  # ruff: ignore[exec]
 
     with pytest.raises(RuntimeError, match="export failed"):
         namespace["solve_driven"](client)
@@ -344,6 +344,6 @@ def test_field_readback_plots_when_the_export_exists(tmp_path: Path) -> None:
         "explain_missing_results": lambda *_args: "",
     }
 
-    exec(cell, namespace)  # ruff: ignore[exec-builtin]
+    exec(cell, namespace)  # ruff: ignore[exec]
 
     assert [axes.contours for axes in pyplot.axes] == [1, 1]

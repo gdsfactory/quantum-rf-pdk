@@ -373,8 +373,35 @@ models miss
 
         :bdg-secondary-line:`Palace` :bdg-secondary-line:`gsim` :bdg-primary:`optimization`
 
+    .. grid-item-card:: Palace wirebonded CPW bridge
+        :link: notebooks/palace_wirebond_bridge
+        :link-type: doc
+        :class-card: notebook-card
+
+        Two wide CPW pads joined across an etched lane by three 3-D wirebonds,
+        with the driven S-parameter response up to 30 GHz and checks that the
+        wirebond skins connect to the conductor mesh.
+
+        +++
+
+        :bdg-secondary-line:`Palace` :bdg-secondary-line:`gsim` :bdg-success:`open source`
+
+    .. grid-item-card:: Palace driven coupled resonator
+        :link: notebooks/palace_driven_resonator
+        :link-type: doc
+        :class-card: notebook-card
+
+        Driven S\ :sub:`21` sweep of a side-coupled quarter-wave CPW resonator on
+        sapphire, with the loaded Q from the 3 dB bandwidth and a Lorentzian fit. The
+        solve runs on the GDSFactory+ cloud and needs an account.
+
+        +++
+
+        :bdg-secondary-line:`Palace` :bdg-secondary-line:`gsim` :bdg-primary:`models`
+        :bdg-warning:`GDSFactory+ account`
+
     .. grid-item-card:: More FEM and FDTD in gsim
-        :link: https://gdsfactory.github.io/gsim/
+        :link: https://doplaydo.github.io/gsim-legacy/
         :class-card: notebook-card notebook-card-external
 
         The gsim notebooks take a GDSFactory
@@ -471,7 +498,9 @@ coupling strengths that feed back into the layout
 
 With qubit parameters in hand, time-domain simulation under microwave control pulses
 predicts gate fidelity, leakage to non-computational states, and the impact of
-decoherence :cite:`liBoshlomQutipqipPulselevel2022,motzoi2009DRAGpulse`.
+decoherence :cite:`liBoshlomQutipqipPulselevel2022,motzoi2009DRAGpulse`. It also
+predicts how the cavity field responds during a dispersive readout pulse and decays
+after switch-off :cite:`gambettaQubitphotonInteractionsCavity2006`.
 
 .. grid:: 1 1 2 2
     :gutter: 3
@@ -489,6 +518,20 @@ decoherence :cite:`liBoshlomQutipqipPulselevel2022,motzoi2009DRAGpulse`.
 
         :bdg-secondary-line:`QuTiP-QIP` :bdg-secondary-line:`JAX` :bdg-primary:`models`
         :bdg-primary:`qutip`
+
+    .. grid-item-card:: Transient dispersive readout with Dynamiqs
+        :link: notebooks/dynamiqs_dispersive_readout
+        :link-type: doc
+        :class-card: notebook-card
+
+        Use a quarter-wave CPW layout and a transmon model to estimate the readout
+        frequencies. Compare how loaded quality factor changes cavity field separation
+        and photon decay. Differentiate the squared field separation with JAX.
+
+        +++
+
+        :bdg-secondary-line:`Dynamiqs` :bdg-secondary-line:`JAX`
+        :bdg-primary:`models` :bdg-primary:`dynamiqs`
 
 .. _notebooks-differentiable:
 
@@ -549,12 +592,20 @@ need.
   realized length and cross-section in the SAX and VACASK line models. Checks resonance,
   gain, higher-mode conversion and rational-fit error. A Manley-Rowe photon balance over
   all sidebands shows where the gain missing from single-mode theory goes.
+- :doc:`notebooks/vacask_jofet` - Compares the gate-tunable resistance and critical
+  current of a graphene JoFET compact model with digitized device data. A VACASK
+  transient of the Verilog-A model matches an independent JAX Runge-Kutta integration
+  over a current-voltage sweep.
+- :doc:`notebooks/vacask_jofet_switch` - Switches one gated JoFET branch between its on
+  bias and the Dirac point in VACASK, with the extracted gate capacitance. Reports the
+  on/off contrast, the Stewart-McCumber margin against latching, gate feedthrough,
+  settling and time-step convergence.
 
-The pages retain saved executions for documentation builds. The JPA companions need the
-external `VACASK <https://codeberg.org/arpadbuermen/VACASK>`_ simulator, which runs as a
-separate program on the Verilog-A junction and SQUID models shipped with qpdk. qpdk does
-not import or link VACASK, which keeps it outside the AGPL's combined work rule under
-the maintainer's reading in `VACASK issue #161
+The pages retain saved executions for documentation builds. The VACASK notebooks need
+the external `VACASK <https://codeberg.org/arpadbuermen/VACASK>`_ simulator, which runs
+as a separate program on the Verilog-A junction, SQUID and JoFET models shipped with
+qpdk. qpdk does not import or link VACASK, which keeps it outside the AGPL's combined
+work rule under the maintainer's reading in `VACASK issue #161
 <https://codeberg.org/arpadbuermen/VACASK/issues/161>`_.
 
 **********************
@@ -633,7 +684,7 @@ them as globs.
 
             pip install "qpdk[models]"
             pip install "qpdk[models,netket]"
-            pip install "qpdk[circulax,comsol,graphics,hfss,models,netket,pymablock,qutip,ray,scqubits]"
+            pip install "qpdk[circulax,comsol,dynamiqs,graphics,hfss,models,netket,pymablock,qutip,ray,scqubits]"
 
     .. tab-item:: From a checkout
         :sync: checkout
@@ -674,6 +725,9 @@ them as globs.
       - ``circulax``, ``optax``
       - Differentiable (JAX/DAE) circuit simulation: harmonic-balance and transient
         solvers with gradients.
+    - - ``dynamiqs``
+      - ``dynamiqs>=0.3.7,<0.4``
+      - Transient Lindblad simulation of a driven readout cavity with Dynamiqs.
     - - ``netket``
       - ``netket``, ``flax``, ``optax``
       - Exact-diagonalization and variational Hamiltonian analysis with NetKet.
@@ -782,6 +836,16 @@ Every notebook at a glance; the **Extras** column links back to :ref:`notebook-e
       - FEM electromagnetics
       - COMSOL, MPh
       - ``comsol``
+    - - :doc:`notebooks/palace_driven_resonator`
+      - FEM electromagnetics
+      - Palace, gsim
+      - ``models`` (+ ``gsim`` from the ``palace`` dependency group; GDSFactory+ account
+        for the solve)
+    - - :doc:`notebooks/palace_wirebond_bridge`
+      - FEM electromagnetics
+      - Palace, gsim
+      - ``models`` (+ ``gsim`` from the ``palace`` dependency group; saved Palace run by
+        default)
     - - :doc:`notebooks/optimize_capacitor_optuna`
       - FEM optimization
       - Optuna, Palace
@@ -802,6 +866,10 @@ Every notebook at a glance; the **Extras** column links back to :ref:`notebook-e
       - Pulse-level simulation
       - QuTiP-QIP, JAX
       - ``models``, ``qutip``
+    - - :doc:`notebooks/dynamiqs_dispersive_readout`
+      - Pulse-level simulation
+      - Dynamiqs, JAX
+      - ``models``, ``dynamiqs``
     - - :doc:`notebooks/circulax_transmon_optimization`
       - Differentiable circuit simulation
       - Circulax, JAX, Optax
@@ -817,6 +885,14 @@ Every notebook at a glance; the **Extras** column links back to :ref:`notebook-e
     - - :doc:`notebooks/vacask_cpw_parametric_amplifier`
       - CPW JPA model qualification
       - VACASK (external program), SAX
+      - ``models``
+    - - :doc:`notebooks/vacask_jofet`
+      - JoFET compact model transient
+      - VACASK (external program), JAX
+      - ``models``
+    - - :doc:`notebooks/vacask_jofet_switch`
+      - Gated JoFET switch branch
+      - VACASK (external program), JAX
       - ``models``
     - - :doc:`notebooks/matlab_integration`
       - External integration

@@ -25,6 +25,7 @@ template_dir = PATH.docs / "templates"
 
 # Models that should NOT be plotted
 skip_plots = {
+    "JofetParameters",
     "gamma_0_load",
     "launcher",
     "resonator_frequency",
@@ -141,6 +142,14 @@ helper_categories = [
             "qpdk.models.esr",
             "qpdk.models.nanowire",
         ),
+    ),
+    Category(
+        "jofet",
+        "Graphene JoFET",
+        "Gate-tunable normal resistance and critical current of a graphene Josephson "
+        "field-effect transistor, its gate capacitance, the Stewart-McCumber "
+        "parameter and the RSJ mean voltage.",
+        ("qpdk.models.jofet",),
     ),
 ]
 

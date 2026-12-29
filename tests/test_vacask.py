@@ -19,8 +19,15 @@ from typing import TYPE_CHECKING
 import jax.numpy as jnp
 import numpy as np
 import pytest
+from scipy.integrate import solve_ivp
 
 from qpdk import PDK
+from qpdk.models.jofet import (
+    JofetParameters,
+    jofet_critical_current,
+    jofet_normal_resistance,
+    rsj_mean_voltage,
+)
 from qpdk.models.waveguides import straight
 from qpdk.simulation.vacask import (
     VACASK_MODELS_DIR,
@@ -245,7 +252,7 @@ def test_netlist_copies_qpdk_models_only(tmp_path: Path) -> None:
     }
 
 
-@pytest.mark.parametrize("name", ["josephson_junction.va", "squid.va"])
+@pytest.mark.parametrize("name", ["josephson_junction.va", "squid.va", "jofet.va"])
 def test_models_ship_as_package_data(name: str) -> None:
     assert "module" in (VACASK_MODELS_DIR / name).read_text()
 
@@ -575,6 +582,213 @@ def test_squid_inductance_vs_flux() -> None:
         expected = PHI_0 / (2 * np.pi * ic * np.cos(np.pi * phi))
         np.testing.assert_allclose(inductance.real, expected, rtol=1e-6)
         np.testing.assert_allclose(inductance.imag, 0, atol=1e-6 * abs(expected))
+
+
+@pytest.mark.vacask
+def test_jofet_small_signal_vs_gate() -> None:
+    """The JoFET at zero bias is L_J = Phi_0/(2 pi Ic) parallel to Rn and Cj.
+
+    Ic and Rn follow the gate as in :mod:`qpdk.models.jofet`, and the gate
+    draws no current.
+    """
+    gate = [-15.0, -12.0, -6.0, 0.0, 10.0]
+    netlist = Netlist(
+        "JoFET small-signal impedance vs gate",
+        loads=["jofet.va"],
+        circuit="""
+            model isource isource
+            model vsource vsource
+            model jofet jofet
+            iin (0 d) isource dc=0 mag=1
+            vg (g 0) vsource dc=0
+            x1 (d 0 g) jofet
+        """,
+        control=f"""
+            {OPTIONS}
+            sweep gate instance="vg" parameter="dc" values={format_value(gate)}
+            analysis ac1 ac values=[1G, 5G]
+        """,
+    )
+    groups = Vacask.find().run(netlist)["ac1"].split("gate")
+    np.testing.assert_allclose([g["gate"][0].real for g in groups], gate)
+    for group, vg in zip(groups, gate, strict=True):
+        omega = 2 * np.pi * group["frequency"].real
+        ic = float(jofet_critical_current(vg))
+        rn = float(jofet_normal_resistance(vg))
+        admittance = (
+            2 * np.pi * ic / (1j * omega * PHI_0)
+            + 1 / rn
+            + 1j * omega * JofetParameters().capacitance
+        )
+        np.testing.assert_allclose(group["d"], 1 / admittance, rtol=1e-5)
+        np.testing.assert_allclose(group["vg:flow(br)"], 0, atol=1e-12)
+
+
+@pytest.mark.vacask
+def test_jofet_transient_matches_rsj_limit() -> None:
+    """With cj = 0 the running-state mean voltage is Rn sqrt(I^2 - Ic^2).
+
+    The bias ramps up over 0.5 ns and then holds. Without capacitance the
+    phase grows monotonically, so the mean voltage follows from the time the
+    phase takes to advance by a whole number of 2 pi slips.
+    """
+    ratios, rise, stop, step = [1.5, 3.0], 0.5e-9, 3.5e-9, 0.1e-12
+    ic = float(jofet_critical_current(0.0))
+    rn = float(jofet_normal_resistance(0.0))
+    lines = ["model isource isource", "model vsource vsource", "model jofet jofet"]
+    lines.append("vg (g 0) vsource dc=0")
+    for k, ratio in enumerate(ratios):
+        wave = format_value([0, 0, rise, ratio * ic, stop, ratio * ic])
+        lines += [
+            f'ib{k} (0 d{k}) isource type="pwl" wave={wave}',
+            f"x{k} (d{k} 0 g) jofet cj=0",
+        ]
+    netlist = Netlist(
+        "JoFET RSJ limit",
+        loads=["jofet.va"],
+        circuit="\n".join(lines),
+        control=f"""
+            {OPTIONS}
+            analysis tran1 tran stop={stop!r} step={step!r} maxstep={step!r} \\
+                icmode="op"
+        """,
+    )
+    tran = Vacask.find().run(netlist)["tran1"]
+    time = tran["time"].real
+    settled = time > 1e-9
+    for k, ratio in enumerate(ratios):
+        phase = tran[f"x{k}:ph"].real[settled]
+        slips = np.floor((phase[-1] - phase[0]) / (2 * np.pi))
+        assert slips >= 20
+        start, end = np.interp(
+            [phase[0], phase[0] + 2 * np.pi * slips], phase, time[settled]
+        )
+        mean_voltage = PHI_0 * slips / (end - start)
+        np.testing.assert_allclose(
+            mean_voltage, float(rsj_mean_voltage(ratio * ic, ic, rn)), rtol=1e-4
+        )
+
+
+@pytest.mark.vacask
+def test_jofet_gate_pulse_with_source_common_mode() -> None:
+    """A gate pulse drives the finite-Cj junction into the running state."""
+    params = JofetParameters()
+    bias, start, edge, stop = 500e-9, 1.0, 0.5, 5.0
+    gate_off = params.dirac_voltage
+    drive_resistance = 100.0
+    drive_voltage = bias * drive_resistance
+    time_scale, voltage_scale, step = 1e-9, 1e-6, 0.25e-12
+    lines = ["model vsource vsource", "model resistor resistor", "model jofet jofet"]
+    gate = format_value([
+        0,
+        0,
+        start * time_scale,
+        0,
+        (start + edge) * time_scale,
+        gate_off,
+    ])
+    for k, offset in enumerate((0.0, 0.25)):
+        lines += [
+            f"vs{k} (s{k} 0) vsource dc={offset!r}",
+            f"vin{k} (in{k} s{k}) vsource dc={drive_voltage!r}",
+            f"r{k} (in{k} d{k}) resistor r={drive_resistance!r}",
+            f'vg{k} (g{k} s{k}) vsource type="pwl" wave={gate}',
+            f"x{k} (d{k} s{k} g{k}) jofet",
+        ]
+    netlist = Netlist(
+        "Finite-capacitance JoFET gate pulse",
+        loads=["jofet.va", "resistor.osdi"],
+        circuit="\n".join(lines),
+        control=f"""{OPTIONS}
+            analysis tran1 tran stop={stop * time_scale!r} step={step!r} maxstep={step!r} icmode="op"
+        """,
+    )
+
+    def derivative(time: float, state: np.ndarray) -> tuple[float, float]:
+        phase, scaled_voltage = state
+        voltage = scaled_voltage * voltage_scale
+        vg = gate_off * np.clip((time - start) / edge, 0, 1)
+        ic = float(jofet_critical_current(vg))
+        rn = float(jofet_normal_resistance(vg))
+        current = (drive_voltage - voltage) / drive_resistance
+        return (
+            2 * np.pi * voltage * time_scale / PHI_0,
+            (current - ic * np.sin(phase) - voltage / rn)
+            * time_scale
+            / (params.capacitance * voltage_scale),
+        )
+
+    initial_phase = np.arcsin(bias / float(jofet_critical_current(0.0)))
+    reference = solve_ivp(
+        derivative,
+        (0, stop),
+        [initial_phase, 0],
+        t_eval=[0.75, 0.95, 3.0, stop],
+        max_step=0.002,
+        rtol=1e-8,
+        atol=1e-10,
+    )
+    assert reference.success
+    times = reference.t
+    expected = (
+        np.diff(reference.y[0]) * PHI_0 / (2 * np.pi * np.diff(times) * time_scale)
+    )
+    assert expected[-1] > 10e-6
+    tran = Vacask.find().run(netlist)["tran1"]
+    for k in range(2):
+        phase = np.interp(times * time_scale, tran["time"].real, tran[f"x{k}:ph"].real)
+        voltage = np.diff(phase) * PHI_0 / (2 * np.pi * np.diff(times) * time_scale)
+        np.testing.assert_allclose(voltage[0], expected[0], atol=1e-8)
+        np.testing.assert_allclose(voltage[-1], expected[-1], rtol=2e-3)
+
+
+@pytest.mark.vacask
+def test_jofet_harmonic_balance_phase_locked() -> None:
+    """HB matches the transient steady state for an AC drive below Ic.
+
+    The phase is not wrapped, so HB only covers states with zero mean
+    V(d, s). A 5 GHz drive of 0.5 Ic with no DC bias keeps the junction in
+    the zero-voltage state.
+    """
+    freq, periods, nharm = 5e9, 20, 9
+    ampl = 0.5 * float(jofet_critical_current(0.0))
+    circuit = f"""
+        model isource isource
+        model vsource vsource
+        model jofet jofet
+        iin (0 d) isource dc=0 type="sine" sinedc=0 ampl={ampl!r} freq={freq!r}
+        vg (g 0) vsource dc=0
+        x1 (d 0 g) jofet
+    """
+    vacask = Vacask.find()
+    hb = vacask.run(
+        Netlist(
+            "JoFET HB",
+            loads=["jofet.va"],
+            circuit=circuit,
+            control=f"{OPTIONS}\nanalysis hb1 hb freq=[{freq!r}] nharm={nharm}",
+        )
+    )["hb1"]
+    step = 1 / (400 * freq)
+    tran = vacask.run(
+        Netlist(
+            "JoFET HB reference",
+            loads=["jofet.va"],
+            circuit=circuit,
+            control=f"""
+                {OPTIONS}
+                analysis tran1 tran stop={periods / freq!r} step={step!r} \\
+                    maxstep={step!r} icmode="op"
+            """,
+        )
+    )["tran1"]
+    # Fourier components of the last five periods, single-sided like HB.
+    t = np.linspace((periods - 5) / freq, periods / freq, 2000, endpoint=False)
+    v = np.interp(t, tran["time"].real, tran["d"].real)
+    spectrum = 2 * np.fft.rfft(v)[[5, 15]] / t.size
+    np.testing.assert_allclose(hb["frequency"].real[[1, 3]], [freq, 3 * freq])
+    np.testing.assert_allclose(np.abs(hb["d"][[1, 3]]), np.abs(spectrum), rtol=1e-3)
+    np.testing.assert_allclose(hb["d"][0], 0, atol=1e-12)
 
 
 @pytest.mark.vacask

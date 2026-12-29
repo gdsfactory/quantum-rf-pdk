@@ -57,7 +57,7 @@ the analytical helpers used to design them. Install them with
 {{ func_name }}
 {{ '"' * func_name | length }}
 
-.. autofunction:: qpdk.models.{{ func_name }}
+.. auto{{ "class" if func_name[0].isupper() else "function" }}:: qpdk.models.{{ func_name }}
 
 {%             for symbol in model_symbols.get(func_name, []) %}
 .. figure:: {{ symbol }}

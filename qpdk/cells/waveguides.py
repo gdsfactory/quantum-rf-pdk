@@ -282,17 +282,17 @@ def tee(cross_section: CrossSectionSpec = "cpw") -> gf.Component:
     c = gf.Component()
     cross_section = gf.get_cross_section(cross_section)
     etch_section = get_etch_section(cross_section)
-    nxn_ref = c << nxn(**{
-        "north": 1,
-        "east": 1,
-        "south": 1,
-        "west": 1,
-        "cross_section": cross_section,
-        "wg_width": cross_section.width,
-        "xsize": cross_section.width,
-        "ysize": cross_section.width,
-        "layer": cross_section.layer,
-    })
+    nxn_ref = c << nxn(
+        north=1,
+        east=1,
+        south=1,
+        west=1,
+        cross_section=cross_section,
+        wg_width=cross_section.width,
+        xsize=cross_section.width,
+        ysize=cross_section.width,
+        layer=cross_section.layer,
+    )
     for port in list(nxn_ref.ports)[:-1]:
         straight_ref = c << straight(
             cross_section=cross_section, length=etch_section.width

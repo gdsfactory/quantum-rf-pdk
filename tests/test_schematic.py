@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib
 import math
 import re
+from collections import Counter
 from functools import partial
 from importlib.resources import files
 from typing import TYPE_CHECKING, Any
@@ -200,6 +201,28 @@ def _spread_ports(count: int, size: int) -> list[int]:
     return [*first, (size + 1) // 2, *second] if count % 2 else [*first, *second]
 
 
+_ORIENTATION_SIDE = {0: "right", 90: "top", 180: "left", 270: "bottom"}
+
+
+def _mosaic_ports(ports: list[dict]) -> list[dict]:
+    """Mirror GDSFactory+'s clockwise-to-Mosaic port reorder.
+
+    The factory port lists follow gdsfactory's clockwise convention, so
+    GDSFactory+ reverses the left and bottom groups before spreading them
+    over the symbol.
+
+    Returns:
+        The ports with the left and bottom groups reversed.
+    """
+    items = [dict(port) for port in ports]
+    for side in ("left", "bottom"):
+        idxs = [i for i, port in enumerate(items) if port["side"] == side]
+        for k in range(len(idxs) // 2):
+            first, last = idxs[k], idxs[-1 - k]
+            items[first], items[last] = items[last], items[first]
+    return items
+
+
 def _symbol_anchors(ports: list[dict]) -> set[tuple[float, float]]:
     """Canvas position of every port anchor in a symbol drawn at 100 units per cell."""
     width, height = _mosaic_box(ports)
@@ -369,8 +392,8 @@ def test_quarter_wave_resonator_coupled_symbol_port_sides() -> None:
     assert isinstance(schematic, DSchematic)
 
     assert [(p["name"], p["side"]) for p in _info(schematic, "ports")] == [
-        ("coupling_o1", "left"),
         ("resonator_o1", "left"),
+        ("coupling_o1", "left"),
         ("coupling_o2", "right"),
     ]
     coupling_o1 = schematic.ports["coupling_o1"]
@@ -381,6 +404,48 @@ def test_quarter_wave_resonator_coupled_symbol_port_sides() -> None:
     assert isinstance(resonator_o1.y, float)
     assert coupling_o1.y > resonator_o1.y
     assert resonator_o1.orientation == 180
+
+
+def test_multi_pin_sides_follow_the_layout_port_order() -> None:
+    """Stack same-side symbol pins in the same order as the layout.
+
+    GDSFactory+ reverses the left and bottom port groups before it spreads
+    them over the symbol, so declaring those groups top-to-bottom or
+    left-to-right turns the pins upside down.
+    """
+    checked = 0
+    for name, cell in PDK.cells.items():
+        schematic = _get_schematic(cell)
+        if schematic is None:
+            continue
+        ports = _info(schematic, "ports")
+        if not ports or max(Counter(p["side"] for p in ports).values()) < 2:
+            continue
+
+        component = cell() if callable(cell) else cell
+        layout = {port.name: port for port in component.ports}
+        mosaic_ports = _mosaic_ports(ports)
+        for side in _SIDES:
+            group = [
+                p["name"]
+                for p in mosaic_ports
+                if p["side"] == side and p["name"] in layout
+            ]
+            if len(group) < 2:
+                continue
+            if any(
+                _ORIENTATION_SIDE.get(round(layout[n].orientation) % 360) != side
+                for n in group
+            ):
+                continue
+            if side in {"left", "right"}:
+                expected = sorted(group, key=lambda n: -layout[n].y)
+            else:
+                expected = sorted(group, key=lambda n: layout[n].x)
+            assert group == expected, f"{name} {side}: {group} != {expected}"
+            checked += 1
+
+    assert checked
 
 
 @pytest.mark.parametrize(

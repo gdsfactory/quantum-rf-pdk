@@ -10,7 +10,7 @@
 #   layer    GDS layer the level is drawn from (a qpdk/layers.yaml entry).
 #   derived  true when the level is a DerivedLayer built from `layer`.
 #   color    layers.yaml entry that colours it, defaulting to `layer`, or one
-#            of the neutral looks `substrate`, `vacuum` and `oxide`.
+#            of the neutral looks `substrate`, `vacuum`, `oxide` and `dielectric`.
 #   shade    optional darkening in percent, to tell same-layer levels apart.
 #   note     optional remark printed after the thickness.
 stacks:
@@ -61,4 +61,15 @@ stacks:
     reuses:
       M1: {material: Nb, thickness: 0.155, zmin: 0, layer: M1_DRAW}
       Substrate: {material: Si, thickness: 500, zmin: -500.15, layer: SIM_AREA, color: substrate}
+      Vacuum: {material: vacuum, thickness: 500, zmin: 0, layer: SIM_AREA, color: vacuum}
+  LAYER_STACK_JOFET:
+    title: (standalone; Oxide 90 nm, TopGate 55 nm)
+    levels:
+      GrapheneContact: {material: Al, thickness: 0.035, zmin: 0, layer: GRAPHENE_CONTACT}
+      GateOxide: {material: Al2O3, thickness: 0.065, zmin: 0, layer: SIM_AREA, color: dielectric}
+      TopGateChannel: {material: Al, thickness: 0.033, zmin: 0.032, layer: TOP_GATE, derived: true, shade: 25}
+    reuses:
+      Oxide: {material: SiO2, thickness: 0.09, zmin: -0.09, layer: SIM_AREA, color: oxide}
+      TopGate: {material: Al, thickness: 0.055, zmin: 0.065, layer: TOP_GATE}
+      Substrate: {material: Si, thickness: 500, zmin: -500.09, layer: SIM_AREA, color: substrate}
       Vacuum: {material: vacuum, thickness: 500, zmin: 0, layer: SIM_AREA, color: vacuum}
