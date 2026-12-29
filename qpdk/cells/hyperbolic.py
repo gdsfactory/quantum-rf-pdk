@@ -792,6 +792,8 @@ def _meander_points(
         )
     for _ in range(80):
         mid = (lo + hi) / 2
+        if mid in {lo, hi}:
+            break
         if _smoothed_length(capped(mid), r) < length:
             lo = mid
         else:
