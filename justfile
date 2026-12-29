@@ -87,6 +87,38 @@ build:
     @rm -rf dist
     uv build
 
+# Time a fresh build of the registered library cells with their default settings
+[group('build')]
+[script('bash')]
+[unix]
+bench:
+    set -euo pipefail
+    export BENCH_PDK={{ quote(pdk) }}
+    python_code=$(cat <<'PY'
+    import os
+    from importlib import import_module
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+
+    import gdsfactory as gf
+
+    # gdsfactory resolves the project settings from the store location.
+    with TemporaryDirectory(dir=Path.cwd()) as directory:
+        gf.open_store(str(Path(directory) / "library.gdsf"))
+        package = os.environ["BENCH_PDK"]
+        cells = import_module(package).PDK.cells
+        names = [name for name in cells if name.startswith(f"{package}.cells.")]
+        if not names:
+            raise RuntimeError(f"No library cells registered for {package}")
+        with gf.build():
+            for name in names:
+                cells[name]()
+        print(f"Built {len(names)} {package} library cells")
+    PY
+    )
+    uv run --locked --no-default-groups hyperfine --warmup 1 --runs 10 --show-output \
+        --command-name "$BENCH_PDK library, fresh store" "python -c '$python_code'"
+
 # Generate and show a PDK component by name (opens interactive chooser by default), saving its GDS to build/
 [group('build')]
 [script('uv', 'run', 'python')]
