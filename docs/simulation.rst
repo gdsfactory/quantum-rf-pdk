@@ -687,6 +687,20 @@ Distributed CPW physics lives in ``qpdk.models.couplers.cpw_coupling_model``;
 ``coupler_straight`` uses the same Palace mutual-capacitance lookup through
 ``cpw_cpw_coupling_capacitance``.
 
+**Driven CPW reference coupon**
+
+Run ``uv run --script qpdk/models/datasets/recipes/cpw_driven.py --dry-run`` to preview
+the two lengths. Omit ``--dry-run`` to solve at 4, 6 and 8 GHz. Load the output with
+``s_parameters_model("build/datasets/cpw_driven_palace")`` and pass ``length`` in µm and
+``f`` in Hz.
+
+Magnetic walls close the box so the launch faces do not absorb the CPW field. The two 50
+ohm ports span the slots over the last 5 µm at each end. Compare the phase of S21
+between the 200 and 400 µm coupons to check the delay of the extra 200 µm. Keep the same
+port orientation and normalization in both runs. The finite grounds and launches can
+affect the absolute phase. This small grid is a reference experiment. Mesh refinement,
+domain sensitivity and independent holdouts are still needed before using it for design.
+
 For a full-wave dataset, copy ``meander_inductor.py`` and use the shared
 ``_driven.Recipe`` and ``_driven.run_cli`` helpers. Supply your geometry grid,
 frequencies in Hz and port names in matrix order. The ``prepare`` function builds and
