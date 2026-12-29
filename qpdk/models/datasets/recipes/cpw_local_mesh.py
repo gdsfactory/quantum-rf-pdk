@@ -47,8 +47,30 @@ def _curves(faces: list[int]) -> set[int]:
     return {int(t) for dim, t in edges if dim == 1}
 
 
+def _layouts(length: int) -> dict[str, list[int]]:
+    """Return strap centers in microns from the left end."""
+    mid = length // 2
+    q = length // 4
+    return {
+        "open": [],
+        "center": [mid],
+        "near": [12, length - 12],
+        "inset": [32, length - 32],
+        "quarter": [q, length - q],
+        "cluster": [12, 32, length - 32, length - 12],
+        "spread": [12, q, length - q, length - 12],
+        "triple": [12, mid, length - 12],
+    }
+
+
 def _mesh(
-    length: int, edge: float, launch: float, output: Path, template: Path, coupled: bool
+    length: int,
+    edge: float,
+    launch: float,
+    output: Path,
+    template: Path,
+    coupled: bool,
+    spacing: bool,
 ) -> None:
     """Build the fixed pilot stack with local refinement on slots and port sheets."""
     g = gmsh.model
@@ -65,8 +87,16 @@ def _mesh(
             (2, o.addRectangle(x, lo, 300, w, hi - lo))
             for x, w in [(0, 5), (5, length - 10), (length - 5, 5)]
         )
-    if coupled:
-        x = length / 2 - 3
+    layouts = (
+        _layouts(length) if spacing else {"bridged": [length // 2], "unbridged": []}
+    )
+    stations = (
+        sorted({x for positions in layouts.values() for x in positions})
+        if coupled
+        else []
+    )
+    for center in stations:
+        x = center - 3
         planes.append((2, o.addRectangle(x, -15, 303, 6, 60)))
         for y in [-15, 15, 45]:
             plane = o.addRectangle(x, y, 300, 6, 3)
@@ -77,7 +107,7 @@ def _mesh(
     ids: dict[int, list[int]] = {i: [] for i in range(1, wall + 3)}
     for _, v in g.getEntities(3):
         ids[1 if o.getCenterOfMass(3, v)[2] < 300 else 2].append(v)
-    bridge = []
+    faces: dict[int, list[int]] = {x: [] for x in stations}
     for _, t in g.getEntities(2):
         x0, y0, z0, x1, y1, z1 = [round(n, 5) for n in g.getBoundingBox(2, t)]
         if z0 == z1 == 300:
@@ -93,7 +123,7 @@ def _mesh(
             else:
                 key = 3
         elif z0 >= 300 and z1 < 600 and x0 > 0 and x1 < length:
-            bridge.append(t)
+            faces[round((x0 + x1) / 2)].append(t)
             continue
         else:
             key = wall if z1 <= 300 else wall + 2
@@ -115,8 +145,9 @@ def _mesh(
         raise ValueError("Unexpected gsim physical groups for the CPW pilot")
     for k, tags in ids.items():
         g.addPhysicalGroup(3 if k < 3 else 2, tags, k, names[k])
+    bridge = [t for group in faces.values() for t in group]
     if coupled:
-        if len(bridge) != 5:
+        if any(len(group) != 5 for group in faces.values()):
             raise ValueError("Expected two spans and three ground contacts")
         g.addPhysicalGroup(2, bridge, wall + 3, "GROUND_STRAP")
     f = g.mesh.field
@@ -157,10 +188,18 @@ def _mesh(
     g.mesh.generate(3)
     if coupled:
         output.mkdir(parents=True, exist_ok=False)
-        _write(template, output / "bridged", wall + 3)
-        # Keep identical tetrahedra for the unbridged control.
+        # Inactive straps stay as interior faces of the same volume mesh.
         g.removePhysicalGroups([(2, wall + 3)])
-        _write(template, output / "unbridged")
+        g.removePhysicalName("GROUND_STRAP")
+        for name, positions in layouts.items():
+            if not positions:
+                _write(template, output / name)
+                continue
+            tags = [t for x in positions for t in faces[x]]
+            g.addPhysicalGroup(2, tags, wall + 3, "GROUND_STRAP")
+            _write(template, output / name, wall + 3)
+            g.removePhysicalGroups([(2, wall + 3)])
+            g.removePhysicalName("GROUND_STRAP")
     else:
         _write(template, output)
 
@@ -176,21 +215,26 @@ def _write(template: Path, output: Path, strap: int | None = None) -> None:
     (output / "config.json").write_text(json.dumps(cfg, indent=2))
 
 
-def _adaptive(template: Path, steps: int) -> None:
-    """Save each step of a bounded single-frequency mesh study."""
+def _study(template: Path, *, steps: int | None) -> None:
+    """Prepare a full adaptive solve or a fixed-mesh o1 column at 8 GHz."""
     path = template / "config.json"
     cfg = json.loads(path.read_text())
-    cfg["Model"]["Refinement"].update(
-        MaxIts=steps,
-        UpdateFraction=0.18,
-        MaxSize=1_500_000 if steps <= 3 else 1_700_000,
-        SaveAdaptIterations=True,
-        Tol=0.01,
-    )
-    cfg["Solver"]["Linear"]["EstimatorTol"] = 1e-6
     cfg["Solver"]["Driven"]["Samples"] = [
         {"Type": "Point", "Freq": [8.0], "SaveStep": 0}
     ]
+    if steps:
+        cfg["Model"]["Refinement"].update(
+            MaxIts=steps,
+            UpdateFraction=0.18,
+            MaxSize=1_500_000 if steps <= 3 else 1_700_000,
+            SaveAdaptIterations=True,
+            Tol=0.01,
+        )
+        cfg["Solver"]["Linear"]["EstimatorTol"] = 1e-6
+    else:
+        for port in cfg["Boundaries"]["LumpedPort"]:
+            port["Excitation"] = int(port["Index"] == 1)
+        cfg["Solver"]["Linear"]["Tol"] = 1e-10
     path.write_text(json.dumps(cfg, indent=2))
 
 
@@ -216,7 +260,14 @@ def main() -> None:
         help="Set the maximum number of adaptive refinements at 8 GHz",
     )
     parser.add_argument("--coupled", action="store_true")
+    parser.add_argument(
+        "--spacing-study",
+        action="store_true",
+        help="Prepare eight matched layouts at 8 GHz with only o1 driven",
+    )
     args = parser.parse_args()
+    if args.spacing_study and (not args.coupled or args.amr_steps):
+        parser.error("--spacing-study requires --coupled and a fixed mesh")
     if not 0.25 <= args.launch <= args.edge <= 2:
         parser.error("Use 0.25 <= launch <= edge <= 2 in um")
     PDK.activate()
@@ -226,12 +277,18 @@ def main() -> None:
             coupler_driven.prepare({"length": args.length, "gap": 20}, template, 2)
         else:
             cpw_driven.prepare({"length": args.length}, template, 2)
-        if args.amr_steps:
-            _adaptive(template, args.amr_steps)
+        if args.amr_steps or args.spacing_study:
+            _study(template, steps=args.amr_steps)
         gmsh.initialize()
         try:
             _mesh(
-                args.length, args.edge, args.launch, args.output, template, args.coupled
+                args.length,
+                args.edge,
+                args.launch,
+                args.output,
+                template,
+                args.coupled,
+                args.spacing_study,
             )
         finally:
             gmsh.finalize()

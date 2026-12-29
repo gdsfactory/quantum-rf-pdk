@@ -87,17 +87,25 @@ def test_stored_coupling(coupled) -> None:
 
 @pytest.mark.palace
 @pytest.mark.usefixtures("coupled")
-def test_matched_bridge_mesh(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("amr", [True, False])
+def test_matched_bridge_mesh(
+    amr: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     palace = pytest.importorskip("gsim.palace")
     if "outer_boundary" not in palace.DrivenSim.model_fields:
         pytest.skip("Use the standalone gsim pin for PMC walls")
     local = importlib.import_module("cpw_local_mesh")
     output = tmp_path / "local"
-    monkeypatch.setattr("sys.argv", ["cpw_local_mesh", str(output), "--coupled"])
+    monkeypatch.setattr(
+        "sys.argv",
+        ["cpw_local_mesh", str(output), "--coupled"] + (["--amr"] if amr else []),
+    )
     local.main()
     on, off = output / "bridged", output / "unbridged"
     config = json.loads((on / "config.json").read_text())
     assert config["Boundaries"]["PEC"]["Attributes"].pop() == 15
+    assert config["Model"]["Refinement"]["MaxIts"] == (3 if amr else 0)
+    assert [p["Excitation"] for p in config["Boundaries"]["LumpedPort"]] == [1, 2, 3, 4]
     assert config == json.loads((off / "config.json").read_text())
     assert (on / "port_information.json").read_bytes() == (
         off / "port_information.json"
@@ -136,3 +144,62 @@ def test_stored_ground_strap() -> None:
         assert abs(s["o4", "o1"]) > 0.99
         far.append(20 * np.log10(abs(s["o3", "o1"])))
     np.testing.assert_allclose(far, [-58.3187, -58.6528], atol=1e-4)
+
+
+@pytest.mark.palace
+@pytest.mark.usefixtures("coupled")
+def test_bridge_spacing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    palace = pytest.importorskip("gsim.palace")
+    if "outer_boundary" not in palace.DrivenSim.model_fields:
+        pytest.skip("Use the standalone gsim pin for PMC walls")
+    local = importlib.import_module("cpw_local_mesh")
+    output = tmp_path / "study"
+    argv = ["cpw_local_mesh", str(output), "--spacing-study"]
+    monkeypatch.setattr("sys.argv", argv)
+    with pytest.raises(SystemExit):
+        local.main()
+    argv.extend(["--coupled", "--amr"])
+    with pytest.raises(SystemExit):
+        local.main()
+    argv.pop()
+    local.main()
+    layouts = local._layouts(200)
+    assert layouts["cluster"] == [12, 32, 168, 188]
+    assert layouts["spread"] == [12, 50, 150, 188]
+    assert len(layouts) == 8
+    control = (output / "open" / "palace.msh").read_text().split("$Nodes\n")[1]
+    nodes, elements = control.split("$EndNodes")
+    xyz = np.loadtxt(nodes.splitlines()[1:])[:, 1:]
+
+    def volume(mesh: str) -> list[list[str]]:
+        return [r.split()[3:] for r in mesh.splitlines() if r.split()[1:2] == ["4"]]
+
+    reference = volume(elements)
+    assert reference
+    for name, positions in layouts.items():
+        folder = output / name
+        config = json.loads((folder / "config.json").read_text())
+        assert config["Solver"]["Driven"]["Samples"] == [
+            {"Type": "Point", "Freq": [8], "SaveStep": 0}
+        ]
+        assert config["Solver"]["Linear"]["Tol"] == pytest.approx(1e-10)
+        bc = config["Boundaries"]
+        assert bc["PEC"]["Attributes"] == ([3, 15] if positions else [3])
+        assert [p["Excitation"] for p in bc["LumpedPort"]] == [1, 0, 0, 0]
+        mesh = (folder / "palace.msh").read_text().split("$Nodes\n")[1]
+        assert mesh.startswith(nodes)
+        assert volume(mesh.split("$EndNodes")[1]) == reference
+        faces = [
+            list(map(int, row.split()[5:]))
+            for row in mesh.split("$EndNodes")[1].splitlines()
+            if row.split()[1:4] == ["2", "2", "15"]
+        ]
+        if not positions:
+            assert not faces
+            continue
+        points = xyz[np.array(faces).ravel() - 1]
+        for x in positions:
+            contact = points[
+                (abs(points[:, 0] - x) < 3.001) & np.isclose(points[:, 2], 300)
+            ]
+            assert set(contact[:, 1]) == {-15, 15, 45}
