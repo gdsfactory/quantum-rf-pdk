@@ -294,12 +294,16 @@ def _instance_name(instance: Any) -> str | None:
 class _IdentifierNamer:
     """Keep valid instance names and rename invalid ones with SmartNamer."""
 
-    def __init__(self) -> None:
-        """Create the fallback SmartNamer for invalid identifiers."""
+    def __init__(self, cell: Component | ComponentAllAngle) -> None:
+        """Reserve valid labels before an invalid one can claim their spelling."""
         self._fallback = SmartNamer(function_namer)
-        self._names: dict[str, str] = {}
+        self._names = {
+            name: name
+            for inst in cell.insts
+            if (name := _instance_name(inst)) is not None and name.isidentifier()
+        }
         self._renames: dict[str, str] = {}
-        self._used: set[str] = set()
+        self._used = set(self._names)
 
     def __call__(self, instance: Any) -> str:
         """Return a valid Python identifier for an instance name."""
@@ -347,24 +351,25 @@ def _placement_endpoints(
     return ports, endpoints
 
 
-def _endpoint_in_placement(endpoint: Any, endpoints: set[str]) -> bool:
-    """Return whether an endpoint is a placement endpoint, including array elements."""
-    if not isinstance(endpoint, str):
-        return False
-    if endpoint in endpoints:
-        return True
-    instance, sep, port = endpoint.rpartition(",")
-    if not sep or "<" not in instance:
-        return False
-    return f"{instance.partition('<')[0]},{port}" in endpoints
-
-
 def _drop_placement(
     netlist: dict[str, Any],
     ports: set[str],
     endpoints: set[str],
 ) -> dict[str, Any]:
     """Return a netlist without placement ports, nets, or connections."""
+    instances = netlist.get("instances") or {}
+
+    def is_placement(endpoint: Any) -> bool:
+        if not isinstance(endpoint, str):
+            return False
+        if endpoint in endpoints:
+            return True
+        instance, sep, port = endpoint.rpartition(",")
+        if not sep or instance in instances:
+            return False
+        base, bracket, index = instance.rpartition("<")
+        return bool(bracket and index.endswith(">") and f"{base},{port}" in endpoints)
+
     netlist_ports = netlist.get("ports") or {}
     filtered = {
         **netlist,
@@ -378,15 +383,13 @@ def _drop_placement(
         filtered["nets"] = tuple(
             net
             for net in netlist["nets"]
-            if not _endpoint_in_placement(net.get("p1"), endpoints)
-            and not _endpoint_in_placement(net.get("p2"), endpoints)
+            if not is_placement(net.get("p1")) and not is_placement(net.get("p2"))
         )
     if "connections" in netlist:
         filtered["connections"] = {
             p1: p2
             for p1, p2 in netlist["connections"].items()
-            if not _endpoint_in_placement(p1, endpoints)
-            and not _endpoint_in_placement(p2, endpoints)
+            if not is_placement(p1) and not is_placement(p2)
         }
     return filtered
 
@@ -398,16 +401,23 @@ def _rename_endpoint(endpoint: Any, renames: dict[str, str]) -> Any:
     instance, sep, port = endpoint.rpartition(",")
     if not sep:
         return endpoint
-    base, bracket, element = instance.partition("<")
-    new = renames.get(instance) or renames.get(base)
-    if new is None:
-        return endpoint
-    suffix = f"<{element}" if bracket else ""
-    return f"{new}{suffix},{port}"
+    if instance in renames:
+        return f"{renames[instance]},{port}"
+    base, bracket, element = instance.rpartition("<")
+    if bracket and element.endswith(">") and base in renames:
+        return f"{renames[base]}<{element},{port}"
+    return endpoint
 
 
 def _rename_netlist_endpoints(netlist: dict[str, Any], renames: dict[str, str]) -> None:
-    """Apply identifier renames to ports, nets, and connection endpoints."""
+    """Repair endpoints that still refer to the original instance name."""
+    # A sanitized name can also be the original name of another instance.
+    instances = netlist.get("instances") or {}
+    renames = {
+        old: new
+        for old, new in renames.items()
+        if old not in instances and new in instances
+    }
     if not renames:
         return
     if "ports" in netlist:
@@ -559,13 +569,21 @@ def get_circuit_netlist(
     """
     if kwargs.get("component_namer") is None:
         kwargs["component_namer"] = function_namer
+    namers: dict[str, _IdentifierNamer] = {}
+
+    def local_namer(cell: Component | ComponentAllAngle) -> _IdentifierNamer:
+        key = cell.name or cell.cell_name()
+        if key not in namers:
+            namers[key] = _IdentifierNamer(cell)
+        return namers[key]
+
+    def name_instance(instance: Any) -> str:
+        return local_namer(getattr(instance, "parent_cell", component))(instance)
+
     instance_namer = kwargs.get("instance_namer")
     if instance_namer is None:
-        instance_namer = _IdentifierNamer()
+        instance_namer = name_instance
         kwargs["instance_namer"] = instance_namer
-    renames = (
-        instance_namer._renames if isinstance(instance_namer, _IdentifierNamer) else {}
-    )
     if kwargs.get("recursive"):
         component_namer = kwargs.get("component_namer") or function_namer
         recorder, records, duplicates = _recursive_netlist_recorder(
@@ -587,11 +605,13 @@ def get_circuit_netlist(
             cell, model_name = record
             if model_name is not None:
                 continue
-            _rename_netlist_endpoints(netlist, renames)
+            if instance_namer is name_instance:
+                _rename_netlist_endpoints(netlist, local_namer(cell)._renames)
             result[name] = _drop_placement(
                 netlist, *_placement_endpoints(cell, instance_namer)
             )
         return result
     netlist: dict[str, Any] = component.get_netlist(**kwargs)
-    _rename_netlist_endpoints(netlist, renames)
+    if instance_namer is name_instance:
+        _rename_netlist_endpoints(netlist, local_namer(component)._renames)
     return _drop_placement(netlist, *_placement_endpoints(component, instance_namer))
