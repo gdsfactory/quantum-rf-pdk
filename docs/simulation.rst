@@ -689,6 +689,10 @@ Distributed CPW physics lives in ``qpdk.models.couplers.cpw_coupling_model``;
 
 **Driven CPW reference coupon**
 
+Load the stored sweeps with ``s_parameters_model("cpw_driven_palace")``. The extra 200
+µm gives about 1.68 ps of phase delay at all three sampled frequencies. Only the sampled
+points have numerical checks.
+
 Run ``uv run --script qpdk/models/datasets/recipes/cpw_driven.py --dry-run`` to preview
 the two lengths. Omit ``--dry-run`` to solve at 4, 6 and 8 GHz. Load the output with
 ``s_parameters_model("build/datasets/cpw_driven_palace")`` and pass ``length`` in µm and

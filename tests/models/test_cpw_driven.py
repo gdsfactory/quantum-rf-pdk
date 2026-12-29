@@ -4,9 +4,11 @@ import importlib
 import json
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from qpdk import cells
+from qpdk.models.datasets import Dataset, s_parameters_model
 from qpdk.simulation import FEM_LAYERS
 
 
@@ -49,3 +51,18 @@ def test_cpw_config(line, tmp_path: Path) -> None:
     for port in ports:
         assert port["R"] == 50
         assert {e["Direction"] for e in port["Elements"]} == {"+Y", "-Y"}
+
+
+def test_stored_line_delay(line) -> None:
+    data = Dataset(line.RECIPE.name)
+    grid = data.grid("s_parameters", allow_missing=False)
+    assert grid.terminals == ("o1", "o2")
+    assert grid.values.shape == (2, 3, 2, 2)
+    assert data.metadata.provenance["validation"]["admission_status"] == "pilot"
+    f = np.asarray(line.FREQUENCIES)
+    model = s_parameters_model(data)
+    short, long = [model(f=f, length=length)["o2", "o1"] for length in (200, 400)]
+    delay = -np.angle(long / short) / (2 * np.pi * f)
+    expected = 200e-6 * np.sqrt((1 + 11.45) / 2) / 299792458
+    np.testing.assert_allclose(delay, expected, rtol=0.02, atol=0)
+    assert np.min(np.abs([short, long])) > 0.99
