@@ -93,6 +93,7 @@ from qpdk.models.esr import (
     esr_mode_volume,
     thin_strip_magnetic_field,
 )
+from qpdk.models.flipmon import flipmon_with_bbox_fem
 from qpdk.models.gatemon import (
     andreev_bound_state_energies,
     gatemon,
@@ -149,6 +150,7 @@ from qpdk.models.qubit import (
     ej_to_inductance,
     el_to_inductance,
     flipmon,
+    flipmon_bonded_model,
     flipmon_cell,
     flipmon_ideal_bond_model,
     flipmon_readout_coupon_model,
@@ -276,11 +278,13 @@ __all__ = [
     "esr_lc_resonator_parameters",
     "esr_mode_volume",
     "flipmon",
+    "flipmon_bonded_model",
     "flipmon_cell",
     "flipmon_ideal_bond_model",
     "flipmon_readout_coupon_model",
     "flipmon_unbonded_model",
     "flipmon_with_bbox",
+    "flipmon_with_bbox_fem",
     "flipmon_with_resonator",
     "flipmon_with_resonator_and_probeline",
     "fluxonium",

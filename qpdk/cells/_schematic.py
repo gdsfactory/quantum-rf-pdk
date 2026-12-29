@@ -29,6 +29,7 @@ __all__ = [
     "drum_lc_resonator_schematic",
     "esr_lc_resonator_schematic",
     "flipmon_schematic",
+    "flipmon_with_bbox_schematic",
     "flipmon_with_resonator_and_probeline_schematic",
     "fluxonium_schematic",
     "fluxonium_with_bbox_schematic",
@@ -799,7 +800,7 @@ xmon_transmon_schematic = schematic(
     ],
 )
 
-# Both flipmon layout variants share one lumped model of their geometry.
+# Lumped model of the unboxed flipmon layout cell.
 flipmon_schematic = schematic(
     symbol="flipmon",
     tags=["qubits", "transmons"],
@@ -849,6 +850,19 @@ flipmon_with_resonator_and_probeline_schematic = schematic(
             name="flipmon_with_resonator_and_probeline",
             module="qpdk.models.readout_assembly",
             port_order=["coupling_o1", "coupling_o2"],
+        )
+    ],
+)
+
+flipmon_with_bbox_schematic = schematic(
+    symbol="flipmon",
+    tags=["qubits", "transmons", "flip-chip"],
+    ports=[{"name": "outer_ring_outside", "side": "right", "type": "photonic"}],
+    models=[
+        sax_model(
+            "flipmon_with_bbox_fem",
+            "qpdk.models.flipmon",
+            ["outer_ring_outside"],
         )
     ],
 )

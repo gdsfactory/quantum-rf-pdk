@@ -251,6 +251,11 @@ The boxed double-pad transmon declares `boxed_transmon_fem` and forwards its pad
 junction circuit settings to the stored QPDK capacitance matrix. A fork with another process needs a matching extraction
 or a replacement model declaration.
 
+`flipmon_with_bbox` binds the one-port `flipmon_with_bbox_fem` adapter in `qpdk/models/flipmon.py`. It uses the
+finite-bump `flipmon_bonded_palace` table with both chip ground frames, and keeps the bonded island internal. The
+unboxed `flipmon` has a different ground boundary and does not inherit this binding. Forks that change the ring, moats,
+materials or ground-frame size need matching FEM data.
+
 Virtual cells and partial aliases use a matching `<cell_name>_schematic` declaration in `qpdk/cells/_schematic.py`,
 since `gf.vcell` and partial factories cannot accept `schematic_function`. Discovery reads that declaration without
 constructing the layout. Define the SAX descriptor there just as for a regular cell.

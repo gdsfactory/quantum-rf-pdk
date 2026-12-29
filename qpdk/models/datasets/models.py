@@ -190,14 +190,13 @@ def junction_model(
     :math:`B^{\text{T}} C B`, with :math:`B` mapping group voltages to electrodes,
     and retains capacitance to ground. The wires add no field or inductance.
     All SAX ports reference dataset ground, and frequency is in Hz.
-    Reference impedance ``z_ref`` must be finite and positive, in ohms.
+    The common reference impedance ``z_ref`` must be finite and positive, in ohms.
 
     Use ``None`` for the junction's second terminal to connect it to reference
     ground. ``exposed_ports`` selects the external circuit terminals. Other
-    electrodes remain internal with zero injected current, rather than being
-    terminated by SAX's implicit matched loads. This lets a local qubit and
-    coupling paddle expose only its readout pin without damping the islands.
-    The dataset must end at that pin; a distributed resonator remains outside
+    electrodes remain internal with zero injected current. A local qubit and
+    coupling paddle can expose only the readout pin without damping the islands.
+    The dataset must end at that pin. The distributed resonator lies outside
     this boundary.
 
     Args:

@@ -22,6 +22,7 @@ import pytest
 from qpdk.cells import (
     coupler_straight,
     double_pad_transmon_with_bbox,
+    flipmon,
     flipmon_with_bbox,
     tsv_transition_double_sided,
     xmon_transmon,
@@ -301,7 +302,7 @@ def test_to_flip_chip_regions_topology():
 
 def test_to_flip_chip_regions_requires_sim_area():
     with pytest.raises(ValueError, match="no SIM_AREA"):
-        to_flip_chip_regions(flipmon_with_bbox())
+        to_flip_chip_regions(flipmon())
 
 
 def test_to_flip_chip_regions_requires_both_metal_levels():
