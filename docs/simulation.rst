@@ -700,6 +700,19 @@ the two lengths. Omit ``--dry-run`` to solve at 4, 6 and 8 GHz. Load the output 
 ``s_parameters_model("build/datasets/cpw_driven_palace")`` and pass ``length`` in µm and
 ``f`` in Hz.
 
+For a mesh study, run ``uv run --script qpdk/models/datasets/recipes/cpw_local_mesh.py
+build/local --length 200 --edge 1 --launch 0.7``. Run Palace on ``config.json`` in the
+new directory. This prepares a separate benchmark for the fixed pilot geometry. It uses
+the pilot port map and solver settings, then rebuilds the rectangular cross section in
+Gmsh. The target grows with distance from the slot edges. Each 5 µm launch sheet has its
+own sizing box. Both sizes are in µm.
+
+Load the 1 µm edge and 0.7 µm launch sweep with
+``s_parameters_model("cpw_local_palace")``. At 8 GHz the extra 200 µm gives 1.672 ps of
+delay. Tightening the targets to 0.5 and 0.35 µm gives 1.669 ps. S11 on the short line
+passes close to zero and changes phase by nearly 180 degrees between the last two
+meshes. Use complex differences when comparing weak reflections.
+
 Magnetic walls close the box so the launch faces do not absorb the CPW field. The two 50
 ohm ports span the slots over the last 5 µm at each end. Compare the phase of S21
 between the 200 and 400 µm coupons to check the delay of the extra 200 µm. Keep the same

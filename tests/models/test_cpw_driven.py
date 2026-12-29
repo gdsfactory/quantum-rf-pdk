@@ -66,3 +66,36 @@ def test_stored_line_delay(line) -> None:
     expected = 200e-6 * np.sqrt((1 + 11.45) / 2) / 299792458
     np.testing.assert_allclose(delay, expected, rtol=0.02, atol=0)
     assert np.min(np.abs([short, long])) > 0.99
+
+
+@pytest.mark.palace
+def test_local_launch_mesh(
+    line, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    palace = pytest.importorskip("gsim.palace")
+    if "outer_boundary" not in palace.DrivenSim.model_fields:
+        pytest.skip("Use the standalone gsim pin for PMC walls")
+    local = importlib.import_module("cpw_local_mesh")
+    assert local.cpw_driven is line
+    output = tmp_path / "local"
+    monkeypatch.setattr("sys.argv", ["cpw_local_mesh", str(output)])
+    local.main()
+    config = json.loads((output / "config.json").read_text())
+    assert config["Boundaries"]["PEC"]["Attributes"] == [3]
+    assert config["Boundaries"]["PMC"]["Attributes"] == [8, 10]
+    mesh = (output / "palace.msh").read_text()
+    nodes = np.loadtxt(mesh.split("$Nodes\n")[1].split("$EndNodes")[0].splitlines()[1:])
+    x, y, z = nodes[:, 1:].T
+    for side in (-5, 5):
+        edge = np.sort(x[np.isclose(y, side) & np.isclose(z, 300)])
+        assert np.diff(edge).max() < 1.1
+        assert np.diff(edge[edge <= 5.00001]).max() < 0.8
+
+
+def test_local_line_data() -> None:
+    data = Dataset("cpw_local_palace")
+    assert data.metadata.provenance["validation"]["admission_status"] == "pilot"
+    model = s_parameters_model(data)
+    through = [model(f=8e9, length=length)["o2", "o1"] for length in (200, 400)]
+    delay_ps = -np.angle(through[1] / through[0]) / (2 * np.pi * 8e-3)
+    np.testing.assert_allclose(delay_ps, 1.67157, atol=1e-5)
