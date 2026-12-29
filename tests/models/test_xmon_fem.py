@@ -224,3 +224,11 @@ def test_dynamic_layers_preserve_junction_derivative() -> None:
     )(7.0)
     assert bool(jnp.isfinite(derivative))
     np.testing.assert_allclose(derivative, expected, rtol=0, atol=1e-14)
+
+
+def test_portable_xmon_evidence() -> None:
+    """Check that the published validation records use relative paths."""
+    metadata = Dataset("xmon_palace").metadata.to_json()
+    assert not any(
+        prefix in metadata for prefix in ('"/Users/', '"/home/', '"/scratch/', '"/tmp/')
+    )

@@ -344,7 +344,7 @@ def _native_run(
         run / "output/palace/error-indicators.csv",
     ]
     return {
-        "source": str(run),
+        "source": run.name,
         "files": {str(p.relative_to(run)): _sha256(p) for p in files},
         "inputs": inputs,
         "geometry": geometry,
@@ -439,9 +439,10 @@ def _task(
             q.name: selected.filter(pl.col("quantity") == q.name)["value"].to_list()
             for q in meta.quantities
         }
-        evidence["native"].append(
-            _native_run(by_point[coords], point, settings, provenance, driver, values)
-        )
+        run = by_point[coords]
+        native = _native_run(run, point, settings, provenance, driver, values)
+        native["source"] = run.relative_to(folder.parent.parent).as_posix()
+        evidence["native"].append(native)
     return data
 
 
