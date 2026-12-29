@@ -792,8 +792,8 @@ xmon_transmon_schematic = schematic(
     ports=_XMON,
     models=[
         sax_model(
-            name="xmon_transmon",
-            module="qpdk.models.qubit",
+            name="xmon_fem",
+            module="qpdk.models.xmon",
             port_order=["top_arm", "right_arm", "bottom_arm", "left_arm"],
         )
     ],
