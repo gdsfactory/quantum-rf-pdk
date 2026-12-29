@@ -25,7 +25,15 @@ def test_junction_settings_are_available_on_the_layout() -> None:
 
 
 @pytest.mark.parametrize(
-    "settings", [{"inductance_nh": 0.0}, {"junction_capacitance_ff": -1.0}]
+    "settings",
+    [
+        {"inductance_nh": 0.0},
+        {"junction_capacitance_ff": -1.0},
+        {"inductance_nh": float("nan")},
+        {"inductance_nh": float("inf")},
+        {"junction_capacitance_ff": float("nan")},
+        {"junction_capacitance_ff": float("inf")},
+    ],
 )
 def test_nonphysical_junction_settings_are_rejected(settings: dict[str, float]) -> None:
     with pytest.raises(ValueError, match=r"positive inductance|nonnegative junction"):

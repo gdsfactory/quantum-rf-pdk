@@ -521,9 +521,9 @@ def xmon_transmon(
     Raises:
         ValueError: If the junction circuit parameters are nonphysical.
     """
-    if inductance_nh <= 0 or junction_capacitance_ff < 0:
+    if not (0 < inductance_nh < math.inf and 0 <= junction_capacitance_ff < math.inf):
         raise ValueError(
-            "Require positive inductance and nonnegative junction capacitance"
+            "Require finite positive inductance and finite nonnegative junction capacitance"
         )
     c = Component()
 
