@@ -880,7 +880,7 @@ def simulate_all() -> dict[str, np.ndarray]:
 
     current = 1e-6
     run = run_transient(current, duration=50e-9, dt=1e-10, output_interval=10)
-    thermal_energy_relax = (
+    thermal_energy_relax = np.asarray(
         np.trapezoid(run["T"] - BATH_TEMPERATURE, run["x"], axis=1)
         * HEAT_CAPACITY_VOLUME
         * CROSS_SECTION
