@@ -1,9 +1,9 @@
 # /// script
-# requires-python = ">=3.12,<3.15"
+# requires-python = "~=3.12.0"
 # dependencies = [
-#   "qpdk[models] @ git+https://github.com/gdsfactory/quantum-rf-pdk.git@c00764bc18cbcb0e58ccb5c7dfb880d550455d35",
+#   "qpdk[models] @ git+https://github.com/gdsfactory/quantum-rf-pdk.git@0a15ce4b34e0981627c223d998e3c62f7ea6ab4f",
 #   "typer>=0.24,<1",
-#   "gsim[meshwell] @ git+https://github.com/nikosavola/gsim.git@946c3973b6311f0a4a3cf3bd601336ad7a186dfb",
+#   "gsim @ git+https://github.com/gdsfactory/gsim.git@9707d6dac53dc84a57e21e88d1b779778081be23",
 # ]
 # ///
 """Generate two-port meander S-parameters with a driven Palace solve.
@@ -28,6 +28,7 @@ matrix in frequency and geometry. Turn count is a discrete selection.
 The equipotential diagnostic remains in ``meander_ground_capacitance.py``.
 
 Preview with ``uv run --script qpdk/models/datasets/recipes/meander_inductor.py --dry-run``.
+Use Palace 0.19 or later for the interior film sheet.
 Check mesh, element order, domain and held-out frequencies before generating
 the full grid. Each geometry solves the whole frequency sweep once.
 """
@@ -171,7 +172,7 @@ def simulation(
         order=settings.order,
         tolerance=settings.tolerance,
         max_iterations=1000,
-        preconditioner="AMS",
+        solver_type="MUMPS",
         initial_guess=False,
     )
     sim.set_driven(
@@ -197,6 +198,8 @@ def simulation(
 
 def write_config(sim: DrivenSim, settings: Settings) -> Path:
     """Apply the film's per-square inductance to the planar metal attributes."""
+    if settings.sheet_inductance > 0:
+        sim.add_sheet_impedance("metal", inductance=settings.sheet_inductance)
     path = sim.write_config()
     config = json.loads(path.read_text())
     boundaries = config["Boundaries"]
@@ -207,11 +210,16 @@ def write_config(sim: DrivenSim, settings: Settings) -> Path:
     } != {1, 2}:
         raise ValueError("Both ports must be excited independently")
     if settings.sheet_inductance > 0:
-        attributes = boundaries.pop("PEC")["Attributes"]
-        boundaries["Impedance"] = [
-            {"Attributes": attributes, "Ls": settings.sheet_inductance}
-        ]
-    path.write_text(json.dumps(config, indent=2))
+        sheets = boundaries.get("Impedance", [])
+        if (
+            boundaries.get("PEC")
+            or len(sheets) != 1
+            or not sheets[0].get("Attributes")
+            or sheets[0].get("Ls") != settings.sheet_inductance
+        ):
+            raise ValueError("Expected the film impedance on the winding and frame")
+    elif not boundaries.get("PEC") or boundaries.get("Impedance"):
+        raise ValueError("Expected a PEC winding and frame")
     return path
 
 
@@ -236,6 +244,7 @@ RECIPE = Recipe(
     reference_ground="coplanar_return_frame",
     provenance={
         "settings": asdict(SETTINGS),
+        "linear_solver": "MUMPS",
         "reference_impedance_ohm": 50.0,
         "reference_planes": "Wire ends, each excited across the 20 um gap to the ground frame, without de-embedding",
         "ground": "100 um wide coplanar frame, 20 um from the winding bounding box",

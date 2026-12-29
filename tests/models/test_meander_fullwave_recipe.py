@@ -49,6 +49,18 @@ def test_film_config_and_independent_excitations(recipe, tmp_path: Path) -> None
     }
     path.write_text(json.dumps(config))
     sim = Mock(write_config=Mock(return_value=path))
+    with pytest.raises(ValueError, match="film impedance"):
+        recipe.write_config(sim, recipe.SETTINGS)
+    sim.add_sheet_impedance.assert_called_once_with("metal", inductance=0.4e-12)
+    path.write_text(
+        json.dumps({
+            "Boundaries": {
+                "Absorbing": {"Attributes": [9]},
+                "LumpedPort": config["Boundaries"]["LumpedPort"],
+                "Impedance": [{"Attributes": [2, 3], "Ls": 0.4e-12}],
+            }
+        })
+    )
     recipe.write_config(sim, recipe.SETTINGS)
     boundaries = json.loads(path.read_text())["Boundaries"]
     assert "PEC" not in boundaries
@@ -111,6 +123,7 @@ def test_lossless_materials_and_mesh_budget(
     assert silicon["loss_tangent"] == pytest.approx(0.0)
     assert silicon["conductivity"] == pytest.approx(0.0)
     assert sim.solver.order == 2
+    assert sim.solver.linear.solver_type == "MUMPS"
     assert sim.solver.linear.initial_guess is False
     assert sim.solver.driven.adaptive_tol == pytest.approx(0.0)
     assert mesh_options["refined_mesh_size"] == pytest.approx(0.3)
