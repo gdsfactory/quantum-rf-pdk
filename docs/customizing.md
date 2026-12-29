@@ -93,9 +93,13 @@ then conflict here in a known way, and the diff of this commit is your checklist
 | Repo metadata       | Repository URLs in `.github/` (issue templates, release drafter, lychee), `AGENTS.md`         |
 | Citation metadata   | `CITATION.cff`, `.github/zenodo/metadata.json`: author, ORCIDs, affiliations, URLs and DOI    |
 
-The package targets current gdsfactory releases. `qpdk/tech.py` declares the `TECH` technology value and `qpdk/__init__.py`
-exposes it as `TECH`, aliased as `PDK`. The `justfile` reads the package name from `pdk := env('pdk', 'qpdk')`. Set
-`pdk=<your_pdk>` in `.env` or change the default. Only the `install-tech` and `show` recipes read this variable.
+The package targets current gdsfactory releases. `qpdk/tech.py` declares the `TECH` technology value and
+`qpdk/__init__.py` exposes it as `TECH`, aliased as `PDK`. The `justfile` reads the package name from
+`pdk := env('pdk', 'qpdk')`. Set `pdk=<your_pdk>` in `.env` or change the default. The `install-tech`, `show` and
+`bench` recipes use this setting.
+
+On Unix, install Hyperfine and run `just bench` to time a fresh build of the library. Each run builds the factories
+under `<your_pdk>.cells` with their default arguments in a temporary store. The sample chips are separate.
 
 Internal names that users never see can stay, for example `docs/_ext/qpdk_*.py` and the `qpdk.mplstyle` figure style.
 Each name you keep is one less line that can conflict.
