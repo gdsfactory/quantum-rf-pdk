@@ -216,6 +216,7 @@ from qpdk.models.waveguides import (
     tsv,
     tsv_transition_double_sided,
 )
+from qpdk.models.xmon import xmon_fem
 
 __all__ = [
     "DEFAULT_FREQUENCY",
@@ -382,6 +383,7 @@ __all__ = [
     "unimon_hamiltonian",
     "vacuum_gap_capacitance_analytical",
     "vacuum_gap_capacitor",
+    "xmon_fem",
     "xmon_transmon",
 ]
 
