@@ -206,9 +206,10 @@ def double_pad_transmon_with_bbox(
     Raises:
         ValueError: If the junction circuit parameters are not physical.
     """
-    if inductance_nh <= 0 or junction_capacitance_ff < 0:
+    if not (0 < inductance_nh < math.inf and 0 <= junction_capacitance_ff < math.inf):
         raise ValueError(
-            "Inductance must be positive and junction capacitance nonnegative"
+            "Inductance must be positive and finite, and junction capacitance "
+            "nonnegative and finite"
         )
     c = gf.Component()
     double_pad_ref = c << double_pad_transmon(

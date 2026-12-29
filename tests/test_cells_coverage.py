@@ -27,7 +27,15 @@ from qpdk.cells.transmon import (
 
 @pytest.mark.parametrize(
     ("inductance_nh", "junction_capacitance_ff"),
-    [(0.0, 0.0), (-7.0, 0.0), (7.0, -1.0)],
+    [
+        (0.0, 0.0),
+        (-7.0, 0.0),
+        (7.0, -1.0),
+        (float("nan"), 0.0),
+        (float("inf"), 0.0),
+        (7.0, float("nan")),
+        (7.0, float("inf")),
+    ],
 )
 def test_boxed_transmon_invalid_junction(
     inductance_nh: float, junction_capacitance_ff: float
