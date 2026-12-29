@@ -151,14 +151,14 @@ def _write(template: Path, output: Path) -> None:
     (output / "config.json").write_text(json.dumps(cfg, indent=2))
 
 
-def _adaptive(template: Path) -> None:
+def _adaptive(template: Path, steps: int) -> None:
     """Save each step of a bounded single-frequency mesh study."""
     path = template / "config.json"
     cfg = json.loads(path.read_text())
     cfg["Model"]["Refinement"].update(
-        MaxIts=3,
+        MaxIts=steps,
         UpdateFraction=0.18,
-        MaxSize=1_500_000,
+        MaxSize=1_500_000 if steps <= 3 else 1_700_000,
         SaveAdaptIterations=True,
         Tol=0.01,
     )
@@ -176,10 +176,19 @@ def main() -> None:
     parser.add_argument("--length", type=int, choices=[200, 400], default=200)
     parser.add_argument("--edge", type=float, default=1.0)
     parser.add_argument("--launch", type=float, default=0.7)
-    parser.add_argument(
+    adaptive = parser.add_mutually_exclusive_group()
+    adaptive.add_argument(
         "--amr",
-        action="store_true",
+        dest="amr_steps",
+        action="store_const",
+        const=3,
         help="Request up to three mesh refinements at 8 GHz",
+    )
+    adaptive.add_argument(
+        "--amr-steps",
+        type=int,
+        choices=range(1, 7),
+        help="Set the maximum number of adaptive refinements at 8 GHz",
     )
     args = parser.parse_args()
     if not 0.25 <= args.launch <= args.edge <= 2:
@@ -188,8 +197,8 @@ def main() -> None:
     with TemporaryDirectory() as temp:
         template = Path(temp)
         cpw_driven.prepare({"length": args.length}, template, 2)
-        if args.amr:
-            _adaptive(template)
+        if args.amr_steps:
+            _adaptive(template, args.amr_steps)
         gmsh.initialize()
         try:
             _mesh(args.length, args.edge, args.launch, args.output, template)

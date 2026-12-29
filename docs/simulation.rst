@@ -708,10 +708,12 @@ Gmsh. The target grows with distance from the slot edges. Each 5 µm launch shee
 own sizing box. Both sizes are in µm.
 
 Add ``--amr`` to solve at 8 GHz with up to three adaptive mesh refinements. Palace marks
-elements that account for 18% of the estimated error at each step. It checks the 1.5
-million unknown limit before refining. Compare the saved ``iteration*/port-S.csv``
-tables in order, then the final ``port-S.csv`` in ``output/palace``. The indicator norm
-measures field error and does not bound the error in any one S-parameter.
+elements that account for 18% of the estimated error at each step. Use ``--amr-steps 6``
+for a longer run. The limit is 1.5 million unknowns for up to three steps and 1.7
+million for four through six steps. Palace checks the limit before refining, so the
+final mesh can exceed it. Compare the saved ``iteration*/port-S.csv`` tables in order,
+then the final ``port-S.csv`` in ``output/palace``. The indicator norm measures field
+error and does not bound the error in any one S-parameter.
 
 With 1 µm edge and 0.7 µm launch targets, both lines reached the three-step limit. The
 indicator fell from about 0.202 to 0.177 at 200 µm and 0.176 at 400 µm, above the 0.01
@@ -719,6 +721,13 @@ target. The extra 200 µm of line gave a phase delay of 1.6716, 1.6721, 1.6728 a
 ps across the four meshes. The absolute change in complex S11 on the last step was
 0.00019 and 0.00034 respectively, larger than on either earlier step. Treat reflections
 as mesh sensitive.
+
+With ``--amr-steps 6``, both line indicators fell to about 0.141. The phase delay
+reached 1.6745 ps at step four and 1.6718 ps at step six. The short line's S11 passed
+close to zero at step five. Its magnitude went from -68.8 to -103.8 to -70.5 dB over the
+last three steps. The last absolute changes in complex S11 were 0.00031 at 200 µm and
+0.00060 at 400 µm. The small delay variation does not establish convergence of the
+reflections.
 
 Load the 1 µm edge and 0.7 µm launch sweep with
 ``s_parameters_model("cpw_local_palace")``. At 8 GHz the extra 200 µm gives 1.672 ps of
