@@ -36,10 +36,12 @@ but its Parquet parts or Delta table.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 from functools import cached_property
 from itertools import product
+from math import isfinite
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -213,6 +215,99 @@ class Dataset:
         validate(frame, self.metadata)
         return frame
 
+    def describe(self) -> dict[str, object]:
+        """Summarize the metadata and actual results table.
+
+        Axis ranges and counts come from the stored rows, kept separate from any
+        validated interval declared in the metadata. The summary is read-only
+        and contains only JSON-compatible values.
+
+        Returns:
+            Dataset identity, synthetic flag, axes, discrete variants, ordered
+            terminals, reference ground, planes and impedance, quantities,
+            status counts, solver and versions.
+        """
+        import polars as pl  # ruff: ignore[import-outside-top-level]
+
+        metadata = self.metadata
+        frame = self.scan()
+        columns = [axis.name for axis in metadata.axes] + list(metadata.variants)
+        samples = (
+            frame
+            .select(pl.col(name).unique().sort().implode() for name in columns)
+            .collect()
+            .row(0, named=True)
+        )
+        axes = []
+        for axis in metadata.axes:
+            values = samples[axis.name]
+            axes.append({
+                "name": axis.name,
+                "unit": axis.unit,
+                "count": len(values),
+                "min": values[0] if values else None,
+                "max": values[-1] if values else None,
+                "validated": list(axis.validated)
+                if axis.validated is not None
+                else None,
+            })
+        variants = {name: samples[name] for name in metadata.variants}
+        status_counts = dict(
+            frame.group_by("status").len().sort("status").collect().iter_rows()
+        )
+        provenance = metadata.provenance
+        return {
+            "name": metadata.name,
+            "description": metadata.description,
+            "synthetic": metadata.synthetic,
+            "axes": axes,
+            "variants": variants,
+            "terminals": list(metadata.terminals),
+            "reference_ground": metadata.reference_ground,
+            "reference_planes": _json_copy(provenance.get("reference_planes")),
+            "reference_impedance_ohm": _json_copy(
+                provenance.get("reference_impedance_ohm")
+            ),
+            "quantities": [
+                {
+                    "name": quantity.name,
+                    "kind": quantity.kind.value,
+                    "unit": quantity.unit,
+                    "complex": quantity.complex,
+                    "matrix": quantity.matrix,
+                }
+                for quantity in metadata.quantities
+            ],
+            "status_counts": status_counts,
+            "solver": _json_copy(provenance.get("solver")),
+            "versions": _json_copy(provenance.get("versions")),
+        }
+
+    def validation_report(self) -> dict[str, object]:
+        """Summarize validation evidence and its explicit passed flag.
+
+        ``passed`` is a boolean only when ``metadata.provenance["validation"]``
+        records a boolean under ``"passed"``. Otherwise it is ``None`` (unknown);
+        results of individual subchecks never imply a blanket pass. Evidence
+        entries are reduced to their JSON type, object keys, list counts, or
+        scalar value, keeping any explicit boolean ``passed`` inside an entry.
+
+        Returns:
+            Dataset name, passed flag, and evidence keyed by validation entries.
+        """
+        validation = self.metadata.provenance.get("validation")
+        if not isinstance(validation, Mapping):
+            return {"dataset": self.metadata.name, "passed": None, "evidence": {}}
+        passed = validation.get("passed")
+        return {
+            "dataset": self.metadata.name,
+            "passed": passed if isinstance(passed, bool) else None,
+            "evidence": {
+                str(key): _summarize_evidence(validation[key])
+                for key in sorted(validation, key=str)
+            },
+        }
+
     def grid(
         self, quantity: str, *, allow_missing: bool = False, **variant: str
     ) -> Grid:
@@ -325,6 +420,44 @@ class Dataset:
         )
         self.__dict__.pop("table", None)
         return written
+
+
+def _json_copy(value: object) -> object:
+    """Return a plain JSON-compatible copy of a provenance value."""
+    if isinstance(value, Mapping):
+        return {str(key): _json_copy(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json_copy(item) for item in value]
+    if isinstance(value, bool) or value is None:
+        return value
+    if isinstance(value, float) and not isfinite(value):
+        return None
+    if isinstance(value, (int, float, str)):
+        return value
+    return str(value)
+
+
+def _summarize_evidence(value: object) -> dict[str, object]:
+    """Reduce one validation evidence entry to a small JSON-compatible summary."""
+    if isinstance(value, Mapping):
+        summary: dict[str, object] = {
+            "type": "object",
+            "keys": sorted(str(key) for key in value),
+        }
+        if isinstance(passed := value.get("passed"), bool):
+            summary["passed"] = passed
+        return summary
+    if isinstance(value, (list, tuple)):
+        return {"type": "list", "count": len(value)}
+    if isinstance(value, bool):
+        return {"type": "boolean", "value": value}
+    if isinstance(value, (int, float)):
+        return {"type": "number", "value": _json_copy(value)}
+    if isinstance(value, str):
+        return {"type": "string", "value": value}
+    if value is None:
+        return {"type": "null"}
+    return {"type": type(value).__name__}
 
 
 def _key_columns(metadata: DatasetMetadata) -> list[str]:

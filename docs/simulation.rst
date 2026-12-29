@@ -239,6 +239,27 @@ Requires the ``delta`` extra.
         "gs://my-bucket/plate_capacitor", delta=True, version=3, storage_options=options
     )
 
+Dataset inspection
+==================
+
+``Dataset.describe()`` returns a small JSON-compatible summary of the metadata and the
+actual table. For each axis it gives the unit, actual minimum, maximum and unique value
+count, with any validated interval kept separate. It also reports the discrete variant
+values, terminals in matrix order, reference ground, reference planes and impedance,
+quantities, the synthetic flag, status counts, solver and versions.
+``Dataset.validation_report()`` summarizes the keys of ``provenance["validation"]``. Its
+``passed`` field is a boolean only when the validation block records an explicit boolean
+under ``passed``, and is null (unknown) otherwise. Subcheck passes such as a nested
+interpolation result never imply a blanket pass. Both methods are read-only and keep the
+dataset schema unchanged.
+
+.. code-block:: python
+
+    from qpdk.models.datasets import Dataset
+
+    summary = Dataset("meander_sparameters_palace").describe()
+    report = Dataset("meander_sparameters_palace").validation_report()
+
 Datasets and models
 ===================
 
