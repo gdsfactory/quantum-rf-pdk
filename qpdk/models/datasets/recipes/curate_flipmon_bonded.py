@@ -41,6 +41,10 @@ from qpdk.models.datasets.recipes._experiment import Settings
 from qpdk.models.datasets.table import to_grid
 from qpdk.models.datasets.validation import (
     compare_capacitances,
+    compare_numerical_control as _numerical_comparison,
+    file_sha256 as _sha256,
+    held_out_coverage as _coverage,
+    json_safe as _safe,
     validate_native_capacitances,
 )
 
@@ -78,12 +82,6 @@ STABLE = (
     "substrate_thickness_um",
     "outer_ring",
 )
-
-
-def _sha256(path: Path) -> str:
-    """Hash retained evidence without loading large parts into memory."""
-    with path.open("rb") as stream:
-        return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
 def _child(root: Path, name: str) -> Path:
@@ -152,106 +150,6 @@ def _held_coverage(
     return _coverage(
         grid, [row | {"anchor": "dense-held-fresh"} for row in rows], require_all=True
     )
-
-
-def _coverage(
-    grid: dict[str, list[float]],
-    rows: list[dict[str, Any]],
-    *,
-    require_all: bool = False,
-) -> dict[str, Any]:
-    """Count distinct interior cells and both boundaries of every grid axis."""
-    cells = set()
-    boundaries = set()
-    for row in rows:
-        if not row["anchor"].startswith("dense-held-"):
-            continue
-        point = row["point"]
-        cell = []
-        for name, coords in grid.items():
-            if point[name] in {coords[0], coords[-1]}:
-                boundaries.add((name, point[name]))
-            interval = next(
-                (
-                    i
-                    for i, (lo, hi) in enumerate(pairwise(coords))
-                    if lo < point[name] < hi
-                ),
-                None,
-            )
-            if interval is not None:
-                cell.append(interval)
-        if len(cell) == len(grid):
-            cells.add(tuple(cell))
-    total = prod(len(coords) - 1 for coords in grid.values())
-    all_intervals = all(
-        set(range(len(coords) - 1)) <= {cell[axis] for cell in cells}
-        for axis, coords in enumerate(grid.values())
-    )
-    return {
-        "interior_cells_tested": len(cells),
-        "total_interior_cells": total,
-        "tested_cell_indices": [list(cell) for cell in sorted(cells)],
-        "boundaries_tested": [list(boundary) for boundary in sorted(boundaries)],
-        "passed": len(cells) >= (total if require_all else min(64, total))
-        and len(boundaries) == 2 * len(grid)
-        and all_intervals,
-    }
-
-
-def _numerical_comparison(
-    candidate: dict[str, Any],
-    row: dict[str, Any],
-    terminals: tuple[str, ...],
-    junction: tuple[str, str | None],
-    stable: tuple[str, ...],
-) -> dict[str, Any]:
-    """Compare identical geometry with one independently refined solver setting."""
-    control = row["control"]
-    if row["point"] != candidate["point"]:
-        raise ValueError("Numerical controls must use the identical geometry")
-    changed = {
-        key
-        for key in candidate["settings"]
-        if candidate["settings"][key] != row["settings"][key]
-    }
-    allowed = {
-        "fine-h": {"near_mesh", "far_mesh"},
-        "hp4": {"order"},
-        "domain": {"domain_pad"},
-    }[control]
-    if not changed or not changed <= allowed:
-        raise ValueError("Numerical control changes unrelated solver settings")
-    if (
-        control == "fine-h"
-        and any(row["settings"][key] >= candidate["settings"][key] for key in changed)
-    ) or (
-        control != "fine-h"
-        and any(row["settings"][key] <= candidate["settings"][key] for key in changed)
-    ):
-        raise ValueError("Numerical control must refine the candidate")
-    if any(
-        candidate["source"]["provenance"][key] != row["source"]["provenance"][key]
-        for key in stable
-        if key != "settings"
-    ):
-        raise ValueError("Numerical control physics or solver provenance differs")
-    return {
-        "control": control,
-        "point": row["point"],
-        "candidate_source": candidate["source"],
-        "reference_source": row["source"],
-        "candidate_settings": candidate["settings"],
-        "reference_settings": row["settings"],
-        "candidate_maxwell_F": candidate["maxwell_F"],
-        "reference_maxwell_F": row["maxwell_F"],
-        **compare_capacitances(
-            candidate["maxwell_F"],
-            row["maxwell_F"],
-            terminals=terminals,
-            junction=junction,
-        ),
-    }
 
 
 def _grid(task: dict) -> dict:
@@ -601,17 +499,6 @@ def _load_task(
         raise ValueError("Native summary matrix differs from its Parquet matrix")
     evidence["geometry"] = verify_geometry(task_dir, data, grid, task["bond"])
     return data
-
-
-def _safe(value: Any) -> Any:
-    """Keep nonfinite rejected values explicit in strict JSON reports."""
-    if isinstance(value, float) and not isfinite(value):
-        return str(value)
-    if isinstance(value, dict):
-        return {k: _safe(v) for k, v in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [_safe(v) for v in value]
-    return value
 
 
 def _compare(candidate: dict, reference: dict, control: str) -> dict:
