@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
+import re
 from collections.abc import Callable
 from csv import reader
 from dataclasses import dataclass, field
@@ -32,6 +34,120 @@ from qpdk.models.datasets.generate import merge, partition_grid, sweep, write
 
 if TYPE_CHECKING:
     from gsim.palace import DrivenSim
+
+_NUMBER = r"[+-]?(?:(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)"
+_EXCITATION_HEADER = re.compile(r"^Sweeping excitation index (\d+) \((\d+)/(\d+)\):$")
+_SWEEP_ITERATION = re.compile(rf"^It (\d+)/(\d+):\s*ω/2π\s*=\s*({_NUMBER})\s+GHz\b")
+
+
+def _positive_real(value: Any, name: str) -> float:
+    """Validate a numeric reference value."""
+    number = float(value) if type(value) in {float, int} else math.nan
+    if not math.isfinite(number) or number <= 0:
+        raise ValueError(f"{name} must be a finite positive real number")
+    return number
+
+
+def _validate_provenance(provenance: dict[str, Any]) -> float:
+    """Require a common real reference impedance and nonblank reference planes."""
+    impedance = _positive_real(
+        provenance.get("reference_impedance_ohm"), "reference_impedance_ohm"
+    )
+    planes = provenance.get("reference_planes")
+    if not isinstance(planes, str) or not planes.strip():
+        raise ValueError("Recipe provenance requires a nonblank reference_planes")
+    return impedance
+
+
+def _port_numbers(
+    path: Path, terminals: tuple[str, ...], reference_impedance_ohm: float
+) -> set[int]:
+    """Validate port names and Z0 metadata, returning the actual port numbers."""
+    data = json.loads(path.read_bytes())
+    ports = data.get("ports") if isinstance(data, dict) else None
+    if not isinstance(ports, list) or not ports:
+        raise ValueError(f"Missing ports in {path}")
+    numbers: set[int] = set()
+    names: list[str] = []
+    for entry in ports:
+        if not isinstance(entry, dict) or not entry:
+            raise ValueError(f"Invalid port entry in {path}")
+        number = entry.get("portnumber")
+        name = entry.get("name")
+        if isinstance(number, bool) or not isinstance(number, int) or number < 1:
+            raise ValueError(f"Invalid portnumber in {path}")
+        if number in numbers:
+            raise ValueError(f"Duplicate portnumber {number} in {path}")
+        if not isinstance(name, str) or not name.strip() or name in names:
+            raise ValueError(f"Invalid or duplicate port name in {path}")
+        if _positive_real(entry.get("Z0"), "Z0") != reference_impedance_ohm:
+            raise ValueError(
+                f"Port Z0 in {path} does not match reference_impedance_ohm"
+            )
+        numbers.add(number)
+        names.append(name)
+    if sorted(names) != sorted(terminals):
+        raise ValueError(f"Unexpected ports in {path}: {names}")
+    return numbers
+
+
+def _fixed_sweep_blocks(
+    lines: list[str],
+    port_numbers: set[int],
+    frequencies: list[float],
+) -> dict[tuple[int, int], list[str]]:
+    """Key complete fixed-sweep convergence blocks by port number and frequency."""
+    if any(
+        "Adaptive sampling" in line or line.startswith("Adding excitation index")
+        for line in lines
+    ):
+        raise ValueError("Only fixed nonadaptive driven sweeps are admitted")
+    result: dict[tuple[int, int], list[str]] = {}
+    seen: set[int] = set()
+    port = None
+    block = None
+    for line in lines:
+        if line.startswith("Sweeping excitation index"):
+            header = _EXCITATION_HEADER.fullmatch(line)
+            if (
+                not header
+                or int(header[3]) != len(port_numbers)
+                or int(header[2]) != len(seen) + 1
+            ):
+                raise ValueError("Invalid excitation header")
+            port = int(header[1])
+            if port in seen or port not in port_numbers:
+                raise ValueError(f"Duplicate excitation or unexpected port {port}")
+            seen.add(port)
+            block = None
+        elif line.startswith("It ") and "ω/2π" in line:
+            if port is None:
+                if len(port_numbers) != 1:
+                    raise ValueError("Missing excitation header")
+                port = next(iter(port_numbers))
+                seen.add(port)
+            step = _SWEEP_ITERATION.match(line)
+            if (
+                not step
+                or int(step[2]) != len(frequencies)
+                or not 1 <= int(step[1]) <= len(frequencies)
+            ):
+                raise ValueError("Invalid frequency iteration header")
+            index = int(step[1]) - 1
+            # Palace rounds the log to four significant figures, even on dense sweeps.
+            if not math.isclose(
+                float(step[3]), float(f"{frequencies[index] / 1e9:.3e}")
+            ):
+                raise ValueError("Unexpected frequency in solver log")
+            if (port, index) in result:
+                raise ValueError("Duplicate frequency block")
+            block = [line]
+            result[port, index] = block
+        elif block is not None:
+            block.append(line)
+    if len(result) != len(port_numbers) * len(frequencies):
+        raise ValueError("Missing frequency or excitation convergence blocks")
+    return result
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -63,7 +179,9 @@ class Recipe:
             stored with the dataset for users loading it later.
         provenance: JSON-serializable settings and assumptions, including mesh,
             materials, port reference impedances and reference planes. Include
-            every setting that affects the solve. These values form part of the
+            every setting that affects the solve. Must contain a finite positive
+            real ``reference_impedance_ohm`` shared by all terminals and a
+            nonblank ``reference_planes`` string. These values form part of the
             cache key, so changing them starts new simulations.
         reference_ground: Name of the common reference conductor in the dataset
             metadata. Configure the actual ground geometry and boundaries in
@@ -93,7 +211,7 @@ class Recipe:
     reciprocal: bool = True
 
     def __post_init__(self) -> None:
-        """Reject an empty, repeated or unordered frequency grid."""
+        """Reject invalid frequency grids and incomplete physical provenance."""
         if not self.frequencies or any(
             not np.isfinite(f) or f <= 0 for f in self.frequencies
         ):
@@ -102,6 +220,7 @@ class Recipe:
             a >= b for a, b in zip(self.frequencies, self.frequencies[1:], strict=False)
         ):
             raise ValueError("Frequencies must be strictly increasing")
+        _validate_provenance(self.provenance)
 
 
 def response(
@@ -109,10 +228,13 @@ def response(
     terminals: tuple[str, ...],
     frequencies: list[float],
     *,
+    reference_impedance_ohm: float = 50.0,
     reciprocal: bool = True,
 ) -> np.ndarray:
-    """Read a complete converged sweep in the requested port order.
+    """Read a complete converged fixed sweep in the requested port order.
 
+    Require convergence evidence for every excitation and frequency block,
+    exact named terminal metadata with matching Z0, and finite S-parameters.
     Allow 0.005 absolute reciprocity error and 0.01 passivity excess. These
     are numerical sanity checks, not mesh or interpolation accuracy bounds.
 
@@ -127,20 +249,34 @@ def response(
         solver_checks,
     )
     from gsim.palace.results import (
+        _find_port_info,
         _parse_sparam_col,
         _resolve_source,
         load_sparams,
     )
 
-    checks, _ = solver_checks(
-        clean_lines((run / "solver.log").read_text()), estimator_disabled=False
-    )
+    impedance = _positive_real(reference_impedance_ohm, "reference_impedance_ohm")
+    lines = clean_lines((run / "solver.log").read_text())
+    checks, _ = solver_checks(lines, estimator_disabled=False)
     if checks.status != "passed":
         raise ValueError(f"Driven solver did not converge in {run}")
+    csv_path = cast(Path, _resolve_source(run)[0])
+    info_path = _find_port_info(run, csv_path)
+    if info_path is None:
+        raise ValueError(f"Missing port_information.json in {run}")
+    port_numbers = _port_numbers(info_path, terminals, impedance)
+    for (port, index), block in _fixed_sweep_blocks(
+        lines, port_numbers, frequencies
+    ).items():
+        block_checks, _ = solver_checks(block, estimator_disabled=False)
+        if block_checks.status != "passed":
+            raise ValueError(
+                f"Missing or failed convergence for excitation {port}, "
+                f"frequency {frequencies[index]:g} Hz in {run}"
+            )
     data = load_sparams(run)
     if set(data.port_names) != set(terminals):
         raise ValueError(f"Unexpected ports in {run}: {data.port_names}")
-    csv_path = cast(Path, _resolve_source(run)[0])
     with csv_path.open(newline="") as stream:
         columns = next(reader(stream))
     parts: dict[tuple[int, int], set[str]] = {}
@@ -184,6 +320,7 @@ def generate(
     container_binary: str = "palace-x86_64.bin",
 ) -> Dataset:
     """Run each geometry once and write a complete complex frequency grid."""
+    impedance = _validate_provenance(recipe.provenance)
     PDK.activate()
     execution, files = runtime(executable, sif, container_binary)
     provenance = {
@@ -245,7 +382,11 @@ def generate(
             recipe.prepare(point, run, processes)
             _run_palace(execution, run, processes)
         matrix = response(
-            run, recipe.terminals, recipe.frequencies, reciprocal=recipe.reciprocal
+            run,
+            recipe.terminals,
+            recipe.frequencies,
+            reference_impedance_ohm=impedance,
+            reciprocal=recipe.reciprocal,
         )
         complete.write_text(json.dumps({"terminals": recipe.terminals}))
         return matrix
