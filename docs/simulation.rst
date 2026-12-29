@@ -375,6 +375,16 @@ in ``qpdk/models/datasets/recipes/``.
 
 ``flipmon_ideal_bond_model`` and ``double_pad_transmon_fem_model`` build on
 :func:`~qpdk.models.datasets.junction_model`, which documents the circuit convention.
+
+The ``double_pad_transmon_with_bbox`` layout uses ``boxed_transmon_fem`` for SAX.
+The pad size, gap and box extension select the capacitance matrix. The default
+geometry gives about 89 fF of differential capacitance before adding the junction.
+Set ``inductance_nh`` and ``junction_capacitance_ff`` on the layout to specify
+the linearized junction. The extraction uses a 300 µm ground frame and omits the
+junction metal, readout and package. It does not predict nonlinear transitions or
+distributed modes. For an explicit lumped capacitance, call
+``qpdk.models.double_pad_transmon_with_bbox`` directly.
+
 The winding and ground frame of the full-wave coupon share its sheet inductance, so the
 terminal response includes both. For a straight strip with nearly uniform current, sheet
 inductance times length over width estimates only the strip's contribution; compare
