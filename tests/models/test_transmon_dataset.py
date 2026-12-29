@@ -218,3 +218,11 @@ def test_boxed_process_layers_can_be_traced() -> None:
         assert all(jnp.isfinite(value) for value in supported.values())
     unsupported = model(f=5e9, layer_metal=jnp.asarray([77, 0]))
     assert all(jnp.isnan(value) for value in unsupported.values())
+
+
+def test_portable_double_pad_transmon_evidence() -> None:
+    """Check that the published validation records use relative paths."""
+    metadata = Dataset("double_pad_transmon_palace").metadata.to_json()
+    assert not any(
+        prefix in metadata for prefix in ('"/Users/', '"/home/', '"/scratch/', '"/tmp/')
+    )

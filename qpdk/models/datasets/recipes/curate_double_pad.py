@@ -176,7 +176,7 @@ def _source(source: Path, *, legacy: bool = False, recovery: bool = False) -> di
             "qpdk_geometry_revision": plan["source_revision"],
         }
     return {
-        "source": str(source),
+        "source": f"{source.parent.name}/{source.name}",
         "inventory_scope": scope,
         "files": manifest,
         "fingerprints": fingerprints,
@@ -329,7 +329,7 @@ def _native_run(
     if log.exists():
         files.append("solver.log")
     return {
-        "source": str(run),
+        "source": run.name,
         "files": {f: _sha256(run / f) for f in files},
         "inputs": inputs,
         "geometry": geometry,
@@ -358,6 +358,7 @@ def _task(
     source: dict,
     evidence: dict,
     *,
+    campaign: Path | None = None,
     legacy: bool = False,
 ) -> Dataset:
     """Validate a complete task grid before deriving any native proof."""
@@ -417,6 +418,10 @@ def _task(
                 legacy=legacy,
             )
         )
+        if campaign is not None:
+            evidence["native"][-1]["source"] = (
+                runs[key].relative_to(campaign.parent).as_posix()
+            )
     return data
 
 
@@ -456,7 +461,9 @@ def _production(root: Path, report: dict) -> Dataset:
         completed = _json(folder / "generation-complete.json")
         if completed["grid"] != grid or completed["settings"] != SETTINGS:
             raise ValueError("Production completion differs from its plan")
-        data = _task(folder, grid, SETTINGS, source, evidence, legacy=True)
+        data = _task(
+            folder, grid, SETTINGS, source, evidence, campaign=root, legacy=True
+        )
         if any(
             data.metadata.provenance[k] != baseline.metadata.provenance[k]
             for k in PHYSICS
@@ -538,7 +545,7 @@ def _campaign(
         })
         for task in job["tasks"]:
             evidence = {
-                "campaign": str(root),
+                "campaign": root.name,
                 "task": task,
                 "source": source,
                 "receipt": receipt,
@@ -558,7 +565,7 @@ def _campaign(
                 evidence["error"] = row.get("error", "Native task failed")
                 evidence["partial_native"] = [
                     {
-                        "source": str(path.parent),
+                        "source": path.parent.relative_to(root.parent).as_posix(),
                         "inputs": _json(path),
                         "files": {
                             p.relative_to(path.parent).as_posix(): _sha256(p)
@@ -583,6 +590,7 @@ def _campaign(
                     task["settings"],
                     source,
                     evidence,
+                    campaign=root,
                 )
                 native = evidence["native"][0]
                 if native["matrices"]["C"] != row["maxwell_F"]:
@@ -751,7 +759,7 @@ def verify(
             failed = [
                 f
                 for f in report["failed"]
-                if f["campaign"] == str(controls)
+                if f["campaign"] == controls.name
                 and f["task"]
                 == {
                     k: v

@@ -706,7 +706,7 @@ def qualification(
         if root == roots[1]:
             report["failed"].extend(
                 {
-                    "campaign": str(root),
+                    "campaign": root.name,
                     "task": {
                         k: v for k, v in r.items() if k not in {"native", "maxwell_F"}
                     },
@@ -1144,7 +1144,7 @@ def test_successful_reference_summary_cannot_replace_missing_native_artifact(
     evidence = next(
         row
         for row in preview["references"]
-        if row["campaign"] == str(faces) and row["task"]["label"] == task["label"]
+        if row["campaign"] == faces.name and row["task"]["label"] == task["label"]
     )
     assert evidence["raw_summary"]["status"] == "ok"
     assert "No dataset" in evidence["error"]
