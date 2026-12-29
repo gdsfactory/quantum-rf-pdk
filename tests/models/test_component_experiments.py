@@ -80,6 +80,9 @@ def test_junction_model_bonds_electrodes_without_dropping_ground(
         junction_capacitance=2e-15,
         terminal_groups=(("inner", "top"), ("ring",)),
     )
+    for overrides in ({"inductance": jnp.inf}, {"junction_capacitance": jnp.inf}):
+        invalid = jax.jit(model)(f=5e9, gap=1.5, **overrides)
+        assert all(jnp.isnan(value) for value in invalid.values())
     result = jax.jit(model)(f=5e9, gap=1.5)
     scattering = jnp.array([
         [result[a, b] for b in ("inner", "ring")] for a in ("inner", "ring")
@@ -130,7 +133,16 @@ def test_junction_model_bonds_electrodes_without_dropping_ground(
 
 
 @pytest.mark.parametrize(
-    ("inductance", "capacitance"), [(0.0, 0.0), (-1e-8, 0.0), (1e-8, -1e-15)]
+    ("inductance", "capacitance"),
+    [
+        (0.0, 0.0),
+        (-1e-8, 0.0),
+        (1e-8, -1e-15),
+        (float("inf"), 0.0),
+        (float("nan"), 0.0),
+        (1e-8, float("inf")),
+        (1e-8, float("nan")),
+    ],
 )
 def test_junction_rejects_nonphysical_inputs(
     inductance: float, capacitance: float
