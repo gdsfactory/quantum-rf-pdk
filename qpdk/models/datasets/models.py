@@ -1,6 +1,7 @@
 """Generic SAX models from stored N-port scattering or Maxwell matrices."""
 
 from dataclasses import replace
+from math import isfinite
 from pathlib import Path
 from typing import Literal
 
@@ -193,7 +194,12 @@ def junction_model(
     Raises:
         ValueError: If terminals, grouping, matrix type or explicit inputs are invalid.
     """
-    if inductance <= 0 or junction_capacitance < 0:
+    if not (
+        isfinite(inductance)
+        and inductance > 0
+        and isfinite(junction_capacitance)
+        and junction_capacitance >= 0
+    ):
         raise ValueError(
             "Require positive inductance and nonnegative junction capacitance"
         )
@@ -265,7 +271,9 @@ def junction_model(
         values = 2 * response[..., indices, :] - jnp.eye(len(external))
         valid = (
             (jnp.asarray(f) > 0)
+            & jnp.isfinite(jnp.asarray(inductance))
             & (jnp.asarray(inductance) > 0)
+            & jnp.isfinite(jnp.asarray(junction_capacitance))
             & (jnp.asarray(junction_capacitance) >= 0)
         )
         values = jnp.where(valid[..., None, None], values, jnp.nan)
