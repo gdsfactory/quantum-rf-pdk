@@ -137,3 +137,11 @@ def test_reference_impedance_batch_preserves_valid_rows() -> None:
         np.testing.assert_allclose(
             values[jnp.asarray([0, 5])], valid[ports], rtol=1e-10, atol=1e-11
         )
+
+
+def test_portable_flipmon_bonded_evidence() -> None:
+    """Check that the published validation records use relative paths."""
+    metadata = Dataset("flipmon_bonded_palace").metadata.to_json()
+    assert not any(
+        prefix in metadata for prefix in ('"/Users/', '"/home/', '"/scratch/', '"/tmp/')
+    )

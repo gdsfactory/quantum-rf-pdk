@@ -525,7 +525,7 @@ def _load_task(
     """Read a completed native task, preserving its provenance and raw failure rows."""
     folder = _child(campaign / "results", job["name"])
     task_dir = _child(folder, task["label"])
-    evidence["path"] = str(task_dir)
+    evidence["path"] = task_dir.relative_to(campaign.parent).as_posix()
     receipt = campaign / f"submission-{index}.json"
     evidence["receipt"] = json.loads(receipt.read_text(encoding="utf-8"))
     evidence["receipt_sha256"] = _sha256(receipt)
