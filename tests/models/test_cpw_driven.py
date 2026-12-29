@@ -69,8 +69,9 @@ def test_stored_line_delay(line) -> None:
 
 
 @pytest.mark.palace
+@pytest.mark.parametrize("amr", [True, False])
 def test_local_launch_mesh(
-    line, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    amr: bool, line, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     palace = pytest.importorskip("gsim.palace")
     if "outer_boundary" not in palace.DrivenSim.model_fields:
@@ -78,11 +79,19 @@ def test_local_launch_mesh(
     local = importlib.import_module("cpw_local_mesh")
     assert local.cpw_driven is line
     output = tmp_path / "local"
-    monkeypatch.setattr("sys.argv", ["cpw_local_mesh", str(output)])
+    monkeypatch.setattr(
+        "sys.argv", ["cpw_local_mesh", str(output)] + (["--amr"] if amr else [])
+    )
     local.main()
     config = json.loads((output / "config.json").read_text())
     assert config["Boundaries"]["PEC"]["Attributes"] == [3]
     assert config["Boundaries"]["PMC"]["Attributes"] == [8, 10]
+    refinement = config["Model"]["Refinement"]
+    assert refinement["MaxIts"] == (3 if amr else 0)
+    if amr:
+        assert refinement["SaveAdaptIterations"]
+        assert config["Solver"]["Driven"]["Samples"][0]["Freq"] == [8]
+        assert config["Solver"]["Linear"]["EstimatorTol"] == pytest.approx(1e-6)
     mesh = (output / "palace.msh").read_text()
     nodes = np.loadtxt(mesh.split("$Nodes\n")[1].split("$EndNodes")[0].splitlines()[1:])
     x, y, z = nodes[:, 1:].T

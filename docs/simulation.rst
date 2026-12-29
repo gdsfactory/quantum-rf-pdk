@@ -707,6 +707,19 @@ the pilot port map and solver settings, then rebuilds the rectangular cross sect
 Gmsh. The target grows with distance from the slot edges. Each 5 µm launch sheet has its
 own sizing box. Both sizes are in µm.
 
+Add ``--amr`` to solve at 8 GHz with up to three adaptive mesh refinements. Palace marks
+elements that account for 18% of the estimated error at each step. It checks the 1.5
+million unknown limit before refining. Compare the saved ``iteration*/port-S.csv``
+tables in order, then the final ``port-S.csv`` in ``output/palace``. The indicator norm
+measures field error and does not bound the error in any one S-parameter.
+
+With 1 µm edge and 0.7 µm launch targets, both lines reached the three-step limit. The
+indicator fell from about 0.202 to 0.177 at 200 µm and 0.176 at 400 µm, above the 0.01
+target. The extra 200 µm of line gave a phase delay of 1.6716, 1.6721, 1.6728 and 1.6735
+ps across the four meshes. The absolute change in complex S11 on the last step was
+0.00019 and 0.00034 respectively, larger than on either earlier step. Treat reflections
+as mesh sensitive.
+
 Load the 1 µm edge and 0.7 µm launch sweep with
 ``s_parameters_model("cpw_local_palace")``. At 8 GHz the extra 200 µm gives 1.672 ps of
 delay. Tightening the targets to 0.5 and 0.35 µm gives 1.669 ps. S11 on the short line

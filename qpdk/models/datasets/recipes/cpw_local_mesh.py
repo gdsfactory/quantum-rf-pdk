@@ -151,6 +151,24 @@ def _write(template: Path, output: Path) -> None:
     (output / "config.json").write_text(json.dumps(cfg, indent=2))
 
 
+def _adaptive(template: Path) -> None:
+    """Save each step of a bounded single-frequency mesh study."""
+    path = template / "config.json"
+    cfg = json.loads(path.read_text())
+    cfg["Model"]["Refinement"].update(
+        MaxIts=3,
+        UpdateFraction=0.18,
+        MaxSize=1_500_000,
+        SaveAdaptIterations=True,
+        Tol=0.01,
+    )
+    cfg["Solver"]["Linear"]["EstimatorTol"] = 1e-6
+    cfg["Solver"]["Driven"]["Samples"] = [
+        {"Type": "Point", "Freq": [8.0], "SaveStep": 0}
+    ]
+    path.write_text(json.dumps(cfg, indent=2))
+
+
 def main() -> None:
     """Write standalone Palace inputs for one fixed pilot geometry."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -158,6 +176,11 @@ def main() -> None:
     parser.add_argument("--length", type=int, choices=[200, 400], default=200)
     parser.add_argument("--edge", type=float, default=1.0)
     parser.add_argument("--launch", type=float, default=0.7)
+    parser.add_argument(
+        "--amr",
+        action="store_true",
+        help="Request up to three mesh refinements at 8 GHz",
+    )
     args = parser.parse_args()
     if not 0.25 <= args.launch <= args.edge <= 2:
         parser.error("Use 0.25 <= launch <= edge <= 2 in um")
@@ -165,6 +188,8 @@ def main() -> None:
     with TemporaryDirectory() as temp:
         template = Path(temp)
         cpw_driven.prepare({"length": args.length}, template, 2)
+        if args.amr:
+            _adaptive(template)
         gmsh.initialize()
         try:
             _mesh(args.length, args.edge, args.launch, args.output, template)
