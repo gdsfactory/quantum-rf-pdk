@@ -1,6 +1,7 @@
 """Generic SAX models from stored N-port scattering or Maxwell matrices."""
 
 from dataclasses import replace
+from math import isfinite
 from pathlib import Path
 from typing import Literal
 
@@ -111,7 +112,8 @@ def capacitance_model(
     r"""Return a lumped N-port SAX model from a Maxwell capacitance dataset.
 
     Continuous geometry axes are passed by name; discrete variants are fixed
-    here. ``f`` is in Hz and ``z_ref`` is a common real port impedance in ohms.
+    here. ``f`` is in Hz and ``z_ref`` is a common finite positive port impedance
+    in ohms. Invalid reference impedances return NaN.
     The admittance is :math:`Y = j 2 \pi f C`; all terminals reference the
     dataset ground. This model includes terminal-to-ground capacitances and
     mutual branches, with no distributed propagation or inductance.
@@ -160,10 +162,11 @@ def capacitance_model(
 def junction_model(
     dataset: Dataset | Path | str,
     *,
-    junction: tuple[str, str],
+    junction: tuple[str, str | None],
     inductance: float,
     junction_capacitance: float = 0.0,
     terminal_groups: tuple[tuple[str, ...], ...] | None = None,
+    exposed_ports: tuple[str, ...] | None = None,
     **variants: str,
 ) -> sax.SDictModel:
     r"""Build a small-signal circuit from electrode capacitances and one junction.
@@ -186,8 +189,15 @@ def junction_model(
     Every dataset terminal must appear exactly once. This applies
     :math:`B^{\text{T}} C B`, with :math:`B` mapping group voltages to electrodes,
     and retains capacitance to ground. The wires add no field or inductance.
-    All SAX ports reference dataset ground, and frequency is in Hz. The common
-    reference impedance ``z_ref`` must be finite and positive, in ohms.
+    All SAX ports reference dataset ground, and frequency is in Hz.
+    The common reference impedance ``z_ref`` must be finite and positive, in ohms.
+
+    Use ``None`` for the junction's second terminal to connect it to reference
+    ground. ``exposed_ports`` selects the external circuit terminals. Other
+    electrodes remain internal with zero injected current. A local qubit and
+    coupling paddle can expose only the readout pin without damping the islands.
+    The dataset must end at that pin. The distributed resonator lies outside
+    this boundary.
 
     Args:
         dataset: Dataset or path containing real Maxwell capacitance matrices in F.
@@ -195,6 +205,7 @@ def junction_model(
         inductance: Positive small-signal Josephson inductance in H.
         junction_capacitance: Additional parallel junction capacitance in F.
         terminal_groups: Electrodes to connect together; defaults to separate ports.
+        exposed_ports: External ports in order; defaults to every grouped terminal.
         **variants: Discrete dataset selections.
 
     Returns:
@@ -203,7 +214,12 @@ def junction_model(
     Raises:
         ValueError: If terminals, grouping, matrix type or explicit inputs are invalid.
     """
-    if inductance <= 0 or junction_capacitance < 0:
+    if not (
+        isfinite(inductance)
+        and inductance > 0
+        and isfinite(junction_capacitance)
+        and junction_capacitance >= 0
+    ):
         raise ValueError(
             "Require positive inductance and nonnegative junction capacitance"
         )
@@ -223,8 +239,20 @@ def junction_model(
             "Terminal groups must partition every dataset terminal exactly once"
         )
     ports = tuple(group[0] for group in groups)
-    if len(set(junction)) != 2 or not set(junction) <= set(ports):
-        raise ValueError("The junction must name two distinct grouped ports")
+    if (
+        junction[0] not in ports
+        or junction[1] == junction[0]
+        or (junction[1] is not None and junction[1] not in ports)
+    ):
+        raise ValueError("The junction must name distinct grouped ports or ground")
+    external = ports if exposed_ports is None else exposed_ports
+    if (
+        not external
+        or len(set(external)) != len(external)
+        or not set(external) <= set(ports)
+    ):
+        raise ValueError("Exposed ports must be a nonempty selection of grouped ports")
+    indices = jnp.asarray([ports.index(name) for name in external])
     connection = jnp.asarray([
         [float(name in group) for group in groups] for name in grid.terminals
     ])
@@ -234,6 +262,7 @@ def junction_model(
     branch = d[:, None] * d[None, :]
     lookup = GridInterpolator(grid)
     identity = jnp.eye(len(ports))
+    loads = jnp.diag(jnp.asarray([float(name in external) for name in ports]))
     defaults = {
         name: float(values[len(values) // 2])
         for name, values in zip(grid.axis_names, grid.coords, strict=True)
@@ -257,10 +286,14 @@ def junction_model(
             + y_junction[..., None, None] * branch
         )
         normalized = jnp.asarray(z_ref)[..., None, None] * admittance
-        values = jnp.linalg.solve(identity + normalized, identity - normalized)
+        # Only external ports have reference loads; internal nodes obey KCL.
+        response = jnp.linalg.solve(normalized + loads, identity[:, indices])
+        values = 2 * response[..., indices, :] - jnp.eye(len(external))
         valid = (
             (jnp.asarray(f) > 0)
+            & jnp.isfinite(jnp.asarray(inductance))
             & (jnp.asarray(inductance) > 0)
+            & jnp.isfinite(jnp.asarray(junction_capacitance))
             & (jnp.asarray(junction_capacitance) >= 0)
             & jnp.isfinite(jnp.asarray(z_ref))
             & (jnp.asarray(z_ref) > 0)
@@ -268,8 +301,8 @@ def junction_model(
         values = jnp.where(valid[..., None, None], values, jnp.nan)
         return {
             (a, b): values[..., i, j]
-            for i, a in enumerate(ports)
-            for j, b in enumerate(ports)
+            for i, a in enumerate(external)
+            for j, b in enumerate(external)
         }
 
     sax.replace_kwargs(

@@ -136,6 +136,7 @@ from qpdk.models.perturbation import (
     resonator_linewidth_from_q,
 )
 from qpdk.models.qubit import (
+    boxed_transmon_fem,
     coupling_strength_to_capacitance,
     double_island_transmon,
     double_island_transmon_with_bbox,
@@ -167,6 +168,7 @@ from qpdk.models.qubit import (
     transmon_with_resonator,
     xmon_transmon,
 )
+from qpdk.models.qubit_readout import xmon_readout
 from qpdk.models.readout_assembly import (
     flipmon_with_resonator_and_probeline,
     transmon_with_resonator_and_probeline,
@@ -218,6 +220,7 @@ from qpdk.models.waveguides import (
     tsv,
     tsv_transition_double_sided,
 )
+from qpdk.models.xmon import xmon_fem
 
 __all__ = [
     "DEFAULT_FREQUENCY",
@@ -231,6 +234,7 @@ __all__ = [
     "bend_euler",
     "bend_euler_all_angle",
     "bend_s",
+    "boxed_transmon_fem",
     "bump_transition",
     "capacitor",
     "cbcpw_parameters",
@@ -386,6 +390,8 @@ __all__ = [
     "unimon_hamiltonian",
     "vacuum_gap_capacitance_analytical",
     "vacuum_gap_capacitor",
+    "xmon_fem",
+    "xmon_readout",
     "xmon_transmon",
 ]
 

@@ -182,6 +182,8 @@ def double_pad_transmon_with_bbox(
     junction_displacement: DCplxTrans | float | None = None,
     layer_metal: LayerSpec = LAYER.M1_DRAW,
     layer_etch: LayerSpec = LAYER.M1_ETCH,
+    inductance_nh: float = 7.0,
+    junction_capacitance_ff: float = 0.0,
 ) -> Component:
     """Creates a double capacitor pad transmon qubit with Josephson junction and an etched bounding box.
 
@@ -196,10 +198,20 @@ def double_pad_transmon_with_bbox(
             rotation in degrees, to apply to the junction.
         layer_metal: Layer for the metal pads.
         layer_etch: Layer for the etched bounding box.
+        inductance_nh: Josephson inductance for the linearized circuit, in nH.
+        junction_capacitance_ff: Additional junction capacitance, in fF.
 
     Returns:
         Component: A gdsfactory component with the transmon geometry and etched box.
+
+    Raises:
+        ValueError: If the junction circuit parameters are not physical.
     """
+    if not (0 < inductance_nh < math.inf and 0 <= junction_capacitance_ff < math.inf):
+        raise ValueError(
+            "Inductance must be positive and finite, and junction capacitance "
+            "nonnegative and finite"
+        )
     c = gf.Component()
     double_pad_ref = c << double_pad_transmon(
         pad_size=pad_size,
@@ -516,6 +528,8 @@ def xmon_transmon(
     junction_displacement: DCplxTrans | float | None = None,
     layer_metal: LayerSpec = LAYER.M1_DRAW,
     layer_etch: LayerSpec = LAYER.M1_ETCH,
+    inductance_nh: float = 7.0,
+    junction_capacitance_ff: float = 0.0,
 ) -> Component:
     r"""Creates an Xmon style transmon qubit with cross-shaped geometry.
 
@@ -556,10 +570,19 @@ def xmon_transmon(
             rotation in degrees, to apply to the junction.
         layer_metal: Layer for the metal pads.
         layer_etch: Layer for the etched regions.
+        inductance_nh: Positive linearized junction inductance in nH.
+        junction_capacitance_ff: Additional junction capacitance in fF.
 
     Returns:
         Component: A gdsfactory component with the Xmon transmon geometry.
+
+    Raises:
+        ValueError: If the junction circuit parameters are nonphysical.
     """
+    if not (0 < inductance_nh < math.inf and 0 <= junction_capacitance_ff < math.inf):
+        raise ValueError(
+            "Require finite positive inductance and finite nonnegative junction capacitance"
+        )
     c = Component()
 
     arm_width_top, arm_width_right, arm_width_bottom, arm_width_left = arm_width
