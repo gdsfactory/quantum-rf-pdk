@@ -53,6 +53,7 @@ _ONE_PORT_CELLS = frozenset({
     "straight_open",
     "straight_shorted",
     "unimon_coupled",
+    "xmon_readout",
 })
 
 
