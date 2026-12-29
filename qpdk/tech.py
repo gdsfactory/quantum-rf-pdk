@@ -1,7 +1,6 @@
 """QPDK technology definitions."""
 
 import functools
-import importlib
 import math
 import sys
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
@@ -1949,26 +1948,28 @@ class _Declarations(Mapping[str, Callable[..., Any]]):
             if name.startswith(self.prefix + ".")
         )
 
-    def _factory(self, qualified: str) -> Callable[..., Any]:
-        """Return the factory declared under a qualified name."""
-        factory = gf._gdsf.factory(qualified, self.kind)
-        if factory is not None:
-            return factory
-        module, _, leaf = qualified.rpartition(".")
-        owner = importlib.import_module(module)
-        return getattr(owner, leaf)
+    def _factory(self, qualified: str) -> Callable[..., Any] | None:
+        """Return the registered factory only if it belongs to this package."""
+        if not qualified.startswith(self.prefix + "."):
+            return None
+        return gf._gdsf.factory(qualified, self.kind)
 
     def __getitem__(self, key: str) -> Callable[..., Any]:
         """Return a QPDK factory by qualified name or unique leaf name."""
-        names = self._names()
-        if key in names:
-            return self._factory(key)
-        matches = [name for name in names if name.rpartition(".")[2] == key]
-        if len(matches) == 1:
-            return self._factory(matches[0])
-        if matches:
-            raise ValueError(f"{key!r} is ambiguous: {', '.join(matches)}")
-        raise KeyError(key)
+        if not isinstance(key, str):
+            raise KeyError(key)
+        qualified = key
+        if "." not in key:
+            matches = [name for name in self._names() if name.rpartition(".")[2] == key]
+            if not matches:
+                raise KeyError(key)
+            if len(matches) > 1:
+                raise ValueError(f"{key!r} is ambiguous: {', '.join(matches)}")
+            qualified = matches[0]
+        factory = self._factory(qualified)
+        if factory is None:
+            raise KeyError(key)
+        return factory
 
     def __iter__(self) -> Iterator[str]:
         """Iterate over the qualified QPDK factory names."""
@@ -1981,8 +1982,11 @@ class _Declarations(Mapping[str, Callable[..., Any]]):
     @override
     def __contains__(self, key: object) -> bool:
         """Return whether a qualified or leaf name resolves to a QPDK factory."""
-        names = self._names()
-        return key in names or any(name.rpartition(".")[2] == key for name in names)
+        if not isinstance(key, str):
+            return False
+        if "." in key:
+            return self._factory(key) is not None
+        return any(name.rpartition(".")[2] == key for name in self._names())
 
 
 class QPdkTechnology(Technology):
