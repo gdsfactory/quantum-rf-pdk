@@ -17,6 +17,7 @@ import shutil
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import coupler_driven
 import cpw_driven
 import gmsh
 
@@ -47,14 +48,14 @@ def _curves(faces: list[int]) -> set[int]:
 
 
 def _mesh(
-    length: int, edge: float, launch: float, output: Path, template: Path
+    length: int, edge: float, launch: float, output: Path, template: Path, coupled: bool
 ) -> None:
     """Build the fixed pilot stack with local refinement on slots and port sheets."""
     g = gmsh.model
     o = g.occ
     g.add("cpw")
-    tracks = [0]
-    ytop = 111
+    tracks = [0, 30] if coupled else [0]
+    ytop = 141 if coupled else 111
     wall = 4 + 4 * len(tracks)
     blocks = [(3, o.addBox(0, -111, z, length, ytop + 111, 300)) for z in [0, 300]]
     planes = []
@@ -64,11 +65,19 @@ def _mesh(
             (2, o.addRectangle(x, lo, 300, w, hi - lo))
             for x, w in [(0, 5), (5, length - 10), (length - 5, 5)]
         )
+    if coupled:
+        x = length / 2 - 3
+        planes.append((2, o.addRectangle(x, -15, 303, 6, 60)))
+        for y in [-15, 15, 45]:
+            plane = o.addRectangle(x, y, 300, 6, 3)
+            o.rotate([(2, plane)], x, y, 300, 1, 0, 0, math.pi / 2)
+            planes.append((2, plane))
     o.fragment(blocks, planes)
     o.synchronize()
     ids: dict[int, list[int]] = {i: [] for i in range(1, wall + 3)}
     for _, v in g.getEntities(3):
         ids[1 if o.getCenterOfMass(3, v)[2] < 300 else 2].append(v)
+    bridge = []
     for _, t in g.getEntities(2):
         x0, y0, z0, x1, y1, z1 = [round(n, 5) for n in g.getBoundingBox(2, t)]
         if z0 == z1 == 300:
@@ -83,6 +92,9 @@ def _mesh(
                     key = wall + 1
             else:
                 key = 3
+        elif z0 >= 300 and z1 < 600 and x0 > 0 and x1 < length:
+            bridge.append(t)
+            continue
         else:
             key = wall if z1 <= 300 else wall + 2
         ids[key].append(t)
@@ -103,10 +115,14 @@ def _mesh(
         raise ValueError("Unexpected gsim physical groups for the CPW pilot")
     for k, tags in ids.items():
         g.addPhysicalGroup(3 if k < 3 else 2, tags, k, names[k])
+    if coupled:
+        if len(bridge) != 5:
+            raise ValueError("Expected two spans and three ground contacts")
+        g.addPhysicalGroup(2, bridge, wall + 3, "GROUND_STRAP")
     f = g.mesh.field
     ports = [t for k in range(4, wall) for t in ids[k]]
     fields = [
-        _grade(_curves(ids[wall + 1] + ports), edge, length),
+        _grade(_curves(ids[wall + 1] + ports + bridge), edge, length),
         _grade(_curves(ports), launch, length),
     ]
     for t in ports:
@@ -139,15 +155,24 @@ def _mesh(
         gmsh.option.setNumber("Mesh." + option, v)
     gmsh.option.setNumber("General.NumThreads", 2)
     g.mesh.generate(3)
-    _write(template, output)
+    if coupled:
+        output.mkdir(parents=True, exist_ok=False)
+        _write(template, output / "bridged", wall + 3)
+        # Keep identical tetrahedra for the unbridged control.
+        g.removePhysicalGroups([(2, wall + 3)])
+        _write(template, output / "unbridged")
+    else:
+        _write(template, output)
 
 
-def _write(template: Path, output: Path) -> None:
+def _write(template: Path, output: Path, strap: int | None = None) -> None:
     """Write the mesh and matching Palace port definitions to a new directory."""
     output.mkdir(parents=True, exist_ok=False)
     gmsh.write(str(output / "palace.msh"))
     shutil.copy(template / "port_information.json", output)
     cfg = json.loads((template / "config.json").read_text())
+    if strap is not None:
+        cfg["Boundaries"]["PEC"]["Attributes"].append(strap)
     (output / "config.json").write_text(json.dumps(cfg, indent=2))
 
 
@@ -190,18 +215,24 @@ def main() -> None:
         choices=range(1, 7),
         help="Set the maximum number of adaptive refinements at 8 GHz",
     )
+    parser.add_argument("--coupled", action="store_true")
     args = parser.parse_args()
     if not 0.25 <= args.launch <= args.edge <= 2:
         parser.error("Use 0.25 <= launch <= edge <= 2 in um")
     PDK.activate()
     with TemporaryDirectory() as temp:
         template = Path(temp)
-        cpw_driven.prepare({"length": args.length}, template, 2)
+        if args.coupled:
+            coupler_driven.prepare({"length": args.length, "gap": 20}, template, 2)
+        else:
+            cpw_driven.prepare({"length": args.length}, template, 2)
         if args.amr_steps:
             _adaptive(template, args.amr_steps)
         gmsh.initialize()
         try:
-            _mesh(args.length, args.edge, args.launch, args.output, template)
+            _mesh(
+                args.length, args.edge, args.launch, args.output, template, args.coupled
+            )
         finally:
             gmsh.finalize()
 

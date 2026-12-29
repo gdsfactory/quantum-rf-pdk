@@ -83,3 +83,56 @@ def test_stored_coupling(coupled) -> None:
         np.testing.assert_allclose(
             [abs(s["o2", "o1"]), abs(s["o3", "o1"])], [near, far], rtol=1e-4
         )
+
+
+@pytest.mark.palace
+@pytest.mark.usefixtures("coupled")
+def test_matched_bridge_mesh(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    palace = pytest.importorskip("gsim.palace")
+    if "outer_boundary" not in palace.DrivenSim.model_fields:
+        pytest.skip("Use the standalone gsim pin for PMC walls")
+    local = importlib.import_module("cpw_local_mesh")
+    output = tmp_path / "local"
+    monkeypatch.setattr("sys.argv", ["cpw_local_mesh", str(output), "--coupled"])
+    local.main()
+    on, off = output / "bridged", output / "unbridged"
+    config = json.loads((on / "config.json").read_text())
+    assert config["Boundaries"]["PEC"]["Attributes"].pop() == 15
+    assert config == json.loads((off / "config.json").read_text())
+    assert (on / "port_information.json").read_bytes() == (
+        off / "port_information.json"
+    ).read_bytes()
+    a, b = [(d / "palace.msh").read_text().split("$Nodes\n")[1] for d in (on, off)]
+    nodes, elements = a.split("$EndNodes")
+    assert b.startswith(nodes)
+    xyz = np.loadtxt(nodes.splitlines()[1:])[:, 1:]
+    faces = [
+        list(map(int, row.split()[5:]))
+        for row in elements.splitlines()
+        if row.split()[1:4] == ["2", "2", "15"]
+    ]
+    points = xyz[np.array(faces).ravel() - 1]
+    assert set(points[np.isclose(points[:, 2], 300), 1]) == {-15, 15, 45}
+    assert np.isclose(points[:, 2].max(), 303)
+    volumes = [
+        [
+            row.split()[3:]
+            for row in mesh.split("$Elements\n")[1].splitlines()
+            if row.split()[1:2] == ["4"]
+        ]
+        for mesh in (a, b)
+    ]
+    assert volumes[0]
+    assert volumes[0] == volumes[1]
+
+
+def test_stored_ground_strap() -> None:
+    data = Dataset("coupler_local_palace")
+    assert data.metadata.provenance["validation"]["admission_status"] == "pilot"
+    far = []
+    for strap in ("off", "on"):
+        model = s_parameters_model(data, strap=strap)
+        s = model(f=8e9, length=400, gap=20)
+        assert abs(s["o4", "o1"]) > 0.99
+        far.append(20 * np.log10(abs(s["o3", "o1"])))
+    np.testing.assert_allclose(far, [-58.3187, -58.6528], atol=1e-4)
