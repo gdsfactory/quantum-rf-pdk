@@ -215,7 +215,11 @@ def test_gfp_component_simulation(
     assert set(result["sdict"]) == {f"{a},{b}" for a, b in expected}
     for (a, b), reference in expected.items():
         entry = result["sdict"][f"{a},{b}"]
-        actual = jnp.asarray(entry["real"]) + 1j * jnp.asarray(entry["imag"])
+        # The SDK can encode nonfinite samples as JSON null.
+        real = np.asarray(entry["real"], dtype=float)
+        imag = np.asarray(entry["imag"], dtype=float)
+        assert real.shape == imag.shape == (len(result["wavelengths"]),)
+        actual = real + 1j * imag
         if layer_case >= 3:
             assert bool(jnp.all(jnp.isnan(actual)))
             assert bool(jnp.all(jnp.isnan(reference)))
