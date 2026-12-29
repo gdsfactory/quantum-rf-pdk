@@ -286,9 +286,17 @@ def _unmerged_etch_polygons(
             (points[index], points[(index + 1) % len(points)])
             for index in range(len(points))
         )
+    bounds = [
+        (min(c[0], d[0]), max(c[0], d[0]), min(c[1], d[1]), max(c[1], d[1]), c, d)
+        for c, d in clearance_edges
+    ]
     candidates: set[tuple[float, float]] = set()
     for a, b in metal_edges:
-        for c, d in clearance_edges:
+        left, right = sorted((a[0], b[0]))
+        bottom, top = sorted((a[1], b[1]))
+        for x0, x1, y0, y1, c, d in bounds:
+            if x1 < left or x0 > right or y1 < bottom or y0 > top:
+                continue
             point = _segment_intersection(a, b, c, d)
             if point is not None:
                 snapped = _snap_points(point)
