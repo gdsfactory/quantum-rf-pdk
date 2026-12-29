@@ -442,9 +442,14 @@ def flipmon_with_bbox(
     Raises:
         ValueError: If the chip gap, junction inputs or bump landing are invalid.
     """
-    if not (chip_gap > 0 and inductance_nh > 0 and junction_capacitance_ff >= 0):
+    if not (
+        0 < chip_gap < math.inf
+        and 0 < inductance_nh < math.inf
+        and 0 <= junction_capacitance_ff < math.inf
+    ):
         raise ValueError(
-            "Require positive chip gap and inductance, and nonnegative junction capacitance"
+            "Chip gap and inductance must be positive and junction capacitance "
+            "nonnegative. All three must be finite."
         )
     if (
         not math.isfinite(alignment)
