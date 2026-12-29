@@ -11,7 +11,7 @@ import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
-from typing import Any
+from typing import Any, override
 
 import numpy as np
 import pytest
@@ -38,6 +38,7 @@ def cloud(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
     def forbidden(*_args: object, **_kwargs: object) -> None:
         raise AssertionError("a test reached the real gsim cloud interface")
 
+    monkeypatch.setattr(gcloud, "wait_for_outcomes", forbidden, raising=False)
     for name in (
         "upload",
         "start",
@@ -86,6 +87,15 @@ def write_results(
         return "\n".join([header, *rows]) + "\n"
 
     files = {
+        "stderr.log": "",
+        "stdout.log": "".join(
+            f"It {i}/{n}: Index = {i}, V = 1.0e+00 V\n"
+            "0 KSP residual norm 1.0e+00\n"
+            "25 KSP residual norm 1.0e-10\n"
+            "GMRES solver converged in 25 iterations\n"
+            "Updating solution error estimates\n"
+            for i in range(1, n + 1)
+        ),
         "terminal-C.csv": table(matrix),
         "terminal-Cm.csv": table(mutual),
     }
@@ -203,7 +213,11 @@ def test_batches_hold_at_most_five_jobs(cloud: ModuleType, tmp_path: Path) -> No
         assert record is not None
         np.testing.assert_allclose(record["maxwell_capacitance"], GOOD, rtol=1e-15)
         assert record["tetrahedra"] == 1000 + job.inputs["tag"]
-        assert record["diagnostics"] == {"fem_error_indicator_norm": 1e-3}
+        assert record["diagnostics"] == {
+            "fem_error_indicator_norm": 1e-3,
+            "solver_relative_residual": 1e-10,
+            "solver_iterations": 25.0,
+        }
         # The mesh is deleted once the result is stored.
         assert not (tmp_path / job.key / "sim" / "palace.msh").exists()
         assert (tmp_path / job.key / "results" / "terminal-C.csv").is_file()
@@ -368,6 +382,7 @@ def test_a_cached_cloud_job_is_saved_and_not_started(
     cloud: ModuleType, tmp_path: Path
 ) -> None:
     class CachedBackend(FakeBackend):
+        @override
         def create(self, _prepared: Any, run_dir: Path) -> Any:
             self.submitted.append(run_dir.name)
             return cloud.Created("cache-9", needs_start=False)
@@ -491,10 +506,11 @@ class FakeGcloud:
     def __init__(self, cached: Mapping[str, str] | None = None) -> None:
         """Script the cache lookup; ``cached`` maps a folder name to a cloud id."""
         self.cached = dict(cached or {})
-        self.calls: list[tuple[str, ...]] = []  # ids passed to wait_for_results
+        self.calls: list[tuple[str, ...]] = []  # ids passed to wait_for_outcomes
         self.downloads: list[str] = []  # ids whose files were downloaded
         self.started: list[str] = []
         self.lookups: list[Path] = []
+        self.uploads: list[Path] = []
 
     @staticmethod
     def get_status(_job_id: str) -> str:
@@ -512,16 +528,32 @@ class FakeGcloud:
         self.started.append(job_id)
         return "name"
 
-    def wait_for_results(self, *job_ids: str, parent_dir: Path) -> Any:
+    def upload(
+        self, folder: Path, job_type: str, *, verbose: bool, input_hash: str
+    ) -> str:
+        assert folder in self.lookups
+        assert job_type == "palace"
+        assert not verbose
+        assert input_hash == "sha256:fake"
+        self.uploads.append(folder)
+        return "cloud-1"
+
+    def wait_for_outcomes(self, *job_ids: str, parent_dir: Path) -> dict:
         self.calls.append(job_ids)
-        if len(job_ids) > 1:
-            raise AssertionError("jobs must be awaited one at a time")
-        (job_id,) = job_ids
-        # The real call also downloads the logs of a failed job before it raises.
-        self.downloads.append(job_id)
-        if job_id.startswith("bad"):
-            raise RuntimeError(f"job {job_id} failed")
-        return SimpleNamespace(files=write_results(parent_dir / job_id, GOOD))
+        outcomes = {}
+        for key in job_ids:
+            self.downloads.append(key)
+            if key.startswith("bad"):
+                outcomes[key] = SimpleNamespace(
+                    status="failed", error=f"job {key} failed"
+                )
+            else:
+                outcomes[key] = SimpleNamespace(
+                    status="completed",
+                    error=None,
+                    result=write_results(parent_dir / key, GOOD),
+                )
+        return outcomes
 
 
 def sized_run(tmp_path: Path, *, sizing: bool = True) -> Path:
@@ -530,7 +562,10 @@ def sized_run(tmp_path: Path, *, sizing: bool = True) -> Path:
     (run / "sim").mkdir(parents=True)
     if sizing:
         (run / "sim" / "metadata.json").write_text(
-            json.dumps({"schema_version": 1, "mesh": {"tetrahedra": 5}}),
+            json.dumps({
+                "schema_version": 1,
+                "mesh": {"tetrahedra": 5, "field_dofs": {"estimated_field_dofs": 20}},
+            }),
             encoding="utf-8",
         )
     return run
@@ -548,7 +583,8 @@ def test_gsim_backend_creates_a_job_without_starting_it(
     run = sized_run(tmp_path)
     created = backend.create(cloud.Prepared(sim=sim), run)
     assert created == cloud.Created("cloud-1", needs_start=True)
-    assert uploads == [False]
+    assert not uploads
+    assert fake.uploads == [run / "sim"]
     assert fake.lookups == [run / "sim"]  # the folder gsim uploads is the one checked
     assert fake.started == []  # creating does not start
     backend.start("cloud-1")
@@ -604,14 +640,14 @@ def test_read_sizing_summarises_gsims_file(cloud: ModuleType, tmp_path: Path) ->
     }
 
 
-def test_gsim_backend_waits_for_each_job_alone(
+def test_gsim_backend_collects_one_outcome_per_job(
     cloud: ModuleType, tmp_path: Path
 ) -> None:
     fake = FakeGcloud()
     backend = cloud.GsimBackend(gcloud=fake)
     batch = backend.wait(["j1", "j2"], tmp_path)
     assert set(batch) == {"j1", "j2"}
-    assert fake.calls == [("j1",), ("j2",)]
+    assert fake.calls == [("j1", "j2")]
     single = backend.wait(["j3"], tmp_path)
     assert set(single) == {"j3"}
     assert "terminal-C.csv" in single["j3"]
@@ -762,7 +798,11 @@ def fill_cache(recipe: ModuleType, workdir: Path, q: int, phase: str) -> dict:
                 "job_id": "synthetic",
                 "terminals": list(job.terminals),
                 "maxwell_capacitance": matrix.tolist(),
-                "diagnostics": {"fem_error_indicator_norm": 1e-3},
+                "diagnostics": {
+                    "fem_error_indicator_norm": 1e-3,
+                    "solver_relative_residual": 1e-10,
+                    "solver_iterations": 25.0,
+                },
                 "tetrahedra": 1,
             }),
             encoding="utf-8",
@@ -816,7 +856,7 @@ def test_publish_writes_a_loadable_deembedded_dataset(
     assert provenance["validation"]["status"] == "pending"
     assert provenance["rotation_asymmetry_max"] < 1e-9
     assert dataset.metadata.quantity("mutual_capacitance").kind == "mutual_capacitance"
-    assert "solver_iterations" not in {
+    assert "solver_iterations" in {
         quantity.name for quantity in reloaded.metadata.quantities
     }
     text = json.dumps(provenance)
@@ -867,7 +907,11 @@ def test_publish_computes_the_lead_sensitivity_from_the_long_lead_run(
             "job_id": "synthetic",
             "terminals": list(job.terminals),
             "maxwell_capacitance": (longer + lead * np.eye(q)).tolist(),
-            "diagnostics": {"fem_error_indicator_norm": 1e-3},
+            "diagnostics": {
+                "fem_error_indicator_norm": 1e-3,
+                "solver_relative_residual": 1e-10,
+                "solver_iterations": 25.0,
+            },
             "tetrahedra": 1,
         }),
         encoding="utf-8",
@@ -928,3 +972,76 @@ def test_publish_names_missing_points_and_a_missing_coupon(
     with pytest.raises(ValueError, match="1 points have no finished run"):
         recipe.publish(3, phase="a", workdir=work, output=tmp_path / "out")
     assert not (tmp_path / "out").exists()
+
+
+@pytest.mark.parametrize(("order", "unknowns"), [(1, 4), (2, 10), (3, 20), (4, 35)])
+def test_h1_sizing_counts_scalar_tetrahedral_modes(
+    cloud, tmp_path, order, unknowns
+) -> None:
+    mesh = {
+        "dimension": 3,
+        "nodes": 4,
+        "tetrahedra": 1,
+        "geometry_orders": [1],
+        "elements_by_type": {"Tetrahedron 4": 1},
+        "topology": {"edges": 6, "triangular_faces": 4},
+        "field_dofs": {"estimated_field_dofs": None, "unavailable_reason": "not ND"},
+    }
+    data = {
+        "solver": "palace",
+        "mesh": mesh,
+        "simulation": {"problem_type": "Electrostatic", "field_order": order},
+    }
+    cloud._write_json(tmp_path / "metadata.json", data)
+    cloud._size_electrostatic(tmp_path)
+    assert cloud.read_sizing(tmp_path)["estimated_field_dofs"] == unknowns
+
+
+def test_missing_sizing_blocks_upload_even_with_metadata(cloud, tmp_path) -> None:
+    run = sized_run(tmp_path)
+    cloud._write_json(run / "sim/metadata.json", {"mesh": {"tetrahedra": 12}})
+    fake = FakeGcloud()
+    with pytest.raises(RuntimeError, match="sizing"):
+        cloud.GsimBackend(fake).create(cloud.Prepared(sim=None), run)
+    assert not fake.uploads
+
+
+def test_interrupted_job_update_preserves_saved_id(
+    cloud, tmp_path, monkeypatch
+) -> None:
+    cloud._save_job(tmp_path, "id1", "created")
+
+    def fail(*_args):
+        raise OSError("interrupt")
+
+    monkeypatch.setattr(Path, "replace", fail)
+    with pytest.raises(OSError, match="interrupt"):
+        cloud._save_job(tmp_path, "id1", "started")
+    assert cloud._read_json(tmp_path / "job.json") == {
+        "job_id": "id1",
+        "status": "created",
+    }
+
+
+def test_resume_accounts_for_running_jobs_after_grid_extension(cloud, tmp_path) -> None:
+    jobs = make_jobs(cloud, 10)
+    backend = FakeBackend()
+    for i, job in enumerate(jobs[5:]):
+        run = tmp_path / job.key
+        run.mkdir()
+        job_id = f"old-{i}"
+        cloud._save_job(run, job_id, "started")
+        backend.inflight.add(job_id)
+    cloud.run_batches(jobs, workdir=tmp_path, backend=backend)
+    assert backend.max_inflight == 5
+    assert len(backend.waits) == 2
+
+
+def test_missing_solver_log_keeps_unverified_download(cloud, tmp_path) -> None:
+    job = make_jobs(cloud, 1)[0]
+    files = write_results(tmp_path / "download", GOOD)
+    files.pop("stdout.log")
+    with pytest.raises(RuntimeError, match="convergence log"):
+        cloud.finalize(job, tmp_path, files, "cloud-0")
+    assert (tmp_path / "results/terminal-C.csv").is_file()
+    assert not (tmp_path / "complete.json").exists()

@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import shutil
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -141,9 +142,6 @@ class Backend(Protocol):
 def result_files(result: Any) -> dict[str, Path]:
     """Return ``{file name: path}`` from either shape gsim may return.
 
-    The 0.7.0 docstring promises ``dict[str, Path]``, but an unparsed download
-    is a ``RunResult`` whose ``files`` holds that mapping.
-
     Raises:
         TypeError: If the result has neither shape.
     """
@@ -168,15 +166,15 @@ class GsimBackend:
             from gsim import gcloud as imported
 
             gcloud = imported
+            if not hasattr(gcloud, "wait_for_outcomes"):
+                raise RuntimeError(
+                    "Run the recipe with uv run --script for cloud sizing and batch results."
+                )
         self._gcloud = gcloud
         self._collected: dict[str, Mapping[str, Path] | Exception] = {}
 
     def create(self, prepared: Prepared, run_dir: Path) -> Created:
         """Upload a job without starting it; byte-identical inputs reuse a result.
-
-        gsim's one-call ``run(wait=False)`` uploads and starts together, so the
-        id would only be known after the job runs. Here the id comes back
-        first and the caller saves it before :meth:`start`.
 
         Returns:
             The cloud job id, and whether it still has to be started.
@@ -186,15 +184,19 @@ class GsimBackend:
                 could not size the job.
         """
         folder = sim_dir(run_dir)
-        if not (folder / SIZING_FILE).is_file():
+        sizing = read_sizing(folder)
+        if prepared.sizing is not None and prepared.sizing != sizing:
+            raise RuntimeError("Cloud sizing changed after meshing")
+        if not sizing or not sizing["estimated_field_dofs"]:
             raise RuntimeError(
-                f"{folder / SIZING_FILE} is missing: this gsim does not write Palace "
-                "sizing metadata (gdsfactory/gsim#344); upgrade gsim before submitting"
+                "Missing electrostatic sizing. Remesh with the recipe's pinned gsim."
             )
-        _, cached = self._gcloud.check_cache_for_dir(folder, "palace")
+        digest, cached = self._gcloud.check_cache_for_dir(folder, "palace")
         if cached is not None:
             return Created(str(cached), needs_start=False)
-        return Created(str(prepared.sim.upload(verbose=False)))
+        # Upload the exact inputs we sized. sim.upload() regenerates the sidecar.
+        job_id = self._gcloud.upload(folder, "palace", verbose=False, input_hash=digest)
+        return Created(str(job_id))
 
     def start(self, job_id: str) -> None:
         """Start an uploaded job."""
@@ -207,30 +209,58 @@ class GsimBackend:
     def wait(
         self, job_ids: Sequence[str], parent_dir: Path
     ) -> dict[str, Mapping[str, Path] | Exception]:
-        """Wait for each job on its own; every job is downloaded at most once.
+        """Keep each outcome, including downloads from a partly failed batch."""
+        pending = [key for key in dict.fromkeys(job_ids) if key not in self._collected]
+        if pending:
+            batch = self._gcloud.wait_for_outcomes(*pending, parent_dir=parent_dir)
+            for key, outcome in batch.items():
+                if outcome.error or outcome.status != "completed":
+                    self._collected[key] = RuntimeError(outcome.error or outcome.status)
+                else:
+                    try:
+                        self._collected[key] = result_files(outcome.result)
+                    except TypeError as error:
+                        self._collected[key] = error
+        return {key: self._collected[key] for key in job_ids}
 
-        gsim's multi-job wait stops at the first failed job and drops the
-        results it had already downloaded, so a retry would download them
-        again. gsim has no per-job result or error for a batch (a follow-up for
-        gsim), so this asks for one job at a time. The jobs run side by side in
-        the cloud, so the total wait is that of the slowest job. The outcome of
-        each job, result or error, is kept by id, and an id is never passed to
-        gsim a second time.
 
-        Returns:
-            Result files, or the exception, per job id.
-        """
-        outcome: dict[str, Mapping[str, Path] | Exception] = {}
-        for job_id in dict.fromkeys(job_ids):
-            if job_id not in self._collected:
-                try:
-                    self._collected[job_id] = result_files(
-                        self._gcloud.wait_for_results(job_id, parent_dir=parent_dir)
-                    )
-                except Exception as error:
-                    self._collected[job_id] = error
-            outcome[job_id] = self._collected[job_id]
-        return outcome
+def _size_electrostatic(folder: Path) -> None:
+    """Estimate scalar H1 unknowns before Palace splits interior boundaries."""
+    path = folder / SIZING_FILE
+    if not path.is_file():
+        return
+    document = _read_json(path)
+    mesh = document["mesh"]
+    simulation = document["simulation"]
+    estimate = mesh.get("field_dofs", {})
+    if estimate.get("estimated_field_dofs") is not None:
+        return
+    if (
+        simulation["problem_type"] != "Electrostatic"
+        or mesh.get("dimension") != 3
+        or mesh.get("geometry_orders") != [1]
+        or mesh.get("elements_by_type", {}).get("Tetrahedron 4")
+        != mesh.get("tetrahedra")
+        or not mesh.get("topology")
+    ):
+        return
+    p = simulation["field_order"]
+    topology = mesh["topology"]
+    # Interior boundaries can split vertices later in Palace.
+    count = (
+        mesh["nodes"]
+        + (p - 1) * topology["edges"]
+        + math.comb(p - 1, 2) * topology["triangular_faces"]
+        + math.comb(p - 1, 3) * mesh["tetrahedra"]
+    )
+    mesh["field_dofs"] = {
+        "field_order": p,
+        "problem_type": "Electrostatic",
+        "method": "tetrahedral_h1_topology_v1",
+        "scope": "before_palace_preprocessing",
+        "estimated_field_dofs": count,
+    }
+    _write_json(path, document)
 
 
 def prepare_sim(
@@ -239,14 +269,10 @@ def prepare_sim(
     settings: Settings,
     inputs: Mapping[str, Any],
     run_dir: Path,
-    threads: int = 4,
-    minimum_feature_elements: float = 4,
 ) -> Prepared:
     """Mesh sheets on silicon, write and validate the Palace config.
 
-    The domain is a box holding an air prism of height ``settings.domain_pad``
-    over a silicon prism of the same thickness. gsim treats metal that touches
-    a terminal port as that terminal and all other metal as ground.
+    Use the same stack, conductor groups and domain as the local recipe.
 
     Returns:
         The simulation with the tetrahedron count and gsim's runtime heuristic.
@@ -255,10 +281,7 @@ def prepare_sim(
         ValueError: If the terminals differ from the geometry or the config is
             invalid.
     """
-    import gdsfactory as gf
     from gsim.palace import ElectrostaticSim
-
-    from qpdk.tech import LAYER
 
     run_dir.mkdir(parents=True, exist_ok=True)
     (run_dir / "inputs.json").write_text(json.dumps(inputs, indent=2), encoding="utf-8")
@@ -268,17 +291,9 @@ def prepare_sim(
     sim = ElectrostaticSim()
     sim.set_geometry(geometry.component)
     sim.set_output_dir(sim_dir(run_dir))
-    result = sim.mesh_sheets(
-        conductor_layer=gf.get_layer_tuple(LAYER.M1_DRAW),
-        terminal_ports=geometry.terminal_ports,
-        domain_bounds=geometry.bounds,
-        height=settings.domain_pad,
-        near_mesh=settings.near_mesh,
-        far_mesh=settings.far_mesh,
-        permittivity=settings.permittivity,
-        minimum_feature_elements=minimum_feature_elements,
-        num_threads=threads,
-    )
+    if geometry.mesh is None:
+        raise ValueError("Cloud recipes require a stack mesh callback")
+    geometry.mesh(sim)
     actual = [terminal.name for terminal in sim.terminals]
     if actual != list(geometry.terminal_ports):
         raise ValueError(f"Mesh terminals {actual} != {list(geometry.terminal_ports)}")
@@ -287,6 +302,7 @@ def prepare_sim(
         order=settings.order,
         tolerance=settings.tolerance,
         max_iterations=1000,
+        solver_type="Default",
         preconditioner="BoomerAMG",
         initial_guess=False,
     )
@@ -302,12 +318,14 @@ def prepare_sim(
         estimate = float(gcloud.estimate_runtime_seconds(sim_dir(run_dir)))
     except ImportError:
         pass
-    tetrahedra = result.mesh_stats.get("tetrahedra")
+    _size_electrostatic(sim_dir(run_dir))
+    sizing = read_sizing(sim_dir(run_dir))
+    tetrahedra = sizing["tetrahedra"] if sizing else None
     return Prepared(
         sim=sim,
         tetrahedra=None if tetrahedra is None else int(tetrahedra),
         estimated_runtime_s=estimate,
-        sizing=read_sizing(sim_dir(run_dir)),
+        sizing=sizing,
     )
 
 
@@ -315,9 +333,9 @@ def read_sizing(folder: Path) -> dict[str, Any] | None:
     """Summarise the sizing file gsim wrote into a sim folder.
 
     Returns:
-        The tetrahedron count, element order and gsim's field-DOF estimate, or
-        ``None`` if the folder has no sizing file. For electrostatic meshes gsim
-        gives no DOF estimate, so that entry is ``None``.
+        The tetrahedron count, element order and input field estimate, or
+        ``None`` if the folder has no sizing file. Local runs can use meshes
+        without the topology needed to estimate the field count.
     """
     path = folder / SIZING_FILE
     if not path.is_file():
@@ -339,7 +357,12 @@ def _read_json(path: Path) -> dict[str, Any]:
 
 def _write_json(path: Path, value: Mapping[str, Any]) -> None:
     """Store a mapping as indented JSON in a UTF-8 file, replacing the file."""
-    path.write_text(json.dumps(value, indent=2), encoding="utf-8")
+    staging = path.with_suffix(".tmp")
+    try:
+        staging.write_text(json.dumps(value, indent=2), encoding="utf-8")
+        staging.replace(path)
+    finally:
+        staging.unlink(missing_ok=True)
 
 
 def _save_job(run: Path, job_id: str, status: str) -> None:
@@ -359,8 +382,7 @@ def finalize(
     """Check one downloaded result and write ``complete.json``.
 
     The Maxwell matrix must be physical. The FEM error indicator must be
-    present. Solver residual and iteration counts need a verbose Palace log;
-    they are recorded when the download holds one and left out otherwise.
+    present. Each terminal must have a converged solve in the Palace log.
 
     Returns:
         The stored record.
@@ -369,9 +391,8 @@ def finalize(
         FileNotFoundError: If a capacitance matrix or the error indicator is
             missing from the download.
         ValueError: If the matrix is not physical or the indicator is invalid.
+        RuntimeError: If terminal convergence is missing or outside tolerance.
     """
-    import math
-
     from gsim.palace.capacitance import load_capacitance
     from gsim.palace.results import load_text_results
 
@@ -393,20 +414,24 @@ def finalize(
     ):
         raise ValueError("Invalid FEM error indicator")
     diagnostics = {"fem_error_indicator_norm": float(indicators["norm"])}
-    logs = sorted(name for name in files if name.endswith(".log"))
-    if logs:
-        from _palace import solver_diagnostics
+    from _palace import solver_diagnostics
 
-        text = Path(files[logs[0]]).read_text(encoding="utf-8", errors="replace")
-        diagnostics |= solver_diagnostics(
-            text, terminals=len(job.terminals), tolerance=job.tolerance
-        )
-    mesh = _read_json(run / "mesh.json") if (run / "mesh.json").is_file() else {}
+    logs = sorted(name for name in files if name.endswith(".log"))
     kept = run / "results"
     kept.mkdir(exist_ok=True)
     for name in (*RESULT_FILES, *logs):
         if name in files:
-            shutil.copy2(files[name], kept / name)
+            shutil.copy2(files[name], kept / Path(name).name)
+    for name in logs:
+        text = Path(files[name]).read_text(encoding="utf-8", errors="replace")
+        if "KSP residual norm" in text:
+            diagnostics |= solver_diagnostics(
+                text, terminals=len(job.terminals), tolerance=job.tolerance
+            )
+            break
+    else:
+        raise RuntimeError("Missing Palace terminal convergence log")
+    mesh = _read_json(run / "mesh.json") if (run / "mesh.json").is_file() else {}
     record = {
         "name": job.name,
         "job_id": job_id,
@@ -457,7 +482,7 @@ def run_batches(
     agrees, the job is started first. A job that failed is reported and left
     without ``complete.json``; it is submitted again only with
     ``retry_failed``. Meshing happens just before submission, so only one mesh
-    exists on disk at a time besides those of the batch in flight.
+    is prepared at a time. Failed runs keep their inputs for diagnosis.
 
     Returns:
         The jobs that were reused, reattached, resumed, submitted, completed or
@@ -498,7 +523,20 @@ def run_batches(
                 report.completed.append(job.name)
         batch.clear()
 
+    # A resumed sweep can insert new points before jobs already running in the cloud.
+    active = []
+    waiting = []
+    statuses = {}
     for job in unique_jobs(jobs):
+        run = workdir / job.key
+        if (run / "job.json").is_file() and not (run / "complete.json").is_file():
+            job_id = _read_json(run / "job.json")["job_id"]
+            statuses[job_id] = backend.status(job_id).casefold()
+            if statuses[job_id] not in {"created", "failed"}:
+                active.append(job)
+                continue
+        waiting.append(job)
+    for job in (*active, *waiting):
         run = workdir / job.key
         if (run / "complete.json").is_file():
             report.reused.append(job.name)
@@ -507,17 +545,14 @@ def run_batches(
         if job_json.is_file():
             saved = _read_json(job_json)
             job_id = saved["job_id"]
-            cloud_status = backend.status(job_id).casefold()
+            cloud_status = statuses[job_id]
             if cloud_status == "failed":
                 if not retry_failed:
                     report.failed[job.name] = f"cloud job {job_id} failed"
                     continue
                 job_json.unlink()
             else:
-                # A file from before the two-step submission has no status; its
-                # job was started. A saved job is started again only when the
-                # cloud agrees it was never started, so one more crash window
-                # (started, status not yet saved) cannot start it twice either.
+                # A crash can leave a running job marked created on disk.
                 if (
                     saved.get("status", JOB_STARTED) == JOB_CREATED
                     and cloud_status == "created"
@@ -547,8 +582,6 @@ def run_batches(
         )
         created = backend.create(prepared, run)
         job_id = created.job_id
-        # Save the id before the start call: a crash between the two leaves a
-        # job that the next run starts, not one it creates a second time.
         _save_job(run, job_id, JOB_CREATED if created.needs_start else JOB_CACHED)
         (run / "failed.json").unlink(missing_ok=True)
         if created.needs_start:

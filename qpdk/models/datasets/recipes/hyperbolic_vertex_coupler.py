@@ -1,9 +1,9 @@
 # /// script
 # requires-python = "~=3.12.0"
 # dependencies = [
-#   "qpdk[models] @ git+https://github.com/gdsfactory/quantum-rf-pdk.git@c00764bc18cbcb0e58ccb5c7dfb880d550455d35",
+#   "qpdk[models] @ git+https://github.com/gdsfactory/quantum-rf-pdk.git@3811d5f423222a483bf3da5867e1ec7b74904d48",
 #   "typer>=0.24,<1",
-#   "gsim[meshwell] @ git+https://github.com/nikosavola/gsim.git@946c3973b6311f0a4a3cf3bd601336ad7a186dfb",
+#   "gsim @ git+https://github.com/gdsfactory/gsim.git@9707d6dac53dc84a57e21e88d1b779778081be23",
 # ]
 # ///
 """Palace capacitance of the hyperbolic vertex coupler, one dataset per ``q``.
@@ -26,6 +26,11 @@ fringe. ``maxwell_capacitance`` subtracts that lead capacitance, so its
 reference plane is the disk rim. ``maxwell_capacitance_with_leads`` keeps the
 raw matrix.
 
+Run this recipe with ``uv run --script`` for the upstream gsim cloud API.
+The scalar H1 estimate counts unknowns on the input tetrahedra. Palace can
+add nodes at internal boundaries. This estimate does not bound peak memory.
+The runner keeps downloaded matrices for inspection, but requires a verbose
+terminal convergence log before it marks a job complete.
 Cloud runs use the ``dry-run``, ``mesh-only``, ``pilot``, ``submit`` and
 ``publish`` commands. ``pilot`` and ``submit`` only list their batches unless
 ``--execute`` is given; ``--execute`` is the only path to the cloud and uses at
@@ -49,6 +54,7 @@ only ``publish`` writes the de-embedded dataset.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import importlib.metadata
 import math
 import sys
@@ -73,7 +79,7 @@ from _cloud import (
     sim_dir,
     unique_jobs,
 )
-from _experiment import Geometry, Recipe, Settings, run_cli
+from _experiment import Geometry, Recipe, Settings, run_cli, stack_geometry
 
 from qpdk import PDK, logger
 from qpdk.cells import hyperbolic_vertex_coupler
@@ -121,7 +127,7 @@ LEAD_SENSITIVITY_PILOT = {
 MESH_THREADS = 1
 MIN_EDGE_DBU = 5  # shorter polygon edges are slivers left by rounding
 TERMINAL_CROSS_SECTION = "cpw"
-RECIPE_VERSION = 1
+RECIPE_VERSION = 2
 WORKDIR = Path("build/palace/hyperbolic_vertex_coupler")
 OUTPUT = Path("build/datasets")
 METAL = "zero-thickness PEC sheets at the air/Si interface"
@@ -189,6 +195,7 @@ def _assemble(
     *,
     width: float,
     expected: int,
+    processes: int = MESH_THREADS,
     settings: Settings,
 ) -> Geometry:
     """Cut the footprint and select one electrode per named port.
@@ -236,22 +243,45 @@ def _assemble(
         component.add_port(name, port=port, port_type="electrical")
     box = footprint.bbox()
     pad = settings.domain_pad
+    bounds = (
+        box.left * dbu - pad,
+        box.bottom * dbu - pad,
+        box.right * dbu + pad,
+        box.top * dbu + pad,
+    )
+    stack = stack_geometry(
+        {
+            name: (region, 0.0, 0.2)
+            for name, region in (electrodes | {"ground": ground}).items()
+        },
+        terminals=tuple(ports),
+        dielectrics=[dict(name="substrate", zmin=-pad, zmax=0.0, material="silicon")],
+        settings=settings,
+        processes=processes,
+        planar_conductors=True,
+        substrate_bounds=bounds,
+    )
+
+    def mesh(sim: Any) -> None:
+        """Assign each disconnected M1 island to its own extraction layer."""
+        sim.set_geometry(stack.component)
+        if stack.mesh is None:
+            raise ValueError("Missing stack mesher")
+        stack.mesh(sim)
+
     return Geometry(
         component=component,
-        bounds=(
-            box.left * dbu - pad,
-            box.bottom * dbu - pad,
-            box.right * dbu + pad,
-            box.top * dbu + pad,
-        ),
+        bounds=bounds,
         terminal_ports={name: name for name in ports},
+        mesh=mesh,
+        mesh_inputs=stack.mesh_inputs,
     )
 
 
 def geometry(
     point: dict[str, float],
     settings: Settings,
-    _processes: int = 1,
+    processes: int = MESH_THREADS,
     *,
     q: int,
     lead_length: float = LEAD_LENGTH,
@@ -287,7 +317,13 @@ def geometry(
     width = gf.get_cross_section(TERMINAL_CROSS_SECTION).width
     ports = {name: cell.ports[name] for name in terminals(q)}
     return _assemble(
-        footprint, cell, ports, width=width, expected=q + 1, settings=settings
+        footprint,
+        cell,
+        ports,
+        width=width,
+        expected=q + 1,
+        settings=settings,
+        processes=processes,
     )
 
 
@@ -326,7 +362,13 @@ def coupon_geometry(settings: Settings) -> Geometry:
     width = gf.get_cross_section(TERMINAL_CROSS_SECTION).width
     ports = {"short": device.ports["short_start"], "long": device.ports["long_start"]}
     return _assemble(
-        footprint, device, ports, width=width, expected=3, settings=settings
+        footprint,
+        device,
+        ports,
+        width=width,
+        expected=3,
+        settings=settings,
+        processes=MESH_THREADS,
     )
 
 
@@ -359,6 +401,14 @@ def _job(
     """Wrap a geometry as a cloud job whose identity is everything that is solved."""
     inputs = {
         "kind": kind,
+        "source_sha256": {
+            path.name: hashlib.sha256(path.read_bytes()).hexdigest()
+            for path in (
+                Path(__file__),
+                Path(__file__).with_name("_cloud.py"),
+                Path(__file__).with_name("_experiment.py"),
+            )
+        },
         **extra,
         "bounds_um": list(geometry_.bounds),
         "terminals": {
@@ -373,7 +423,7 @@ def _job(
             "initial_guess": False,
             "save_fields": 0,
         },
-        "mesh": {"minimum_feature_elements": 4, "threads": MESH_THREADS},
+        "mesh": geometry_.mesh_inputs,
         "versions": _versions(),
     }
 
@@ -383,7 +433,6 @@ def _job(
             settings=settings,
             inputs=inputs,
             run_dir=run,
-            threads=MESH_THREADS,
         )
 
     return Job(
@@ -645,7 +694,7 @@ def lead_length_check(
         "status": "recorded",
         **LEAD_SENSITIVITY_PILOT,
         "source": (
-            f"pilot runs of this recipe at q={LEAD_SENSITIVITY_PILOT['q']}, mesh "
+            f"original sheet-mesh pilot at q={LEAD_SENSITIVITY_PILOT['q']}, mesh "
             f"{SETTINGS.near_mesh:g}/{SETTINGS.far_mesh:g}; the {LONG_LEAD:g} um run was "
             "not in the work directory, so the recorded values are stored"
         ),
@@ -713,11 +762,11 @@ def publish(
         raise ValueError(
             f"{len(missing)} points have no finished run, e.g. {missing[0]}"
         )
-    extra = [
-        name
-        for name in ("solver_relative_residual", "solver_iterations")
-        if all(name in record["diagnostics"] for record in records.values())
-    ]
+    diagnostics_names = (
+        "fem_error_indicator_norm",
+        "solver_relative_residual",
+        "solver_iterations",
+    )
     raw = {
         key: np.array(record["maxwell_capacitance"]) for key, record in records.items()
     }
@@ -778,7 +827,7 @@ def publish(
             ),
             *(
                 Quantity(name=quantity, kind=QuantityKind.CIRCUIT_PARAMETER, unit="1")
-                for quantity in ("fem_error_indicator_norm", *extra)
+                for quantity in diagnostics_names
             ),
         ),
         provenance=provenance,
@@ -793,10 +842,7 @@ def publish(
             "maxwell_capacitance": matrix,
             "maxwell_capacitance_with_leads": raw[key],
             "mutual_capacitance": maxwell_to_mutual(matrix),
-            **{
-                quantity: diagnostics[quantity]
-                for quantity in ("fem_error_indicator_norm", *extra)
-            },
+            **{quantity: diagnostics[quantity] for quantity in diagnostics_names},
         }
 
     frame = sweep(metadata, solve_from_cache, grid, {"cross_section": ["cpw"]})

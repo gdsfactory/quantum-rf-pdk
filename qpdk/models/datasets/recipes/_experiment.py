@@ -315,6 +315,7 @@ def stack_geometry(
     settings: Settings,
     processes: int,
     planar_conductors: bool = False,
+    substrate_bounds: tuple[float, float, float, float] | None = None,
 ) -> Geometry:
     """Assign disconnected electrodes to extraction layers in a finite gsim stack.
 
@@ -375,6 +376,20 @@ def stack_geometry(
         z_above=settings.domain_pad,
         z_below=settings.domain_pad,
     )
+    if substrate_bounds is not None:
+        # gsim clips the dielectric slab to the layout bounds, excluding air margins.
+        substrate = next(d for d in dielectrics if d["material"] == "silicon")
+        layer = (900 + len(layers), 0)
+        component.add_polygon(
+            gf.kdb.DPolygon(gf.kdb.DBox(*substrate_bounds)), layer=layer
+        )
+        layers["substrate"] = dict(
+            **substrate,
+            gds_layer=layer,
+            layer_type="dielectric",
+            thickness=substrate["zmax"] - substrate["zmin"],
+        )
+        airbox.update(margin_x=0, margin_y=0, z_below=0)
     mesh_options = dict(
         refined_mesh_size=settings.near_mesh,
         max_mesh_size=settings.far_mesh,
@@ -399,7 +414,8 @@ def stack_geometry(
     pad = settings.domain_pad
     return Geometry(
         component=component,
-        bounds=(
+        bounds=substrate_bounds
+        or (
             bounds.left - pad,
             bounds.bottom - pad,
             bounds.right + pad,

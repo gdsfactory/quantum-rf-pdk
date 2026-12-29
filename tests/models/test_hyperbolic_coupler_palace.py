@@ -62,6 +62,15 @@ def test_coarse_mesh_has_one_terminal_per_pin_and_one_ground(
     prepared = job.prepare(tmp_path / job.key)
     assert prepared.tetrahedra is not None
     assert prepared.tetrahedra > 0
+    metadata = json.loads((tmp_path / job.key / "sim/metadata.json").read_text())
+    bounds = metadata["mesh"]["bbox"]
+    for axis, extent in zip("xyz", (366, 366, 200), strict=True):
+        assert bounds[f"{axis}min"] == pytest.approx(-extent)
+        assert bounds[f"{axis}max"] == pytest.approx(extent)
+    if "topology" in metadata["mesh"]:
+        estimate = metadata["mesh"]["field_dofs"]
+        assert estimate["estimated_field_dofs"] > prepared.tetrahedra
+        assert estimate["scope"] == "before_palace_preprocessing"
     assert prepared.sim.validate_config().valid
     # gsim's folder holds only what is uploaded; bookkeeping sits next to it.
     uploaded = tmp_path / job.key / "sim"
