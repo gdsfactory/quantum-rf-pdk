@@ -690,8 +690,10 @@ Distributed CPW physics lives in ``qpdk.models.couplers.cpw_coupling_model``;
 **Driven CPW reference coupon**
 
 Load the stored sweeps with ``s_parameters_model("cpw_driven_palace")``. The extra 200
-µm gives about 1.68 ps of phase delay at all three sampled frequencies. Only the sampled
-points have numerical checks.
+µm gives about 1.68 ps of phase delay at all three sampled frequencies. At 8 GHz the
+delay changes from 1.680 to 1.673 ps when the near and far mesh targets change from 2
+and 80 µm to 1 and 40 µm. The magnitude of S11 shifts by up to 10 dB across the two
+lengths. Use this pilot for delay comparisons. Reflection has not converged.
 
 Run ``uv run --script qpdk/models/datasets/recipes/cpw_driven.py --dry-run`` to preview
 the two lengths. Omit ``--dry-run`` to solve at 4, 6 and 8 GHz. Load the output with
@@ -702,8 +704,15 @@ Magnetic walls close the box so the launch faces do not absorb the CPW field. Th
 ohm ports span the slots over the last 5 µm at each end. Compare the phase of S21
 between the 200 and 400 µm coupons to check the delay of the extra 200 µm. Keep the same
 port orientation and normalization in both runs. The finite grounds and launches can
-affect the absolute phase. This small grid is a reference experiment. Mesh refinement,
-domain sensitivity and independent holdouts are still needed before using it for design.
+affect the absolute phase. Doubling the ground margin to 200 µm changes the through
+phase by at most 0.008 degrees. Increasing only the vacuum height from 300 to 450 µm
+changes it by at most 0.002 degrees. Both comparisons include remeshing.
+
+The stored grid omits 300 µm and 5 and 7 GHz. At the nine independent test points,
+complex S interpolation differs from direct solves by at most 0.00090 per entry. It adds
+up to 0.0078 dB of apparent through loss. Do not interpret that loss as dissipation. The
+dataset provenance records the mesh, box and interpolation comparisons under
+``validation.studies``, including a finer mesh at 300 µm.
 
 For a full-wave dataset, copy ``meander_inductor.py`` and use the shared
 ``_driven.Recipe`` and ``_driven.run_cli`` helpers. Supply your geometry grid,
