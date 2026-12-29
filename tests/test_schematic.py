@@ -352,7 +352,7 @@ def test_simulation_cells_have_sax_models() -> None:
             {"left_pad", "right_pad"},
         ),
         flipmon: ("qpdk.models.qubit", {"outer_ring_outside"}),
-        flipmon_with_bbox: ("qpdk.models.qubit", {"outer_ring_outside"}),
+        flipmon_with_bbox: ("qpdk.models.flipmon", {"outer_ring_outside"}),
         xmon_transmon: (
             "qpdk.models.qubit",
             {"top_arm", "right_arm", "bottom_arm", "left_arm"},
