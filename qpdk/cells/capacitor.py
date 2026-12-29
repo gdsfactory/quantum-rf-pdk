@@ -14,13 +14,13 @@ from qpdk.cells._coupling import (
     _rectangle,
     mark_coupling_regions,
 )
-from qpdk.cells.waveguides import (
-    _add_etch_gap,
+from qpdk.cells.waveguides import _add_etch_gap, bend_circular, straight
+from qpdk.tech import (
+    LAYER,
     _etch_bands,
-    bend_circular,
-    straight,
+    _resolve_cross_section,
+    _resolve_layer,
 )
-from qpdk.tech import LAYER, _resolve_cross_section, _resolve_layer
 from qpdk.utils import merge_layers_with_etch
 
 
