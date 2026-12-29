@@ -1665,31 +1665,29 @@ MODEL_CHIP_LAYERS = {
 }
 
 
-def _etch_band(cross_section: CrossSectionSpec) -> tuple[tuple[int, int], float]:
-    """Return the etch layer and section width of a cross-section."""
-    xs = _resolve_cross_section(cross_section)
-    bands = xs.bands()
-    core_layer, core_min, core_max = bands[0]
-    for layer, low, high in bands[1:]:
-        if layer != core_layer and (low >= core_max or high <= core_min):
-            return layer, high - low
-    raise ValueError(f"Cross-section '{xs.name}' has no etch section")
-
-
-def _etch_layer_and_width(
+def _etch_bands(
     cross_section: gf.CrossSection,
-) -> tuple[tuple[int, int], float]:
-    """Return the etch layer and slot width of a resolved CPW profile."""
+) -> list[tuple[tuple[int, int], float, float]]:
+    """Return the etch bands of a cross-section with their bounds."""
     bands = cross_section.bands()
     if not bands:
         raise ValueError(f"Cross-section '{cross_section.name}' has no bands")
     core_layer, core_min, core_max = bands[0]
-    for layer, low, high in bands[1:]:
-        if layer == core_layer:
-            continue
-        if low >= core_max or high <= core_min:
-            return layer, high - low
-    raise ValueError(f"Cross-section '{cross_section.name}' has no etch section")
+    return [
+        (layer, low, high)
+        for layer, low, high in bands[1:]
+        if layer != core_layer and (low >= core_max or high <= core_min)
+    ]
+
+
+def _etch_band(cross_section: CrossSectionSpec) -> tuple[tuple[int, int], float]:
+    """Return the etch layer and section width of a cross-section."""
+    xs = _resolve_cross_section(cross_section)
+    etch_bands = _etch_bands(xs)
+    if not etch_bands:
+        raise ValueError(f"Cross-section '{xs.name}' has no etch section")
+    layer, low, high = etch_bands[0]
+    return layer, high - low
 
 
 NANOWIRE_WIDTH_RANGE = (0.05, 1.0)

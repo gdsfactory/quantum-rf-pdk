@@ -25,7 +25,7 @@ from qpdk.tech import (
     CHIP_LAYERS,
     LAYER,
     Chip,
-    _etch_layer_and_width,
+    _etch_band,
     _resolve_cross_section,
     _resolve_layer,
 )
@@ -130,7 +130,7 @@ def _validate_profile_layers(
     if xs.layer is None:
         msg = f"{parameter} profile '{xs.name}' has no core layer."
         raise ValueError(msg)
-    resolved_etch, _ = _etch_layer_and_width(xs)
+    resolved_etch, _ = _etch_band(xs)
     actual_draw = tuple(xs.layer)
     actual_etch = tuple(resolved_etch)
     if actual_draw != draw_layer or actual_etch != etch_layer:
@@ -161,7 +161,7 @@ def _cpw_pad_cross_section(
         ValueError: If the cross-section has no core layer.
     """
     xs = _resolve_cross_section(cross_section)
-    etch_layer, _ = _etch_layer_and_width(xs)
+    etch_layer, _ = _etch_band(xs)
     if xs.layer is None:
         raise ValueError(f"Cross-section '{xs.name}' has no core layer")
     waveguide_name = _LAYER_MAP.get_layer_name(xs.layer) or xs.layer
@@ -199,7 +199,7 @@ def _add_etch_gap(
     orientation: float,
 ) -> None:
     """Draw an etch rectangle closing a pad at ``center`` and ``orientation``."""
-    etch_layer, etch_width = _etch_layer_and_width(cross_section)
+    etch_layer, etch_width = _etch_band(cross_section)
     gap_height = cross_section.width + 2 * etch_width
     snapped_width = float(gf.snap.snap_to_grid(etch_width, grid_factor=2))
     snapped_height = float(gf.snap.snap_to_grid(gap_height, grid_factor=2))

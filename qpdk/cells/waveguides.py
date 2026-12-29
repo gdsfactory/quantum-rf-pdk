@@ -530,32 +530,13 @@ def _snap_gap(gap: float) -> float:
     return float(gf.snap.snap_to_grid(gap / 2.0) * 2.0)
 
 
-def _etch_bands(
-    cross_section: gf.CrossSection,
-) -> list[tuple[tuple[int, int], float, float]]:
-    """Return the etch bands of a cross-section with their bounds."""
-    bands = cross_section.bands()
-    core_layer, core_min, core_max = bands[0]
-    return [
-        (layer, low, high)
-        for layer, low, high in bands[1:]
-        if layer != core_layer and (low >= core_max or high <= core_min)
-    ]
-
-
 def _add_etch_gap(
     component: gf.Component,
     port: gf.Port,
     cross_section: gf.CrossSection,
 ) -> gf.Instance:
     """Add an etched gap rectangle beyond a port."""
-    etch_bands = _etch_bands(cross_section)
-    if not etch_bands:
-        raise ValueError(
-            f"Cross-section '{cross_section.name}' does not have an etch section"
-        )
-    etch_layer, low, high = etch_bands[0]
-    etch_width = high - low
+    etch_layer, etch_width = _etch_band(cross_section)
     gap = component << rectangle(
         size=(etch_width, cross_section.width + 2 * etch_width),
         layer=_resolve_layer(etch_layer),
