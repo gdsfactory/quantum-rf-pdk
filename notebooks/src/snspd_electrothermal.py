@@ -158,11 +158,7 @@ if "google.colab" in sys.modules and not RUN_SOLVE and not RESULTS_PATH.exists()
 
     import requests
 
-    archive_url = (
-        "https://media.githubusercontent.com/media/gdsfactory/quantum-rf-pdk/"
-        "66cb5879b9ca9b6d6e5a73da260c0bc05d7f1e23/"
-        "notebooks/data/snspd_electrothermal/results.npz"
-    )
+    archive_url = "https://media.githubusercontent.com/media/gdsfactory/quantum-rf-pdk/66cb5879b9ca9b6d6e5a73da260c0bc05d7f1e23/notebooks/data/snspd_electrothermal/results.npz"
     response = requests.get(archive_url, timeout=60)
     response.raise_for_status()
     expected_hash = "2960f857848f8d04296334ff87ee46f73b6f6ecc35d9bb402cee0dd0508a987f"
@@ -1649,7 +1645,7 @@ print(
 # - X. Yang et al., "Comparison of superconducting nanowire single-photon detectors
 #   made of NbTiN and NbN thin films," *IEEE Transactions on Applied
 #   Superconductivity* **28**, 1–6 (2018),
-#   [doi:10.1109/TASC.2017.2776288](https://doi.org/10.1109/TASC.2017.2776288).
+#   doi:10.1109/TASC.2017.2776288.
 # - A. Dane et al., "Self-heating hotspots in superconducting nanowires cooled by
 #   phonon black-body radiation," *Nature Communications* **13**, 5429 (2022),
 #   [doi:10.1038/s41467-022-32719-w](https://doi.org/10.1038/s41467-022-32719-w),
