@@ -203,3 +203,81 @@ def test_bridge_spacing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
                 (abs(points[:, 0] - x) < 3.001) & np.isclose(points[:, 2], 300)
             ]
             assert set(contact[:, 1]) == {-15, 15, 45}
+
+
+@pytest.mark.palace
+@pytest.mark.usefixtures("coupled")
+@pytest.mark.parametrize("steps", [0, 6])
+def test_launch_pair(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, steps: int
+) -> None:
+    palace = pytest.importorskip("gsim.palace")
+    if "outer_boundary" not in palace.DrivenSim.model_fields:
+        pytest.skip("Use the standalone gsim pin for PMC walls")
+    local = importlib.import_module("cpw_local_mesh")
+    output = tmp_path / "launch"
+    argv = ["cpw_local_mesh", str(output), "--launch-pair"]
+    monkeypatch.setattr("sys.argv", argv)
+    with pytest.raises(SystemExit):
+        local.main()
+    argv.extend(["--coupled", "--spacing-study"])
+    with pytest.raises(SystemExit):
+        local.main()
+    argv.pop()
+    if steps:
+        argv.extend(["--amr-steps", str(steps)])
+    local.main()
+    assert {d.name for d in output.iterdir()} == {"open", "near"}
+    config = json.loads((output / "near" / "config.json").read_text())
+    assert config["Boundaries"]["PEC"]["Attributes"].pop() == 15
+    assert config == json.loads((output / "open" / "config.json").read_text())
+    assert [p["Excitation"] for p in config["Boundaries"]["LumpedPort"]] == [1, 2, 3, 4]
+    assert config["Model"]["Refinement"]["MaxIts"] == steps
+    samples = config["Solver"]["Driven"]["Samples"]
+    if steps:
+        assert samples[0]["Freq"] == [8]
+    else:
+        assert samples == [
+            {"Type": "Linear", "MinFreq": 4, "MaxFreq": 8, "FreqStep": 2, "SaveStep": 0}
+        ]
+        assert config["Solver"]["Linear"]["Type"] == "AMS"
+    mesh = (output / "near" / "palace.msh").read_text()
+    nodes, elements = mesh.split("$Nodes\n")[1].split("$EndNodes")
+    assert (
+        (output / "open" / "palace.msh")
+        .read_text()
+        .split("$Nodes\n")[1]
+        .startswith(nodes)
+    )
+    xyz = np.loadtxt(nodes.splitlines()[1:])[:, 1:]
+    faces = [
+        list(map(int, r.split()[5:]))
+        for r in elements.splitlines()
+        if r.split()[1:4] == ["2", "2", "15"]
+    ]
+    x = xyz[np.array(faces).ravel() - 1, 0]
+    np.testing.assert_allclose(
+        [x.min(), x[x < 100].max(), x[x > 100].min(), x.max()], [9, 15, 185, 191]
+    )
+
+
+def test_stored_launch_pair() -> None:
+    data = Dataset("coupler_launch_palace")
+    assert data.metadata.provenance["validation"]["admission_status"] == "pilot"
+    grid = data.grid("s_parameters", allow_missing=False)
+    assert grid.terminals == ("o1", "o2", "o3", "o4")
+    assert grid.values.shape == (2, 1, 3, 4, 4)
+    np.testing.assert_allclose(
+        grid.values, grid.values.swapaxes(-1, -2), atol=1e-8, rtol=0
+    )
+    assert np.linalg.svd(grid.values, compute_uv=False).max() < 1 + 1e-7
+    model = s_parameters_model(data)
+    for length, far in [
+        (200, [-100.12135, -96.38899, -93.61149]),
+        (400, [-90.00107, -86.33645, -83.64625]),
+    ]:
+        s = model(f=np.array([4e9, 6e9, 8e9]), length=length, gap=20)
+        assert np.all(np.abs(s["o4", "o1"]) > 0.99)
+        np.testing.assert_allclose(
+            20 * np.log10(abs(s["o3", "o1"])), far, atol=1e-4, rtol=0
+        )

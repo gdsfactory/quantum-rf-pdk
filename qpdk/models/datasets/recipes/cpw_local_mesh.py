@@ -71,6 +71,7 @@ def _mesh(
     template: Path,
     coupled: bool,
     spacing: bool,
+    launch_pair: bool,
 ) -> None:
     """Build the fixed pilot stack with local refinement on slots and port sheets."""
     g = gmsh.model
@@ -88,7 +89,9 @@ def _mesh(
             for x, w in [(0, 5), (5, length - 10), (length - 5, 5)]
         )
     layouts = (
-        _layouts(length) if spacing else {"bridged": [length // 2], "unbridged": []}
+        _layouts(length)
+        if spacing or launch_pair
+        else {"bridged": [length // 2], "unbridged": []}
     )
     stations = (
         sorted({x for positions in layouts.values() for x in positions})
@@ -191,6 +194,9 @@ def _mesh(
         # Inactive straps stay as interior faces of the same volume mesh.
         g.removePhysicalGroups([(2, wall + 3)])
         g.removePhysicalName("GROUND_STRAP")
+        # Keep all seven stations in the mesh to replay the spacing study.
+        if launch_pair:
+            layouts = {key: layouts[key] for key in ("near", "open")}
         for name, positions in layouts.items():
             if not positions:
                 _write(template, output / name)
@@ -260,12 +266,20 @@ def main() -> None:
         help="Set the maximum number of adaptive refinements at 8 GHz",
     )
     parser.add_argument("--coupled", action="store_true")
-    parser.add_argument(
+    layouts = parser.add_mutually_exclusive_group()
+    layouts.add_argument(
+        "--launch-pair",
+        action="store_true",
+        help="Drive all four ports with and without straps 12 um from each end",
+    )
+    layouts.add_argument(
         "--spacing-study",
         action="store_true",
         help="Prepare eight matched layouts at 8 GHz with only o1 driven",
     )
     args = parser.parse_args()
+    if args.launch_pair and not args.coupled:
+        parser.error("--launch-pair requires --coupled")
     if args.spacing_study and (not args.coupled or args.amr_steps):
         parser.error("--spacing-study requires --coupled and a fixed mesh")
     if not 0.25 <= args.launch <= args.edge <= 2:
@@ -279,6 +293,13 @@ def main() -> None:
             cpw_driven.prepare({"length": args.length}, template, 2)
         if args.amr_steps or args.spacing_study:
             _study(template, steps=args.amr_steps)
+        elif args.launch_pair:
+            path = template / "config.json"
+            cfg = json.loads(path.read_text())
+            cfg["Solver"]["Linear"] = dict(
+                Type="AMS", KSPType="GMRES", Tol=1e-10, MaxIts=400, InitialGuess=False
+            )
+            path.write_text(json.dumps(cfg, indent=2))
         gmsh.initialize()
         try:
             _mesh(
@@ -289,6 +310,7 @@ def main() -> None:
                 template,
                 args.coupled,
                 args.spacing_study,
+                args.launch_pair,
             )
         finally:
             gmsh.finalize()
