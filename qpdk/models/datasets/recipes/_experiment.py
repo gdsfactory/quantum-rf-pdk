@@ -10,7 +10,6 @@ import hashlib
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from itertools import product
-from math import prod
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any
 
@@ -20,8 +19,18 @@ import typer
 from qpdk import PDK, logger
 from qpdk.models.datasets import Axis, Dataset, DatasetMetadata, Quantity, QuantityKind
 from qpdk.models.datasets.capacitance import maxwell_to_mutual
-from qpdk.models.datasets.generate import merge, partition_grid, sweep, write
+from qpdk.models.datasets.generate import (
+    merge,
+    partition_grid,
+    sweep,
+    write,
+)
 from qpdk.tech import LAYER, material_properties
+
+if __package__:
+    from ._plan import chunk_points, count_points
+else:
+    from _plan import chunk_points, count_points
 
 if TYPE_CHECKING:
     from gsim.palace import ElectrostaticSim
@@ -95,6 +104,14 @@ def generate(
         runtime,
     )
 
+    axes = list(grid)
+    if chunk is not None and recipe.variants:
+        raise ValueError("Chunked runs need a recipe without variants")
+    keep = (
+        set(chunk_points(grid, chunk=chunk, chunks=chunks))
+        if chunk is not None
+        else None
+    )
     PDK.activate()
     settings = settings or recipe.settings
     execution, files = runtime(executable, sif, container_binary)
@@ -139,18 +156,8 @@ def generate(
         provenance=provenance,
     )
 
-    # A shard can only split the longest axis, so let a job take every n-th
-    # point of the whole product instead; the merge checks coverage either way.
-    axes = list(grid)
-    points = [tuple(point) for point in product(*(grid[name] for name in axes))]
-    keep = (
-        {points[i] for i in range(chunk, len(points), chunks)}
-        if chunk is not None
-        else set(points)
-    )
-
     def solve(**point: float | str) -> dict | None:
-        if tuple(point[name] for name in axes) not in keep:
+        if keep is not None and tuple(point[name] for name in axes) not in keep:
             return None
         geometry = recipe.geometry(point, settings, processes)
         if tuple(geometry.terminal_ports) != recipe.terminals:
@@ -201,11 +208,9 @@ def generate(
         }
 
     frame = sweep(metadata, solve, grid, recipe.variants)
-    if chunk is not None:
+    if keep is not None:
         import polars as pl  # ruff: ignore[import-outside-top-level]
 
-        if recipe.variants:
-            raise ValueError("Chunked runs need a recipe without variants")
         kept = [
             hashlib.sha256(
                 f"{metadata.name}:{dict(zip(axes, point, strict=True))}".encode()
@@ -249,9 +254,7 @@ def run_cli(recipe: Recipe) -> None:
             merge(merge_shards, output, grid=recipe.grid, variants=recipe.variants)
             return
         grid = partition_grid(recipe.grid, shard=shard, shards=shards)
-        count = prod(map(len, grid.values())) * prod(map(len, recipe.variants.values()))
-        if chunk is not None:
-            count = -(-count // chunks)
+        count = count_points(grid, recipe.variants, chunk=chunk, chunks=chunks)
         logger.info(
             f"{recipe.name}: {count} points; grid={grid}; settings={recipe.settings}"
         )

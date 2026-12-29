@@ -18,17 +18,22 @@ from csv import reader
 from dataclasses import dataclass, field
 from functools import cache
 from itertools import product
-from math import prod
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any, cast
 
 import numpy as np
 import typer
 from _palace import _run_palace, fingerprint, runtime
+from _plan import count_points
 
 from qpdk import PDK, logger
 from qpdk.models.datasets import Axis, Dataset, DatasetMetadata, Quantity, QuantityKind
-from qpdk.models.datasets.generate import merge, partition_grid, sweep, write
+from qpdk.models.datasets.generate import (
+    merge,
+    partition_grid,
+    sweep,
+    write,
+)
 
 if TYPE_CHECKING:
     from gsim.palace import DrivenSim
@@ -299,17 +304,19 @@ def run_cli(recipe: Recipe) -> None:
                 grid={**recipe.grid, "frequency": recipe.frequencies},
                 variants=recipe.variants,
             )
-        elif dry_run:
-            count = prod(map(len, recipe.grid.values())) * prod(
-                map(len, recipe.variants.values())
-            )
+            return
+        grid = partition_grid(recipe.grid, shard=shard, shards=shards)
+        count = count_points(grid, recipe.variants)
+        if dry_run:
             logger.info(
-                f"{recipe.name}: {count} geometries, {len(recipe.frequencies)} frequencies, {len(recipe.terminals)} ports"
+                f"{recipe.name}: {count} geometries, "
+                f"{len(recipe.frequencies)} frequencies, "
+                f"{len(recipe.terminals)} excitations"
             )
         else:
             generate(
                 recipe,
-                grid=partition_grid(recipe.grid, shard=shard, shards=shards),
+                grid=grid,
                 output=output,
                 workdir=workdir,
                 executable=executable,
