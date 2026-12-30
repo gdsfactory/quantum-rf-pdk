@@ -17,6 +17,7 @@ import shutil
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import _coupler_interface
 import coupler_driven
 import cpw_driven
 import gmsh
@@ -221,7 +222,7 @@ def _write(template: Path, output: Path, strap: int | None = None) -> None:
     (output / "config.json").write_text(json.dumps(cfg, indent=2))
 
 
-def _study(template: Path, *, steps: int | None) -> None:
+def _study(template: Path, *, steps: int | None, order: int | None = None) -> None:
     """Prepare a full adaptive solve or a fixed-mesh o1 column at 8 GHz."""
     path = template / "config.json"
     cfg = json.loads(path.read_text())
@@ -240,7 +241,11 @@ def _study(template: Path, *, steps: int | None) -> None:
     else:
         for port in cfg["Boundaries"]["LumpedPort"]:
             port["Excitation"] = int(port["Index"] == 1)
-        cfg["Solver"]["Linear"]["Tol"] = 1e-10
+        if order:
+            cfg["Solver"]["Order"] = order
+            cfg["Solver"]["Linear"]["EstimatorTol"] = 1e-6
+        else:
+            cfg["Solver"]["Linear"]["Tol"] = 1e-10
     path.write_text(json.dumps(cfg, indent=2))
 
 
@@ -277,7 +282,31 @@ def main() -> None:
         action="store_true",
         help="Prepare eight matched layouts at 8 GHz with only o1 driven",
     )
+    layouts.add_argument(
+        "--interface-layers",
+        type=int,
+        choices=(0, 1, 2),
+        help="Drive o1 at 8 GHz with graded metal edges on the launch pair. Zero keeps the original mesh.",
+    )
+    parser.add_argument(
+        "--interface-side",
+        choices=("surface", "silicon", "air", "both"),
+        help="Always grade the surface. Choose which adjacent volumes to grade too. Defaults to both.",
+    )
+    parser.add_argument(
+        "--order",
+        type=int,
+        choices=(2, 3),
+        help="Element order for the interface study. Defaults to 2.",
+    )
     args = parser.parse_args()
+    interface = args.interface_layers is not None
+    if interface and (not args.coupled or args.amr_steps):
+        parser.error("--interface-layers requires --coupled and a fixed mesh")
+    if args.interface_side and not args.interface_layers:
+        parser.error("--interface-side requires at least one interface layer")
+    if args.order and not interface:
+        parser.error("--order requires --interface-layers")
     if args.launch_pair and not args.coupled:
         parser.error("--launch-pair requires --coupled")
     if args.spacing_study and (not args.coupled or args.amr_steps):
@@ -291,8 +320,12 @@ def main() -> None:
             coupler_driven.prepare({"length": args.length, "gap": 20}, template, 2)
         else:
             cpw_driven.prepare({"length": args.length}, template, 2)
-        if args.amr_steps or args.spacing_study:
-            _study(template, steps=args.amr_steps)
+        if args.amr_steps or args.spacing_study or interface:
+            _study(
+                template,
+                steps=args.amr_steps,
+                order=(args.order or 2) if interface else None,
+            )
         elif args.launch_pair:
             path = template / "config.json"
             cfg = json.loads(path.read_text())
@@ -310,10 +343,18 @@ def main() -> None:
                 template,
                 args.coupled,
                 args.spacing_study,
-                args.launch_pair,
+                args.launch_pair or interface,
             )
         finally:
             gmsh.finalize()
+        if args.interface_layers:
+            for name in ("near", "open"):
+                _coupler_interface.refine(
+                    args.output / name / "palace.msh",
+                    args.length,
+                    args.interface_layers,
+                    args.interface_side or "both",
+                )
 
 
 if __name__ == "__main__":

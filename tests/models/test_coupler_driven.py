@@ -281,3 +281,84 @@ def test_stored_launch_pair() -> None:
         np.testing.assert_allclose(
             20 * np.log10(abs(s["o3", "o1"])), far, atol=1e-4, rtol=0
         )
+
+
+@pytest.mark.usefixtures("coupled")
+def test_interface_conformity() -> None:
+    interface = importlib.import_module("_coupler_interface")
+    nodes = {
+        1: (9.0, 5.0, 300.0),
+        2: (10.0, 5.0, 300.0),
+        3: (9.0, 6.0, 300.0),
+        4: (9.0, 5.0, 299.0),
+        5: (9.0, 5.0, 301.0),
+    }
+    cells = [(2, 2, 13, 1, 1, 2, 3), (4, 2, 1, 2, 1, 3, 2, 4), (4, 2, 2, 3, 1, 2, 3, 5)]
+    surfaces = []
+    for side in ("surface", "silicon", "air", "both"):
+        points = nodes.copy()
+        mesh = interface._layer(points, cells, 200, side)
+        faces = {frozenset(c[4:]) for c in mesh if c[0] == 2}
+        assert len(faces) == 3
+        surfaces.append({frozenset(points[v] for v in face) for face in faces})
+        for tag, medium in ((1, "silicon"), (2, "air")):
+            tets = [c[4:] for c in mesh if c[2] == tag]
+            assert {
+                frozenset(v for v in t if points[v][2] == 300)
+                for t in tets
+                if sum(points[v][2] == 300 for v in t) == 3
+            } == faces
+            xyz = np.array([[points[v] for v in t] for t in tets])
+            det = np.linalg.det(xyz[:, 1:] - xyz[:, :1])
+            assert det.min() > 0
+            assert det.sum() == pytest.approx(1)
+            assert (len(tets) > 3) == (side in {medium, "both"})
+    assert all(f == surfaces[0] for f in surfaces)
+
+
+@pytest.mark.palace
+@pytest.mark.usefixtures("coupled")
+def test_interface_study(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    palace = pytest.importorskip("gsim.palace")
+    if "outer_boundary" not in palace.DrivenSim.model_fields:
+        pytest.skip("Use the standalone gsim pin for PMC walls")
+    local = importlib.import_module("cpw_local_mesh")
+    original = local._coupler_interface.refine
+    before: dict[str, int] = {}
+
+    def record_nodes(path: Path, length: int, layers: int, side: str) -> None:
+        before[path.parent.name] = int(
+            path.read_text(encoding="ascii").split("$Nodes\n")[1].splitlines()[0]
+        )
+        original(path, length, layers, side)
+
+    monkeypatch.setattr(local._coupler_interface, "refine", record_nodes)
+    output = tmp_path / "interface"
+    argv = [
+        "cpw_local_mesh",
+        str(output),
+        "--coupled",
+        "--interface-layers",
+        "1",
+        "--order",
+        "3",
+    ]
+    monkeypatch.setattr("sys.argv", [*argv, "--amr"])
+    with pytest.raises(SystemExit):
+        local.main()
+    monkeypatch.setattr("sys.argv", argv)
+    local.main()
+    cfg = json.loads((output / "near" / "config.json").read_text())
+    assert cfg["Solver"]["Order"] == 3
+    assert cfg["Solver"]["Driven"]["Samples"][0]["Freq"] == [8]
+    assert [p["Excitation"] for p in cfg["Boundaries"]["LumpedPort"]] == [1, 0, 0, 0]
+    meshes = [
+        (output / name / "palace.msh").read_text().split("$Nodes\n")[1]
+        for name in ("open", "near")
+    ]
+    assert meshes[0].split("$EndNodes")[0] == meshes[1].split("$EndNodes")[0]
+    xyz = np.loadtxt(meshes[0].split("$EndNodes")[0].splitlines()[1:])[:, 1:]
+    assert before["open"] == before["near"]
+    added = xyz[before["near"] :]
+    assert added[:, 2].min() < 300 < added[:, 2].max()
+    assert np.any(added[:, 2] == 300)
