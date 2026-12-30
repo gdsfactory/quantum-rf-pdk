@@ -264,6 +264,13 @@ def test_launch_pair(
 def test_stored_launch_pair() -> None:
     data = Dataset("coupler_launch_palace")
     assert data.metadata.provenance["validation"]["admission_status"] == "pilot"
+    check = data.metadata.provenance["validation"]["mesh_check"]
+    assert check["passed"]
+    for length in ("200", "400"):
+        rows = check["cases"][length]["comparisons"]
+        assert [row["frequency_GHz"] for row in rows] == [4, 6, 8]
+        assert max(row["max_complex_change"] for row in rows) <= 2e-4
+        assert max(row["max_far_relative_change"] for row in rows) <= 0.05
     grid = data.grid("s_parameters", allow_missing=False)
     assert grid.terminals == ("o1", "o2", "o3", "o4")
     assert grid.values.shape == (2, 1, 3, 4, 4)
@@ -273,8 +280,8 @@ def test_stored_launch_pair() -> None:
     assert np.linalg.svd(grid.values, compute_uv=False).max() < 1 + 1e-7
     model = s_parameters_model(data)
     for length, far in [
-        (200, [-100.12135, -96.38899, -93.61149]),
-        (400, [-90.00107, -86.33645, -83.64625]),
+        (200, [-81.90333, -78.38324, -75.88690]),
+        (400, [-76.34666, -72.83774, -70.35706]),
     ]:
         s = model(f=np.array([4e9, 6e9, 8e9]), length=length, gap=20)
         assert np.all(np.abs(s["o4", "o1"]) > 0.99)
