@@ -103,7 +103,8 @@ def test_matched_bridge_mesh(
     local.main()
     on, off = output / "bridged", output / "unbridged"
     config = json.loads((on / "config.json").read_text())
-    assert config["Boundaries"]["PEC"]["Attributes"].pop() == 15
+    bridge = config["Boundaries"]["PEC"]["Attributes"].pop()
+    assert bridge == 15
     assert config["Model"]["Refinement"]["MaxIts"] == (3 if amr else 0)
     assert [p["Excitation"] for p in config["Boundaries"]["LumpedPort"]] == [1, 2, 3, 4]
     assert config == json.loads((off / "config.json").read_text())
