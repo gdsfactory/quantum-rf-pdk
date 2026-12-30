@@ -230,7 +230,8 @@ def test_launch_pair(
     local.main()
     assert {d.name for d in output.iterdir()} == {"open", "near"}
     config = json.loads((output / "near" / "config.json").read_text())
-    assert config["Boundaries"]["PEC"]["Attributes"].pop() == 15
+    bridge = config["Boundaries"]["PEC"]["Attributes"].pop()
+    assert bridge == 15
     assert config == json.loads((output / "open" / "config.json").read_text())
     assert [p["Excitation"] for p in config["Boundaries"]["LumpedPort"]] == [1, 2, 3, 4]
     assert config["Model"]["Refinement"]["MaxIts"] == steps
