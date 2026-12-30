@@ -362,3 +362,64 @@ def test_interface_study(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
     added = xyz[before["near"] :]
     assert added[:, 2].min() < 300 < added[:, 2].max()
     assert np.any(added[:, 2] == 300)
+
+
+@pytest.mark.parametrize("length", [200, 400])
+@pytest.mark.usefixtures("coupled")
+def test_structured_launch_mesh(tmp_path: Path, length: int) -> None:
+    launch = importlib.import_module("coupler_launch")
+    path = tmp_path / "palace.msh"
+    launch._mesh(path, length)
+    points, cells = (
+        path
+        .read_text(encoding="ascii")
+        .split("$Nodes\n")[1]
+        .split("$EndNodes\n$Elements\n")
+    )
+    xyz = np.loadtxt(points.splitlines()[1:])[:, 1:]
+    records = [list(map(int, row.split())) for row in cells.splitlines()[1:-1]]
+    quads = np.array([r for r in records if r[1] == 3])
+    faces = xyz[quads[:, 5:] - 1]
+    areas = np.prod(np.sort(np.ptp(faces, axis=1))[:, 1:], axis=1)
+    totals = np.bincount(quads[:, 3], weights=areas)
+    np.testing.assert_allclose(totals[4:12], 30)
+    np.testing.assert_allclose(
+        totals[[3, 13, 15]], [228 * length, 24 * (length - 10), 828]
+    )
+    ports = faces[(quads[:, 3] >= 4) & (quads[:, 3] <= 11)]
+    assert np.allclose(ports[:, :, 2], 300)
+    for tag, y in enumerate([-8, 8, 8, -8, 22, 38, 38, 22], 4):
+        sheet = faces[quads[:, 3] == tag]
+        x = 2.5 if tag in {4, 5, 8, 9} else length - 2.5
+        np.testing.assert_allclose(
+            (sheet.min(axis=(0, 1)) + sheet.max(axis=(0, 1))) / 2, [x, y, 300]
+        )
+    bricks = np.array([r for r in records if r[1] == 5])
+    bounds = xyz[bricks[:, [5, 11]] - 1]
+    spans = bounds[:, 1] - bounds[:, 0]
+    assert np.all(spans > 0)
+    np.testing.assert_allclose(spans.min(axis=0)[1:], 1.2 / 27)
+    volumes = np.bincount(bricks[:, 3], weights=spans.prod(axis=1))
+    np.testing.assert_allclose(volumes[1:], length * 252 * 300)
+
+
+@pytest.mark.palace
+@pytest.mark.usefixtures("coupled")
+def test_structured_launch_config(tmp_path: Path) -> None:
+    palace = pytest.importorskip("gsim.palace")
+    if "outer_boundary" not in palace.DrivenSim.model_fields:
+        pytest.skip("Use the standalone gsim pin for PMC walls")
+    launch = importlib.import_module("coupler_launch")
+    with pytest.raises(ValueError, match="gap"):
+        launch.prepare({"length": 200, "gap": 25}, tmp_path, 1)
+    launch.prepare({"length": 200, "gap": 20}, tmp_path, 1)
+    cfg = json.loads((tmp_path / "config.json").read_bytes())
+    assert cfg["Boundaries"]["PEC"]["Attributes"] == [3, 15]
+    assert [port["Excitation"] for port in cfg["Boundaries"]["LumpedPort"]] == [
+        1,
+        2,
+        3,
+        4,
+    ]
+    assert cfg["Solver"]["Order"] == 2
+    assert cfg["Solver"]["Driven"]["AdaptiveTol"] == 0
