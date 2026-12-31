@@ -636,7 +636,7 @@ for flux, f0, f0_sax in zip(fluxes, f_res, f_sax, strict=True):
 if not jnp.allclose(f_res, f_sax, rtol=0, atol=1e4):
     raise ValueError("The resonance estimates differ by more than two 5 kHz grid steps")
 
-fig, (ax, ax_error) = plt.subplots(1, 2, figsize=(9, 3.6), layout="constrained")
+_, (ax, ax_error) = plt.subplots(1, 2, figsize=(9, 3.6), layout="constrained")
 ax.plot(fluxes, f_sax / 1e9, "-", label="SAX + ABCD")
 ax.plot(fluxes, f_res / 1e9, "o", label="VACASK")
 ax.set_ylabel(r"$f_0$ (GHz)")
@@ -719,7 +719,7 @@ plot = vacask.run(
     )
 )["hbac1"]
 
-fig, ax = plt.subplots(figsize=(8, 4), layout="constrained")
+_, ax = plt.subplots(figsize=(8, 4), layout="constrained")
 for group, r in zip(plot.split("pump"), ratios, strict=True):
     detuning = (jnp.asarray(group["frequency"].real) - F0) / KAPPA
     gain = db(reflection(group["in;0"], I_SIG))
@@ -866,7 +866,7 @@ show_plot()
 # resonance.
 
 # %% tags=["cpw-fit-residual"]
-fig, ax = plt.subplots()
+_, ax = plt.subplots()
 for route in "AB":
     ac = vacask.run(
         cpw_jpa_netlist(
