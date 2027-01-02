@@ -122,6 +122,22 @@ def test_info_exposes_model_parameters() -> None:
         assert key in info
 
 
+def test_jpa_model_geometry() -> None:
+    """The model length includes the termination lead exactly once."""
+    layout = cpw_jpa(
+        length=4650.0, termination_spec=partial(squid_termination, length=25.0)
+    )
+    children = {ref.cell.function_name: ref.cell for ref in layout.insts}
+    lead = children["squid_termination"].info["length"]
+    assert lead == pytest.approx(25.0)
+    assert layout.info["length"] == pytest.approx(
+        children["resonator"].info["length"] + lead
+    )
+    capacitor = children["interdigital_capacitor"]
+    for key in ("fingers", "finger_length", "finger_gap", "thickness"):
+        assert layout.info[f"coupling_{key}"] == capacitor.settings[key]
+
+
 def test_flux_pulls_resonance_as_lumped_estimate() -> None:
     r"""The SAX shift matches :math:`1 / (1 + L_\text{s} / L_\text{r})`.
 

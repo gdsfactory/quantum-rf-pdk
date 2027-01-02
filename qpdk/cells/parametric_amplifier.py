@@ -287,7 +287,7 @@ def cpw_jpa(
     c.add_port("o2", port=pump_ref.ports["o1"])
 
     capacitor_settings = capacitor_ref.cell.settings
-    c.info["length"] = length
+    c.info["length"] = resonator_ref.cell.info["length"] + termination.info["length"]
     c.info["cross_section"] = xs.name
     c.info["resonator_type"] = "quarter_wave"
     c.info["coupling_fingers"] = capacitor_settings.get("fingers")

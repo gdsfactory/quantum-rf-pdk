@@ -601,10 +601,11 @@ need.
   differ, then runs a current-pumped Kerr JPA and a lumped flux-pumped JPA in released
   VACASK. Compares gain and gain-bandwidth with single-mode theory, shows compression,
   and explains which layout values need calibration or extraction.
-- :doc:`notebooks/vacask_cpw_parametric_amplifier` - Builds a QPDK meander and uses its
-  realized length and cross-section in the SAX and VACASK line models. Checks resonance,
-  gain, higher-mode conversion and rational-fit error. A Manley-Rowe photon balance over
-  all sidebands shows where the gain missing from single-mode theory goes.
+- :doc:`notebooks/vacask_cpw_parametric_amplifier` - Uses the complete CPW JPA layout to
+  set the line delay, impedance and coupling capacitance. Compares the SAX netlist with
+  VACASK at seven flux biases and checks pumped gain, higher-mode conversion and
+  rational-fit error. A Manley-Rowe photon balance over all sidebands shows where the
+  gain missing from single-mode theory goes.
 - :doc:`notebooks/vacask_jofet` - Compares the gate-tunable resistance and critical
   current of a graphene JoFET compact model with digitized device data. A VACASK
   transient of the Verilog-A model matches an independent JAX Runge-Kutta integration
