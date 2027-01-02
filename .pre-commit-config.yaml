@@ -165,7 +165,7 @@ repos:
         # Types resolve from `.venv` (see `[tool.pyrefly]` in pyproject.toml),
         # so install every extra first (`just install`), as CI does.
   - repo: https://github.com/FlamingTempura/bibtex-tidy
-    rev: v1.14.0
+    rev: v1.16.1
     hooks:
       - id: bibtex-tidy
         priority: 10
